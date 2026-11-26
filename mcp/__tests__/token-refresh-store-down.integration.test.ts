@@ -14,10 +14,6 @@ import type { RefreshLockStore } from '../oauth/refresh-lock-store';
 
 process.env.OAUTH_DATABASE_URL = 'postgresql://127.0.0.1:1/oauth';
 
-delete process.env.KV_URL;
-
-delete process.env.REDIS_URL;
-
 const { AppLayer } = await import('../../lib/http/app');
 const { OAuthRoutes } = await import('../../lib/http/routes/oauth');
 const { UpstreamOAuth } = await import('../../lib/oauth/upstream-oauth');
@@ -27,8 +23,7 @@ const { UpstreamOAuthFailed } =
 
 const { OAuthStore } = await import('../oauth/oauth-store');
 
-const { __setRefreshLockStoresForTests } =
-  await import('../oauth/refresh-lock');
+const { __setRefreshLockStoreForTests } = await import('../oauth/refresh-lock');
 
 const { RefreshRotations } = await import('../oauth/refresh-rotations');
 const { logger } = await import('../utils/logger');
@@ -197,7 +192,7 @@ describe('POST /api/token refresh with every store read failing', () => {
   });
 
   it('keeps a waiter waiting until the lock timeout when every store read fails, logging each once', async () => {
-    __setRefreshLockStoresForTests([unreadableLockStore]);
+    __setRefreshLockStoreForTests(unreadableLockStore);
 
     const response = await handler.handler(
       new Request('http://localhost/api/token', {

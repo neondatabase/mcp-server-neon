@@ -38,10 +38,6 @@ process.env.CLIENT_SECRET = 'refresh-concurrency-upstream-secret';
 // Dozens of concurrent requests per test; their info lines would bury a failure.
 process.env.LOG_LEVEL = 'warn';
 
-delete process.env.KV_URL;
-
-delete process.env.REDIS_URL;
-
 const upstream = { calls: 0, latencyMs: 50 };
 
 const hydra = await startHydraStandIn(async ({ refreshToken }) => {
