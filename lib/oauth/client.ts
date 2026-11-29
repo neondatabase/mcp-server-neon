@@ -5,6 +5,7 @@ import {
   authorizationCodeGrant,
   ClientSecretPost,
   refreshTokenGrant,
+  tokenRevocation,
   customFetch,
   type Configuration,
 } from 'openid-client';
@@ -235,4 +236,22 @@ export const exchangeRefreshToken = async (
   // attaches it to the underlying fetch. Cancellation now actually closes
   // the socket — Promise.race alone only resolved the await wrapper.
   return upstreamAbortSignalContext.run(signal, withInspection);
+};
+
+// openid-client sets no timeout on token endpoint calls. A healthy Hydra
+// answers in under a second.
+const UPSTREAM_REVOCATION_TIMEOUT_MS = 5000;
+
+/** RFC 7009 revocation at Hydra; Hydra ends every token of the token's grant. */
+export const revokeToken = async (
+  token: string,
+  tokenTypeHint: 'refresh_token' | 'access_token',
+) => {
+  const config = await getUpstreamConfig();
+
+  return upstreamAbortSignalContext.run(
+    AbortSignal.timeout(UPSTREAM_REVOCATION_TIMEOUT_MS),
+    async () =>
+      tokenRevocation(config, token, { token_type_hint: tokenTypeHint }),
+  );
 };

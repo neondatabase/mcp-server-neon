@@ -1,5 +1,10 @@
 import { Context, Effect, Layer, Result } from 'effect';
-import { exchangeCode, exchangeRefreshToken, upstreamAuth } from './client';
+import {
+  exchangeCode,
+  exchangeRefreshToken,
+  revokeToken,
+  upstreamAuth,
+} from './client';
 import type { UpstreamRequestSummary } from './client';
 import { UpstreamOAuthFailed } from './upstream-oauth-failed';
 
@@ -45,6 +50,14 @@ export class UpstreamOAuth extends Context.Service<
       readonly refreshToken: string;
       readonly onRequest: (summary: UpstreamRequestSummary) => void;
     }) => Effect.Effect<UpstreamTokens, UpstreamOAuthFailed>;
+    /**
+     * Ends the upstream grant the token belongs to. Interrupting the effect
+     * does not abort the request; it times out on its own.
+     */
+    readonly revokeToken: (input: {
+      readonly token: string;
+      readonly tokenTypeHint: 'refresh_token' | 'access_token';
+    }) => Effect.Effect<void, UpstreamOAuthFailed>;
   }
 >()('@neondatabase/mcp-server-neon/lib/oauth/upstream-oauth/UpstreamOAuth', {
   make: Effect.succeed({
@@ -67,6 +80,14 @@ export class UpstreamOAuth extends Context.Service<
       upstream('exchangeRefreshToken', async (signal) =>
         exchangeRefreshToken(refreshToken, signal, onRequest),
       ),
+    revokeToken: ({
+      token,
+      tokenTypeHint,
+    }: {
+      readonly token: string;
+      readonly tokenTypeHint: 'refresh_token' | 'access_token';
+    }) =>
+      upstream('revokeToken', async () => revokeToken(token, tokenTypeHint)),
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);

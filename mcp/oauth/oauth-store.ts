@@ -10,8 +10,6 @@ import { model } from './model';
 import { OAuthStoreUnavailable } from './oauth-store-unavailable';
 import { retryPgConnect } from './pg-connect-retry';
 import { stored } from './stored';
-import { revokeToken } from './token-revocation';
-import type { TokenTypeHint } from './token-revocation';
 
 /** OAuth clients and the tokens issued to them. */
 export class OAuthStore extends Context.Service<
@@ -70,12 +68,6 @@ export class OAuthStore extends Context.Service<
     }) => Effect.Effect<void, OAuthStoreUnavailable>;
     readonly deleteRefreshToken: (input: {
       readonly refreshToken: RefreshToken;
-    }) => Effect.Effect<void, OAuthStoreUnavailable>;
-    /** RFC 7009 revocation by the owning client; unknown tokens are a no-op. */
-    readonly revokeToken: (input: {
-      readonly token: string;
-      readonly tokenTypeHint: TokenTypeHint;
-      readonly clientId: string;
     }) => Effect.Effect<void, OAuthStoreUnavailable>;
   }
 >()('@neondatabase/mcp-server-neon/mcp/oauth/oauth-store/OAuthStore', {
@@ -190,8 +182,6 @@ export class OAuthStore extends Context.Service<
       stored('deleteRefreshToken', async () =>
         model.deleteRefreshToken(refreshToken),
       ).pipe(Effect.asVoid),
-
-    revokeToken,
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);

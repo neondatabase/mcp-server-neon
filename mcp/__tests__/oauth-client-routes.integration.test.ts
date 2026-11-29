@@ -11,15 +11,33 @@ import winston from 'winston';
 import { flush, httpIntegration, init, startSpan } from '@sentry/node';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { ensureTestOauthDatabase } from './ensure-test-oauth-database';
+import { startHydraStandIn } from './hydra-stand-in';
 
 process.env.E2E_SENTRY_PORT = '3115';
+
+// The Hydra stand-in serves a throwaway self-signed certificate.
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
+process.env.CLIENT_ID = 'client-routes-upstream-client';
+
+process.env.CLIENT_SECRET = 'client-routes-upstream-secret';
+
+const hydra = await startHydraStandIn({
+  id: process.env.CLIENT_ID,
+  secret: process.env.CLIENT_SECRET,
+});
+
+process.env.UPSTREAM_OAUTH_HOST = hydra.issuer;
 
 const {
   SENTRY_FIXTURE_DSN,
   SENTRY_FIXTURE_ITEMS_URL,
   startSentryFixtureServer,
 } = await import('../../e2e/sentry-fixture');
+
+// Imported once the environment above is set: lib/config reads it on load.
+const { ensureTestOauthDatabase } =
+  await import('./ensure-test-oauth-database');
 
 const databaseUrl = await ensureTestOauthDatabase();
 
@@ -74,7 +92,7 @@ const errorEventCount = async () => {
   return events.length;
 };
 
-/** The OAuth spans of the transaction named `name`, parent first. */
+/** The OAuth and upstream OAuth spans of the transaction `name`, parent first. */
 const oauthSpans = async (name: string) => {
   const payloads = await items('transaction');
 
@@ -83,7 +101,7 @@ const oauthSpans = async (name: string) => {
     .find((candidate) => candidate.transaction === name);
 
   return (transaction?.spans ?? [])
-    .filter(({ description }) => description.startsWith('OAuth'))
+    .filter(({ description }) => /^(?:Upstream)?OAuth/u.test(description))
     .map(({ description, status, data }) => ({
       description,
       status,
@@ -176,6 +194,7 @@ describe('OAuth client routes', () => {
   afterAll(async () => {
     fixture.close();
     await once(fixture, 'close');
+    await hydra.close();
   });
 
   it.each([
@@ -325,8 +344,11 @@ describe('OAuth client routes', () => {
         { description: 'OAuthRevoke.revoke', status: 'ok' },
         { description: 'OAuthStore.findClient', status: 'ok' },
         { description: 'OAuthClient.authenticate', status: 'ok' },
-        { description: 'OAuthStore.revokeToken', status: 'ok' },
-        { description: 'OAuthModel.revokeOwnedRotation', status: 'ok' },
+        { description: 'OAuthRevoke.revokeToken', status: 'ok' },
+        { description: 'OAuthModel.getOwnedRotation', status: 'ok' },
+        { description: 'OAuthModel.getRefreshToken', status: 'ok' },
+        { description: 'OAuthModel.getAccessToken', status: 'ok' },
+        { description: 'UpstreamOAuth.revokeToken', status: 'ok' },
         { description: 'OAuthModel.getRefreshToken', status: 'ok' },
         { description: 'OAuthModel.getAccessToken', status: 'ok' },
         { description: 'OAuthModel.deleteToken', status: 'ok' },

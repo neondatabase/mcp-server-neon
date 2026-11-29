@@ -83,7 +83,8 @@ export const resolveRotation = async (
   return { kind: 'serve', result };
 };
 
-const getOwnedRotation = async (
+/** `clientId`'s own cached rotation of `refreshToken`. */
+export const getOwnedRotation = async (
   refreshToken: string,
   clientId: string,
 ): Promise<RefreshRotation | undefined> => {
@@ -117,40 +118,6 @@ export const resolveOwnedRotation = async (
   return rotation === undefined
     ? undefined
     : resolveRotation(refreshToken, client, rotation);
-};
-
-/**
- * Revokes `clientId`'s own cached rotation of `refreshToken`, so the token
- * stops returning a pair: deletes the cached row, and the refresh token it
- * issued while that is still stored. Resolves whether there was a rotation.
- */
-export const revokeOwnedRotation = async (
-  refreshToken: string,
-  clientId: string,
-): Promise<boolean> => {
-  const rotation = await getOwnedRotation(refreshToken, clientId);
-
-  if (rotation === undefined) {
-    return false;
-  }
-
-  const issued = await model.getRefreshToken(rotation.result.refreshToken);
-
-  if (issued !== undefined) {
-    const access = await model.getAccessToken(issued.accessToken);
-
-    if (access !== undefined) {
-      await model.deleteToken(access);
-    }
-
-    await model.deleteRefreshToken(issued);
-  }
-
-  // Last, so a revocation that fails partway still finds the issued pair
-  // when it is retried.
-  await model.deleteRefreshResult(refreshToken);
-
-  return true;
 };
 
 /** The cached pair `client`'s own rotation of `refreshToken` serves. */

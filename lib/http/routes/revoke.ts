@@ -1,6 +1,8 @@
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { OAuthStore } from '../../../mcp/oauth/oauth-store';
+import { revokeToken } from '../../../mcp/oauth/token-revocation';
+import { upstreamRevocationUnavailableResponse } from '../../../mcp/oauth/upstream-revocation';
 import { clientIdForSpan } from '../../oauth/client-id-span';
 import { clientMetadataUnavailableResponse } from '../../oauth/client-metadata-unavailable';
 import {
@@ -38,9 +40,7 @@ const revokeNamedToken = Effect.fnUntraced(function* (input: {
     return oauthErrorResponse(400, 'invalid_request', 'token is required');
   }
 
-  const store = yield* OAuthStore;
-
-  yield* store.revokeToken({
+  yield* revokeToken({
     token,
     // An empty hint counts as no hint, so both token types are tried.
     tokenTypeHint: Option.fromNullishOr(formData.get('token_type_hint')).pipe(
@@ -111,9 +111,9 @@ const revocation = Effect.gen(function* () {
 });
 
 /**
- * POST /api/revoke (RFC 7009). An unreadable client metadata document is the
- * client's outage, answered inside the span; a store failure or anything
- * unexpected is the server's and reaches Sentry.
+ * POST /api/revoke (RFC 7009). An unreadable client metadata document or an
+ * upstream outage is answered inside the span with a 503 to retry; a store
+ * failure or anything unexpected is the server's and reaches Sentry.
  */
 const revoke = revocation.pipe(
   Effect.catchTags({
@@ -129,6 +129,10 @@ const revoke = revocation.pipe(
         ),
         Effect.as(clientMetadataUnavailableResponse()),
       ),
+    UpstreamRevocationUnavailable: () =>
+      Effect.annotateCurrentSpan({
+        'error.type': 'UpstreamRevocationUnavailable',
+      }).pipe(Effect.as(upstreamRevocationUnavailableResponse())),
     HttpServerError: unreadableBodyResponse,
     // It always answered server_error; it is the caller's input, so it stays
     // out of Sentry.

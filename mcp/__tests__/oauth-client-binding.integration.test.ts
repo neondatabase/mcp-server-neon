@@ -36,6 +36,7 @@ vi.mock('../../lib/oauth/client', () => ({
       scope: 'read write',
     };
   },
+  revokeToken: async () => undefined,
 }));
 
 vi.mock('../analytics/analytics', () => ({
