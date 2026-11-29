@@ -9,8 +9,9 @@
  *    and its error event and error log carry the session id
  *  - A 2026-07-28 request is never given a session id, and a client's
  *    `_meta.threadId` lands on the span as `gen_ai.conversation.id`
- *  - Only requests that run a tool call are traced, without Next.js spans,
- *    and Effect spans nest under the request's HTTP server span
+ *  - Every tool call is traced, without Next.js spans; other requests, 401s
+ *    included, only when their trace falls in the sample
+ *  - Effect spans nest under the request's HTTP server span
  */
 
 import { request as httpRequest } from 'node:http';
@@ -22,6 +23,7 @@ import {
 } from '@modelcontextprotocol/client';
 import { Client as LegacyClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as LegacyStreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { ROUTINE_TRACE_SAMPLE_RATE } from '../mcp/sentry/trace-filter.js';
 import {
   SENTRY_FIXTURE_ITEMS_URL,
   type EnvelopeItem,
@@ -152,12 +154,22 @@ const transactionOf = (items: EnvelopeItem[], traceId: string) =>
     .map((item) => Transaction.safeParse(item.payload).data)
     .find((payload) => payload?.contexts.trace.trace_id === traceId);
 
-// The server continues an incoming `sentry-trace`, so a request's transaction
-// can be found by a trace id the test chose.
-const newTrace = () => {
+const IN_SAMPLE = ROUTINE_TRACE_SAMPLE_RATE / 2;
+const OUT_OF_SAMPLE = (1 + ROUTINE_TRACE_SAMPLE_RATE) / 2;
+
+// The server continues an incoming `sentry-trace` and `baggage`, so a request's
+// transaction can be found by a trace id the test chose, and the test chooses
+// whether a trace without a tool call falls in the sample.
+const newTrace = (sampleRand = OUT_OF_SAMPLE) => {
   const traceId = crypto.randomUUID().replaceAll('-', '');
 
-  return { traceId, header: `${traceId}-${traceId.slice(0, 16)}-1` };
+  return {
+    traceId,
+    headers: {
+      'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1`,
+      baggage: `sentry-trace_id=${traceId},sentry-sample_rand=${sampleRand}`,
+    },
+  };
 };
 
 const MCP_HEADERS = {
@@ -257,10 +269,10 @@ test.describe('Session tracing', () => {
   test('a tool call trace leaves out framework and duplicate spans', async ({
     request,
   }) => {
-    const { traceId, header } = newTrace();
+    const { traceId, headers } = newTrace();
 
     await request.post('/mcp?category=docs', {
-      headers: { ...MCP_HEADERS, 'sentry-trace': header },
+      headers: { ...MCP_HEADERS, ...headers },
       data: {
         jsonrpc: '2.0',
         id: 1,
@@ -387,34 +399,42 @@ test.describe('Session tracing', () => {
     expect(status).toBe(401);
   });
 
-  test('only requests that call a tool are traced', async ({ request }) => {
-    const unauthenticated = newTrace();
-    const listTools = newTrace();
-    const health = newTrace();
+  test('a request without a tool call is traced when its trace is in the sample', async ({
+    request,
+  }) => {
+    const sampled = {
+      listTools: newTrace(IN_SAMPLE),
+      rejected: newTrace(IN_SAMPLE),
+    };
+
+    const unsampled = {
+      listTools: newTrace(),
+      rejected: newTrace(),
+      health: newTrace(),
+    };
+
     const toolCall = newTrace();
 
-    const rejected = await request.post('/mcp', {
-      headers: { ...MCP_HEADERS, 'sentry-trace': unauthenticated.header },
-      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-    });
+    const listTools = async (path: string, trace: { headers: object }) =>
+      request.post(path, {
+        headers: { ...MCP_HEADERS, ...trace.headers },
+        data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+      });
 
-    expect(rejected.status()).toBe(401);
+    const responses = await Promise.all([
+      listTools('/mcp', sampled.rejected),
+      listTools('/mcp', unsampled.rejected),
+      listTools('/mcp?category=docs', sampled.listTools),
+      listTools('/mcp?category=docs', unsampled.listTools),
+      request.get('/api/health', { headers: unsampled.health.headers }),
+    ]);
 
-    const listed = await request.post('/mcp?category=docs', {
-      headers: { ...MCP_HEADERS, 'sentry-trace': listTools.header },
-      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-    });
-
-    expect(listed.status()).toBe(200);
-
-    const healthy = await request.get('/api/health', {
-      headers: { 'sentry-trace': health.header },
-    });
-
-    expect(healthy.status()).toBe(200);
+    expect(responses.map((response) => response.status())).toStrictEqual([
+      401, 401, 200, 200, 200,
+    ]);
 
     const called = await request.post('/mcp?category=docs', {
-      headers: { ...MCP_HEADERS, 'sentry-trace': toolCall.header },
+      headers: { ...MCP_HEADERS, ...toolCall.headers },
       data: SEARCH_DOCS_CALL,
     });
 
@@ -426,16 +446,18 @@ test.describe('Session tracing', () => {
 
     const items = await sentryItems();
 
-    expect(transactionOf(items, unauthenticated.traceId)).toBeUndefined();
-    expect(transactionOf(items, listTools.traceId)).toBeUndefined();
-    expect(transactionOf(items, health.traceId)).toBeUndefined();
+    expect(transactionOf(items, sampled.rejected.traceId)).toBeDefined();
+    expect(transactionOf(items, sampled.listTools.traceId)).toBeDefined();
+    expect(transactionOf(items, unsampled.rejected.traceId)).toBeUndefined();
+    expect(transactionOf(items, unsampled.listTools.traceId)).toBeUndefined();
+    expect(transactionOf(items, unsampled.health.traceId)).toBeUndefined();
   });
 
   test('an Effect span is a child of the request span', async ({ request }) => {
-    const { traceId, header } = newTrace();
+    const { traceId, headers } = newTrace();
 
     const response = await request.post('/mcp?category=docs', {
-      headers: { ...MCP_HEADERS, 'sentry-trace': header },
+      headers: { ...MCP_HEADERS, ...headers },
       data: SEARCH_DOCS_CALL,
     });
 
