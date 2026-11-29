@@ -43,8 +43,9 @@ const recordToolCall = (caller: Caller, properties: Properties) =>
     });
   });
 
+// Info, so it stays out of Sentry: the tool span records the failure there.
 const logToolError = ({ result }: ToolCallOutcome, properties: Properties) =>
-  Effect.logWarning('tool error response:').pipe(
+  Effect.logInfo('tool error response:').pipe(
     Effect.annotateLogs({
       ...properties,
       isError: true,

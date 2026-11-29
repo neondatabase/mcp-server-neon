@@ -51,24 +51,13 @@ test('OAuth credentials and codes stay out of Sentry', async ({ request }) => {
   const verifier = canary('verifier');
   const code = canary('code');
   const state = canary('state');
-  const traces = [newTrace(), newTrace(), newTrace()];
+  const trace = newTrace();
 
-  // The docs-only route answers 200 without checking the bearer, so the
-  // request is traced without reaching the Neon API.
-  await request.post('/mcp?category=docs', {
-    headers: {
-      Authorization: `Bearer ${bearer}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/event-stream',
-      'sentry-trace': traces[0].header,
-    },
-    data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-  });
+  // Only requests that run a tool call or fail on the server are traced, so
+  // the OAuth requests below send logs at most. They go first: by the time the
+  // tool call's transaction arrives, what they sent has arrived too.
   await request.post('/api/token', {
-    headers: {
-      Authorization: `Basic ${basic}`,
-      'sentry-trace': traces[1].header,
-    },
+    headers: { Authorization: `Basic ${basic}` },
     form: {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
@@ -76,19 +65,35 @@ test('OAuth credentials and codes stay out of Sentry', async ({ request }) => {
     },
   });
   await request.get(`/callback?code=${code}&state=${state}`, {
-    headers: { 'sentry-trace': traces[2].header },
     maxRedirects: 0,
+  });
+
+  // The docs-only route answers without checking the bearer, so the request
+  // runs a tool call, and is traced, without reaching the Neon API.
+  await request.post(`/mcp?category=docs&code=${code}&state=${state}`, {
+    headers: {
+      Authorization: `Bearer ${bearer}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'sentry-trace': trace.header,
+    },
+    data: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'search_docs', arguments: { query: 'lsn' } },
+    },
   });
 
   await expect
     .poll(
       async () => {
-        const arrived = new Set(
-          (await sentryItems())
-            .filter((item) => item.type === 'transaction')
-            .map(traceIdOf),
-        );
-        return traces.every(({ traceId }) => arrived.has(traceId));
+        const items = await sentryItems();
+
+        return items
+          .filter((item) => item.type === 'transaction')
+          .map(traceIdOf)
+          .includes(trace.traceId);
       },
       { timeout: 20_000 },
     )
