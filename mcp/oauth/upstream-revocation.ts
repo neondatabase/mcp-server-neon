@@ -42,41 +42,70 @@ const isUpstreamOutage = (failure: UpstreamOAuthFailed): boolean => {
   return timedOut || networkFailureCode(failure) !== undefined;
 };
 
+const narrowed = (
+  failure: UpstreamOAuthFailed,
+): Effect.Effect<never, UpstreamRevocationUnavailable | OAuthServerFault> =>
+  isUpstreamOutage(failure)
+    ? Effect.logWarning('Upstream token revocation unavailable').pipe(
+        Effect.annotateLogs({
+          ...failure.details,
+          networkErrorCode: networkFailureCode(failure),
+        }),
+        Effect.andThen(
+          Effect.fail(UpstreamRevocationUnavailable.make({ cause: failure })),
+        ),
+      )
+    : Effect.fail(
+        OAuthServerFault.make({ endpoint: 'revoke', cause: failure }),
+      );
+
+// Hydra v1.11 answers a deactivated refresh token with 503
+// `temporarily_unavailable`, the same as a storage error, so the refresh token
+// alone can't tell an ended grant from an outage. openid-client reads no error
+// body from a 5xx, so only the status is checked.
+const isUnavailable = (failure: UpstreamOAuthFailed) =>
+  failure.details.status === 503;
+
 /**
- * Hydra ends every refresh and access token of the grant the token belongs
- * to, across rotations. A 4xx other than 429 means Hydra refused this
- * server's own client credentials or request, which is the server's fault.
+ * Hydra ends every refresh and access token of the grant either token belongs
+ * to, across rotations. When Hydra won't confirm for the refresh token, the
+ * access token decides: Hydra answers it 200 once the grant has ended, and
+ * fails it too during an outage. A 4xx other than 429 means Hydra refused
+ * this server's own client credentials or request, which is the server's
+ * fault.
  */
 export const revokeUpstream = Effect.fnUntraced(function* (input: {
-  readonly token: string;
-  readonly tokenTypeHint: 'refresh_token' | 'access_token';
+  readonly refreshToken: string;
+  readonly accessToken: string | undefined;
 }) {
   const upstream = yield* UpstreamOAuth;
 
-  yield* upstream.revokeToken(input).pipe(
-    Effect.catchTag(
-      'UpstreamOAuthFailed',
-      (
-        failure,
-      ): Effect.Effect<
-        never,
-        UpstreamRevocationUnavailable | OAuthServerFault
-      > =>
-        isUpstreamOutage(failure)
-          ? Effect.logWarning('Upstream token revocation unavailable').pipe(
-              Effect.annotateLogs({
-                ...failure.details,
-                networkErrorCode: networkFailureCode(failure),
-              }),
-              Effect.andThen(
-                Effect.fail(
-                  UpstreamRevocationUnavailable.make({ cause: failure }),
-                ),
-              ),
-            )
-          : Effect.fail(
-              OAuthServerFault.make({ endpoint: 'revoke', cause: failure }),
-            ),
-    ),
-  );
+  const { accessToken } = input;
+
+  const byAccessToken = (refreshFailure: UpstreamOAuthFailed) =>
+    isUnavailable(refreshFailure) && accessToken !== undefined
+      ? upstream.revokeToken({
+          token: accessToken,
+          tokenTypeHint: 'access_token',
+        })
+      : Effect.fail(refreshFailure);
+
+  yield* upstream
+    .revokeToken({ token: input.refreshToken, tokenTypeHint: 'refresh_token' })
+    .pipe(
+      Effect.catchTag('UpstreamOAuthFailed', byAccessToken),
+      Effect.catchTag('UpstreamOAuthFailed', narrowed),
+    );
 });
+
+/** For a stored access token without a refresh token. */
+export const revokeUpstreamAccessToken = (accessToken: string) =>
+  UpstreamOAuth.pipe(
+    Effect.flatMap((upstream) =>
+      upstream.revokeToken({
+        token: accessToken,
+        tokenTypeHint: 'access_token',
+      }),
+    ),
+    Effect.catchTag('UpstreamOAuthFailed', narrowed),
+  );

@@ -2,7 +2,11 @@ import { Effect, Option } from 'effect';
 import { model } from './model';
 import { getOwnedRotation } from './refresh-result';
 import { stored } from './stored';
-import { revokeUpstream } from './upstream-revocation';
+import type { OAuthStoreUnavailable } from './oauth-store-unavailable';
+import {
+  revokeUpstream,
+  revokeUpstreamAccessToken,
+} from './upstream-revocation';
 
 /** RFC 7009 `token_type_hint`; any other value revokes nothing. */
 type TokenTypeHint = Option.Option<string>;
@@ -13,19 +17,24 @@ const revokesRefreshToken = (hint: TokenTypeHint) =>
 const revokesAccessToken = (hint: TokenTypeHint) =>
   Option.isNone(hint) || hint.value === 'access_token';
 
+type Pair = {
+  readonly refreshToken: string;
+  readonly accessToken: string | undefined;
+};
+
 /**
- * The refresh token the cached rotations lead to from `refreshToken`. Hydra
- * deactivates a refresh token once it is rotated, so only the newest one can
- * end the grant there.
+ * The pair the cached rotations lead to from `pair`. Hydra deactivates a
+ * refresh token once it is rotated, so only the newest one can end the grant
+ * there.
  */
-const newestRefreshToken = Effect.fnUntraced(function* (refreshToken: string) {
+const newestPair = Effect.fnUntraced(function* (pair: Pair) {
   const visited = new Set<string>();
-  let newest = refreshToken;
+  let newest = pair;
 
-  while (!visited.has(newest)) {
-    visited.add(newest);
+  while (!visited.has(newest.refreshToken)) {
+    visited.add(newest.refreshToken);
 
-    const key = newest;
+    const key = newest.refreshToken;
 
     const rotation = yield* stored('getRefreshResult', async () =>
       model.getRefreshResult(key),
@@ -35,7 +44,7 @@ const newestRefreshToken = Effect.fnUntraced(function* (refreshToken: string) {
       return newest;
     }
 
-    newest = rotation.refreshToken;
+    newest = rotation;
   }
 
   return newest;
@@ -86,16 +95,13 @@ const deletePairs = (input: {
 
 /**
  * Ends the grant at Hydra, then deletes its stored rows. Once Hydra has ended
- * it, the rows are deleted even if the request is aborted, so a retry doesn't
- * present a token Hydra already deactivated.
+ * the grant, the rows are deleted even if the client disconnects.
  */
-const endGrant = <E>(input: {
-  readonly upstream: Parameters<typeof revokeUpstream>[0];
-  readonly deleteRows: Effect.Effect<void, E>;
+const endGrant = <E, R>(input: {
+  readonly revoke: Effect.Effect<void, E, R>;
+  readonly deleteRows: Effect.Effect<void, OAuthStoreUnavailable>;
 }) =>
-  Effect.uninterruptible(
-    revokeUpstream(input.upstream).pipe(Effect.andThen(input.deleteRows)),
-  );
+  Effect.uninterruptible(input.revoke.pipe(Effect.andThen(input.deleteRows)));
 
 /** The stored refresh token `token` and whether `clientId` owns its pair. */
 const findPresentedPair = Effect.fnUntraced(function* (input: {
@@ -107,14 +113,18 @@ const findPresentedPair = Effect.fnUntraced(function* (input: {
   );
 
   if (refresh === undefined) {
-    return { stored: false, owned: false };
+    return { stored: false, owned: false, accessToken: undefined };
   }
 
   const access = yield* stored('getAccessToken', async () =>
     model.getAccessToken(refresh.accessToken),
   );
 
-  return { stored: true, owned: access?.client.id === input.clientId };
+  return {
+    stored: true,
+    owned: access?.client.id === input.clientId,
+    accessToken: refresh.accessToken,
+  };
 });
 
 /**
@@ -142,13 +152,15 @@ const revokeRefreshToken = Effect.fnUntraced(function* (input: {
 
   const newest =
     rotation === undefined
-      ? token
-      : yield* newestRefreshToken(rotation.result.refreshToken);
+      ? { refreshToken: token, accessToken: presented.accessToken }
+      : yield* newestPair(rotation.result);
 
   yield* endGrant({
-    upstream: { token: newest, tokenTypeHint: 'refresh_token' },
+    revoke: revokeUpstream(newest),
     deleteRows: deletePairs({
-      refreshTokens: presented.owned ? [token, newest] : [newest],
+      refreshTokens: presented.owned
+        ? [token, newest.refreshToken]
+        : [newest.refreshToken],
       clientId,
     }).pipe(
       Effect.andThen(
@@ -197,18 +209,21 @@ const revokeAccessToken = Effect.fnUntraced(function* (input: {
 
   if (pairedRefreshToken === undefined) {
     yield* endGrant({
-      upstream: { token: accessToken, tokenTypeHint: 'access_token' },
+      revoke: revokeUpstreamAccessToken(accessToken),
       deleteRows: deleteAccess,
     });
   } else {
-    const newest = yield* newestRefreshToken(pairedRefreshToken);
+    const newest = yield* newestPair({
+      refreshToken: pairedRefreshToken,
+      accessToken,
+    });
 
     yield* endGrant({
-      upstream: { token: newest, tokenTypeHint: 'refresh_token' },
+      revoke: revokeUpstream(newest),
       deleteRows: deleteAccess.pipe(
         Effect.andThen(
           deletePairs({
-            refreshTokens: [pairedRefreshToken, newest],
+            refreshTokens: [pairedRefreshToken, newest.refreshToken],
             clientId,
           }),
         ),

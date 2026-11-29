@@ -349,6 +349,30 @@ describe('POST /api/revoke ends the upstream grant', () => {
     });
   }, 30_000);
 
+  it('finishes a revocation whose grant Hydra already ended', async () => {
+    const client = await registerClient();
+    const pair = await connect(client);
+
+    await revoke(client, { token: pair.refreshToken });
+
+    // The rows a revocation leaves when deleting them failed after Hydra
+    // confirmed.
+    await storePair(client, pair);
+
+    const { response } = await revoke(client, { token: pair.refreshToken });
+
+    expect(response.status).toBe(200);
+    expect(hydra.revocations).toMatchObject([
+      { token: pair.refreshToken, tokenTypeHint: 'refresh_token' },
+      { token: pair.refreshToken, tokenTypeHint: 'refresh_token' },
+      { token: pair.accessToken, tokenTypeHint: 'access_token' },
+    ]);
+    await expect(stored(pair)).resolves.toStrictEqual({
+      access: false,
+      refresh: false,
+    });
+  }, 30_000);
+
   it('calls Hydra for no token the client does not own', async () => {
     const owner = await registerClient();
     const other = await registerClient();

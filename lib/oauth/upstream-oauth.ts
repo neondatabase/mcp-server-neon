@@ -5,7 +5,7 @@ import {
   revokeToken,
   upstreamAuth,
 } from './client';
-import type { UpstreamRequestSummary } from './client';
+import type { RevocationTokenTypeHint, UpstreamRequestSummary } from './client';
 import { UpstreamOAuthFailed } from './upstream-oauth-failed';
 
 type UpstreamTokens = Awaited<ReturnType<typeof exchangeCode>>;
@@ -56,7 +56,7 @@ export class UpstreamOAuth extends Context.Service<
      */
     readonly revokeToken: (input: {
       readonly token: string;
-      readonly tokenTypeHint: 'refresh_token' | 'access_token';
+      readonly tokenTypeHint: RevocationTokenTypeHint;
     }) => Effect.Effect<void, UpstreamOAuthFailed>;
   }
 >()('@neondatabase/mcp-server-neon/lib/oauth/upstream-oauth/UpstreamOAuth', {

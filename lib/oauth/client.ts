@@ -242,10 +242,12 @@ export const exchangeRefreshToken = async (
 // answers in under a second.
 const UPSTREAM_REVOCATION_TIMEOUT_MS = 5000;
 
+export type RevocationTokenTypeHint = 'refresh_token' | 'access_token';
+
 /** RFC 7009 revocation at Hydra; Hydra ends every token of the token's grant. */
 export const revokeToken = async (
   token: string,
-  tokenTypeHint: 'refresh_token' | 'access_token',
+  tokenTypeHint: RevocationTokenTypeHint,
 ) => {
   const config = await getUpstreamConfig();
 
