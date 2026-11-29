@@ -176,14 +176,16 @@ const storedValue = async (table: string, clientId: string) => {
   return { raw, value: StoredRow.parse(JSON.parse(raw)).value };
 };
 
-const clientCount = async () => {
+/** How many stored clients contain `marker`. */
+const clientsContaining = async (marker: string) => {
   const db = new pg.Client({ connectionString: databaseUrl });
 
   await db.connect();
 
   try {
     const { rows } = await db.query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM mcpauth.clients',
+      "SELECT count(*)::int AS count FROM mcpauth.clients WHERE value LIKE '%' || $1 || '%'",
+      [marker],
     );
 
     return rows[0]?.count;
@@ -479,11 +481,11 @@ describe('OAuth client routes', () => {
       'answers %s over 16 KiB with 413 and stores nothing',
       async (_case, toBody) => {
         const eventsBefore = await errorEventCount();
-        const clientsBefore = await clientCount();
+        const marker = `oversize-${crypto.randomUUID()}`;
 
         const payload = JSON.stringify({
           ...VALID_PAYLOAD,
-          client_name: 'x'.repeat(16 * 1024),
+          client_name: marker.padEnd(16 * 1024, 'x'),
         });
 
         const { response, name } = await send('/api/register', {
@@ -505,7 +507,7 @@ describe('OAuth client routes', () => {
             errorType: 'BodyTooLarge',
           },
         ]);
-        await expect(clientCount()).resolves.toBe(clientsBefore);
+        await expect(clientsContaining(marker)).resolves.toBe(0);
         await expect(errorEventCount()).resolves.toBe(eventsBefore);
       },
     );
