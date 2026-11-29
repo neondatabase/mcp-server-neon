@@ -85,7 +85,7 @@ export class UpstreamOAuth extends Context.Service<
       tokenTypeHint,
     }: {
       readonly token: string;
-      readonly tokenTypeHint: 'refresh_token' | 'access_token';
+      readonly tokenTypeHint: RevocationTokenTypeHint;
     }) =>
       upstream('revokeToken', async () => revokeToken(token, tokenTypeHint)),
   }),

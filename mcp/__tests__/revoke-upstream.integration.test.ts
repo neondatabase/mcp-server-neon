@@ -290,6 +290,31 @@ describe('POST /api/revoke ends the upstream grant', () => {
     });
   }, 30_000);
 
+  it('revokes the access token itself when it was stored without a refresh token', async () => {
+    const client = await registerClient();
+    const { accessToken } = hydra.issueGrant();
+
+    await model.saveToken({
+      accessToken,
+      expires_at: Date.now() + 3_600_000,
+      client: { id: client.id, grants: [] },
+      user: USER,
+      scope: 'read write',
+    });
+
+    const { response } = await revoke(client, {
+      token: accessToken,
+      token_type_hint: 'access_token',
+    });
+
+    expect(response.status).toBe(200);
+    expect(hydra.revocations).toMatchObject([
+      { token: accessToken, tokenTypeHint: 'access_token' },
+    ]);
+    expect(hydra.isAccessTokenActive(accessToken)).toBe(false);
+    await expect(model.getAccessToken(accessToken)).resolves.toBeUndefined();
+  }, 30_000);
+
   it('revokes the newest refresh token when the client revokes a rotated one', async () => {
     const client = await registerClient();
     const first = await connect(client);

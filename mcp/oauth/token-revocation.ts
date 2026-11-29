@@ -103,7 +103,6 @@ const endGrant = <E, R>(input: {
 }) =>
   Effect.uninterruptible(input.revoke.pipe(Effect.andThen(input.deleteRows)));
 
-/** The stored refresh token `token` and whether `clientId` owns its pair. */
 const findPresentedPair = Effect.fnUntraced(function* (input: {
   readonly token: string;
   readonly clientId: string;

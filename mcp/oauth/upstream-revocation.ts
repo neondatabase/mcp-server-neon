@@ -63,7 +63,7 @@ const narrowed = (
 // `temporarily_unavailable`, the same as a storage error, so the refresh token
 // alone can't tell an ended grant from an outage. openid-client reads no error
 // body from a 5xx, so only the status is checked.
-const isUnavailable = (failure: UpstreamOAuthFailed) =>
+const mayBeEndedGrant = (failure: UpstreamOAuthFailed) =>
   failure.details.status === 503;
 
 /**
@@ -83,7 +83,7 @@ export const revokeUpstream = Effect.fnUntraced(function* (input: {
   const { accessToken } = input;
 
   const byAccessToken = (refreshFailure: UpstreamOAuthFailed) =>
-    isUnavailable(refreshFailure) && accessToken !== undefined
+    mayBeEndedGrant(refreshFailure) && accessToken !== undefined
       ? upstream.revokeToken({
           token: accessToken,
           tokenTypeHint: 'access_token',
