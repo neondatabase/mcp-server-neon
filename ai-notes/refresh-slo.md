@@ -67,7 +67,7 @@ Buckets emitted: `success_fresh | success_cache_replay | correct_invalid_grant |
 
 ### 2. How to compute it from logs
 
-The `[SLO] refresh outcome=…` lines are emitted at INFO level and stay in Vercel's log retention (~3 days). Pull them with the CLI and aggregate with the snippet below. The dominant `success` bucket eats the `--limit 5000` cap quickly; for windows longer than a few minutes, **issue one targeted query per outcome bucket** — rare buckets fit comfortably under the cap and expose the full window.
+The `[SLO] refresh outcome=…` lines are emitted at INFO level (a replay rejected after the grace period at WARN) and stay in Vercel's log retention (~3 days). Pull them with the CLI and aggregate with the snippet below. The dominant `success` bucket eats the `--limit 5000` cap quickly; for windows longer than a few minutes, **issue one targeted query per outcome bucket** — rare buckets fit comfortably under the cap and expose the full window.
 
 ```bash
 # Run from the repo root so the Vercel project is detected.
@@ -103,7 +103,7 @@ Once the issued refresh token was rotated again or revoked, a replay after the g
 
 `replayAgeMs` is the time since the rotation. `replayNext` is the state of the refresh token that rotation issued: `rotated` when another copy of the chain (another process, or whoever holds a leaked token) moved on, `gone` when it was revoked, expired, or never persisted. A `live` token is served, not rejected.
 
-Retries count as separate lines. The impact is the number of distinct clients, which approximates the installations that had to sign in again. The line carries `clientId`, `replayAgeMs`, `replayNext`, and `clientApplication` as Sentry Logs attributes, so in Sentry Explore > Logs:
+Retries count as separate lines. The impact is the number of distinct clients, which approximates the installations that had to sign in again. The line is logged at warn, the one `[SLO] refresh` line that reaches Sentry Logs (info stays in Vercel's logs). It carries `clientId`, `replayAgeMs`, `replayNext`, and `clientApplication` as attributes, so in Sentry Explore > Logs:
 
 ```
 message:"*reason=replay_after_grace*"

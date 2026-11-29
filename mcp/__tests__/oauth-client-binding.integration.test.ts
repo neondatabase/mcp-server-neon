@@ -330,8 +330,22 @@ type SloCall = {
   replay: z.infer<typeof ReplayAttributes> | undefined;
 };
 
+// A rejected replay's line is a warning; every other outcome's is info.
+const infoAndWarnCalls = (): unknown[][] =>
+  [vi.mocked(logger.info).mock, vi.mocked(logger.warn).mock]
+    .flatMap(({ calls, invocationCallOrder }) =>
+      calls.map((call, index) => ({ call, order: invocationCallOrder[index] })),
+    )
+    .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map(({ call }) => call);
+
+const clearLogs = () => {
+  vi.mocked(logger.info).mockClear();
+  vi.mocked(logger.warn).mockClear();
+};
+
 const sloCalls = (): SloCall[] => {
-  const calls: unknown[][] = vi.mocked(logger.info).mock.calls;
+  const calls = infoAndWarnCalls();
 
   return calls.flatMap(([message, attributes]) => {
     const line = z.string().startsWith('[SLO] refresh ').safeParse(message);
@@ -436,7 +450,7 @@ describe('refresh token replay grace period', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date());
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
   });
 
   afterEach(() => {
@@ -511,7 +525,7 @@ describe('refresh token replay grace period', () => {
     const third = await rotate(second);
 
     advance(GRACE_MS);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
     expectRejected(await refresh(owner, first));
 
     expect(lastSlo().message).toContain('reason=replay_after_grace');
@@ -521,6 +535,10 @@ describe('refresh token replay grace period', () => {
       replayNext: 'rotated',
       clientApplication: 'cursor',
     });
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      lastSlo().message,
+      expect.anything(),
+    );
 
     const latest = await refresh(owner, second);
 
@@ -537,7 +555,7 @@ describe('refresh token replay grace period', () => {
 
     await rotate(await rotate(rotated));
     advance(GRACE_MS + 60_000);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
     expectRejected(await refresh(owner, rotated));
     expectRejected(await refresh(owner, rotated));
 
@@ -550,7 +568,7 @@ describe('refresh token replay grace period', () => {
 
     await rotate(await rotate(rotated));
     advance(GRACE_MS);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
 
     const results = await Promise.all(
       Array.from({ length: 5 }, async () => refresh(owner, rotated)),
@@ -571,7 +589,7 @@ describe('refresh token replay grace period', () => {
     const issued = await rotate(rotated);
 
     advance(DAY_MS);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
 
     const results = await Promise.all(
       Array.from({ length: 5 }, async () => refresh(owner, rotated)),
@@ -598,7 +616,7 @@ describe('refresh token replay grace period', () => {
       oauthErrorDescription: 'replay_after_grace',
     });
     await expect(model.getRefreshFailure(rotated)).resolves.toBeDefined();
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
 
     const results = await Promise.all(
       Array.from({ length: 3 }, async () => refresh(owner, rotated)),
