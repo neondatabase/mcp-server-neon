@@ -1,7 +1,7 @@
 /**
  * Traces a test starts, for the server to continue. Kept apart from the Sentry
  * fixture, which a test imports before it points `SENTRY_DSN` at the fixture:
- * importing the server's config here would read the DSN too early.
+ * importing the server's config from the fixture would read the DSN too early.
  */
 import { ROUTINE_TRACE_SAMPLE_RATE } from '../mcp/sentry/trace-filter.js';
 
