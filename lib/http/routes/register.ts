@@ -1,4 +1,12 @@
-import { ByteSize, Clock, Effect, Layer, Option, Schema } from 'effect';
+import {
+  ByteSize,
+  Clock,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+} from 'effect';
 import {
   HttpIncomingMessage,
   HttpRouter,
@@ -150,9 +158,11 @@ const logRegistered = Effect.fnUntraced(function* (input: {
 
 const registration = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
+
   const body = yield* request.text.pipe(
     Effect.provideService(HttpIncomingMessage.MaxBodySize, MAX_BODY_SIZE),
   );
+
   const { payload, redirectUris, grantTypes } = yield* parseRegistration(body);
 
   const now = yield* Clock.currentTimeMillis;
@@ -210,7 +220,7 @@ const register = registration.pipe(
         Effect.as(oauthErrorResponse(400, 'invalid_request', description)),
       ),
     HttpServerError: (error) =>
-      error.reason._tag === 'RequestParseError' &&
+      Predicate.isTagged(error.reason, 'RequestParseError') &&
       error.reason.reason === 'BodyTooLarge'
         ? Effect.logWarning('Client registration body too large').pipe(
             Effect.andThen(

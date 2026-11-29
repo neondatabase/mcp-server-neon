@@ -11,6 +11,7 @@ import winston from 'winston';
 import { flush, httpIntegration, init, startSpan } from '@sentry/node';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { assert } from '../../lib/assert';
 import { ensureTestOauthDatabase } from './ensure-test-oauth-database';
 
 process.env.E2E_SENTRY_PORT = '3115';
@@ -134,9 +135,11 @@ const VALID_PAYLOAD = {
   token_endpoint_auth_method: 'client_secret_post',
 };
 
+const READ_ONLY_HEADERS = { 'x-read-only': 'true' };
+
 const sendRegistration = async (
   body: string,
-  headers: Record<string, string> = { 'x-read-only': 'true' },
+  headers: Record<string, string> = READ_ONLY_HEADERS,
 ) =>
   send('/api/register', {
     method: 'POST',
@@ -164,6 +167,15 @@ const storedRow = async (table: string, clientId: string) => {
   }
 };
 
+/** The value Keyv stored for `clientId`, and the row's raw text. */
+const storedValue = async (table: string, clientId: string) => {
+  const raw = await storedRow(table, clientId);
+
+  assert(raw !== undefined, `no ${table} row for ${clientId}`);
+
+  return { raw, value: StoredRow.parse(JSON.parse(raw)).value };
+};
+
 const clientCount = async () => {
   const db = new pg.Client({ connectionString: databaseUrl });
 
@@ -189,6 +201,7 @@ const consentWritesChecked = async (clientId: string) => {
     scope: 'read write',
     state: 'register-test',
   });
+
   const response = await app.handler(
     new Request(`${SERVER_HOST}/api/authorize?${params.toString()}`),
   );
@@ -196,9 +209,11 @@ const consentWritesChecked = async (clientId: string) => {
   expect(response.status).toBe(200);
 
   const html = await response.text();
-  const writeInput = html.match(
-    /<input\s+type="radio"\s+name="scopes"\s+value="write"[\s\S]*?\/>/,
-  )?.[0];
+
+  const writeInput =
+    /<input\s+type="radio"\s+name="scopes"\s+value="write"[\s\S]*?\/>/u.exec(
+      html,
+    )?.[0];
 
   expect(writeInput).toBeDefined();
 
@@ -309,15 +324,17 @@ describe('OAuth client routes', () => {
         token_endpoint_auth_method: 'client_secret_post',
       });
 
-      const clientRow = await storedRow('clients', body.client_id);
-      const headersRow = await storedRow(
+      const client = await storedValue('clients', body.client_id);
+
+      const registerHeaders = await storedValue(
         'client_register_headers',
         body.client_id,
       );
 
-      expect(
-        StoredRow.parse(JSON.parse(clientRow ?? 'null')).value,
-      ).toStrictEqual({
+      const { registrationDate, ...clientFields } = client.value;
+      const { createdAt, ...headerFields } = registerHeaders.value;
+
+      expect(clientFields).toStrictEqual({
         client_name: 'Codex',
         client_uri: 'https://codex.example',
         response_types: ['code'],
@@ -326,14 +343,12 @@ describe('OAuth client routes', () => {
         id: body.client_id,
         secret: body.client_secret,
         tokenEndpointAuthMethod: 'client_secret_post',
-        registrationDate: expect.any(Number),
       });
-      expect(
-        StoredRow.parse(JSON.parse(headersRow ?? 'null')).value,
-      ).toStrictEqual({
+      expect(registrationDate).toBeTypeOf('number');
+      expect(headerFields).toStrictEqual({
         headers: { 'x-read-only': 'true' },
-        createdAt: expect.any(Number),
       });
+      expect(createdAt).toBeTypeOf('number');
 
       for (const sent of [
         'register-test-token',
@@ -342,7 +357,7 @@ describe('OAuth client routes', () => {
         'Register%20Test%20City',
         'not-stored',
       ]) {
-        expect(`${clientRow}${headersRow}`).not.toContain(sent);
+        expect(`${client.raw}${registerHeaders.raw}`).not.toContain(sent);
       }
 
       await expect(oauthSpans(name)).resolves.toStrictEqual([
@@ -380,6 +395,7 @@ describe('OAuth client routes', () => {
         JSON.stringify(VALID_PAYLOAD),
         headers,
       );
+
       const body = Registration.parse(await response.json());
 
       await expect(
@@ -389,6 +405,7 @@ describe('OAuth client routes', () => {
 
     it('keeps the keys a private_key_jwt client registered', async () => {
       const jwks = { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'abc' }] };
+
       const { response } = await sendRegistration(
         JSON.stringify({
           ...VALID_PAYLOAD,
@@ -397,6 +414,7 @@ describe('OAuth client routes', () => {
           jwks,
         }),
       );
+
       const body = Registration.parse(await response.json());
 
       await expect(model.getClient(body.client_id, '')).resolves.toMatchObject({
@@ -417,6 +435,7 @@ describe('OAuth client routes', () => {
           JSON.stringify(VALID_PAYLOAD),
           headers,
         );
+
         const body = Registration.parse(await response.json());
 
         await expect(consentWritesChecked(body.client_id)).resolves.toBe(
@@ -461,6 +480,7 @@ describe('OAuth client routes', () => {
       async (_case, toBody) => {
         const eventsBefore = await errorEventCount();
         const clientsBefore = await clientCount();
+
         const payload = JSON.stringify({
           ...VALID_PAYLOAD,
           client_name: 'x'.repeat(16 * 1024),
