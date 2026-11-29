@@ -7,32 +7,11 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { ROUTINE_TRACE_SAMPLE_RATE } from '../mcp/sentry/trace-filter.js';
 import {
   SENTRY_FIXTURE_ITEMS_URL,
   type EnvelopeItem,
 } from './sentry-fixture.js';
-
-function randomHex(bytes: number): string {
-  return Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString(
-    'hex',
-  );
-}
-
-// The server continues an incoming `sentry-trace` and `baggage`, so each
-// request's transaction can be found by a trace id the test chose, and is in
-// the sample the server keeps of requests without a tool call.
-function newTrace() {
-  const traceId = randomHex(16);
-
-  return {
-    traceId,
-    headers: {
-      'sentry-trace': `${traceId}-${randomHex(8)}-1`,
-      baggage: `sentry-trace_id=${traceId},sentry-sample_rand=${ROUTINE_TRACE_SAMPLE_RATE / 2}`,
-    },
-  };
-}
+import { IN_SAMPLE, newTrace } from './trace-sample.js';
 
 function traceIdOf(item: EnvelopeItem): unknown {
   const payload = item.payload;
@@ -60,7 +39,13 @@ test('OAuth credentials and codes stay out of Sentry', async ({ request }) => {
   const verifier = canary('verifier');
   const code = canary('code');
   const state = canary('state');
-  const traces = [newTrace(), newTrace(), newTrace()];
+
+  // In the sample, so the server sends each request's transaction.
+  const traces = [
+    newTrace(IN_SAMPLE),
+    newTrace(IN_SAMPLE),
+    newTrace(IN_SAMPLE),
+  ];
 
   // The docs-only route answers 200 without checking the bearer, so the
   // request is traced without reaching the Neon API.

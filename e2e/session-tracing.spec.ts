@@ -11,7 +11,7 @@
  *    `_meta.threadId` lands on the span as `gen_ai.conversation.id`
  *  - Every tool call is traced, without Next.js spans; other requests, 401s
  *    included, only when their trace falls in the sample
- *  - Effect spans nest under the request's HTTP server span
+ *  - Spans from Effect routes nest under the request's HTTP server span
  */
 
 import { request as httpRequest } from 'node:http';
@@ -23,11 +23,11 @@ import {
 } from '@modelcontextprotocol/client';
 import { Client as LegacyClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as LegacyStreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { ROUTINE_TRACE_SAMPLE_RATE } from '../mcp/sentry/trace-filter.js';
 import {
   SENTRY_FIXTURE_ITEMS_URL,
   type EnvelopeItem,
 } from './sentry-fixture.js';
+import { IN_SAMPLE, newTrace } from './trace-sample.js';
 
 const PORT = process.env.E2E_PORT ?? '3100';
 const DOCS_URL = new URL(`http://localhost:${PORT}/mcp?category=docs`);
@@ -153,24 +153,6 @@ const transactionOf = (items: EnvelopeItem[], traceId: string) =>
   items
     .map((item) => Transaction.safeParse(item.payload).data)
     .find((payload) => payload?.contexts.trace.trace_id === traceId);
-
-const IN_SAMPLE = ROUTINE_TRACE_SAMPLE_RATE / 2;
-const OUT_OF_SAMPLE = (1 + ROUTINE_TRACE_SAMPLE_RATE) / 2;
-
-// The server continues an incoming `sentry-trace` and `baggage`, so a request's
-// transaction can be found by a trace id the test chose, and the test chooses
-// whether a trace without a tool call falls in the sample.
-const newTrace = (sampleRand = OUT_OF_SAMPLE) => {
-  const traceId = crypto.randomUUID().replaceAll('-', '');
-
-  return {
-    traceId,
-    headers: {
-      'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1`,
-      baggage: `sentry-trace_id=${traceId},sentry-sample_rand=${sampleRand}`,
-    },
-  };
-};
 
 const MCP_HEADERS = {
   'Content-Type': 'application/json',
@@ -453,13 +435,12 @@ test.describe('Session tracing', () => {
     expect(transactionOf(items, unsampled.health.traceId)).toBeUndefined();
   });
 
-  test('an Effect span is a child of the request span', async ({ request }) => {
-    const { traceId, headers } = newTrace();
+  test('an Effect route span is a child of the request span', async ({
+    request,
+  }) => {
+    const { traceId, headers } = newTrace(IN_SAMPLE);
 
-    const response = await request.post('/mcp?category=docs', {
-      headers: { ...MCP_HEADERS, ...headers },
-      data: SEARCH_DOCS_CALL,
-    });
+    const response = await request.get('/api/health', { headers });
 
     expect(response.status()).toBe(200);
 
@@ -469,7 +450,7 @@ test.describe('Session tracing', () => {
 
     expect(transaction.contexts.trace.op).toBe('http.server');
     expect(transaction.spans.map(({ description }) => description)).toContain(
-      'tools/call search_docs',
+      'Health.check',
     );
   });
 

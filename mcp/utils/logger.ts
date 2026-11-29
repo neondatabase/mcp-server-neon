@@ -19,8 +19,7 @@ const SentryWinstonTransport = createSentryWinstonTransport(Transport);
 
 // The console format stays on its transport: a logger-level format would
 // reach Sentry too, where `align` prefixes every message with a tab. Info
-// lines stay on the console: Sentry gets requests from spans and failures from
-// error events, and per-request info lines would repeat them.
+// lines stay on the console: per-request lines would flood Sentry Logs.
 export const logger = winston.createLogger({
   level: process.env.LOG_LEVEL ?? 'info',
   transports: [

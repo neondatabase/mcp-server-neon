@@ -8,7 +8,7 @@ import { continueTrace, flush, startSpan } from '@sentry/node';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-process.env.E2E_SENTRY_PORT = '3125';
+process.env.E2E_SENTRY_PORT = '3127';
 
 const {
   SENTRY_FIXTURE_DSN,
@@ -25,9 +25,7 @@ await import('../sentry/instrument');
 const { logger } = await import('../utils/logger');
 const { ANALYTICS_HOST } = await import('../constants');
 const { ROUTINE_TRACE_SAMPLE_RATE } = await import('../sentry/trace-filter');
-
-const IN_SAMPLE = ROUTINE_TRACE_SAMPLE_RATE / 2;
-const OUT_OF_SAMPLE = (1 + ROUTINE_TRACE_SAMPLE_RATE) / 2;
+const { IN_SAMPLE, OUT_OF_SAMPLE } = await import('../../e2e/trace-sample');
 
 const SPAN_STATUS_ERROR = 2 as const;
 

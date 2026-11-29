@@ -1,5 +1,6 @@
 import type { NodeOptions } from '@sentry/node';
 import { z } from 'zod';
+import { assert } from '../../lib/assert';
 import { ANALYTICS_HOST } from '../constants';
 
 type TransactionEvent = Parameters<
@@ -58,8 +59,7 @@ const SamplingMetadata = z.object({
  * `beforeSendTransaction`: sends every trace that ran a tool call or in which
  * something failed on the server, and `ROUTINE_TRACE_SAMPLE_RATE` of the rest.
  * A `tracesSampler` decides before the body, which holds the JSON-RPC method,
- * is read, so the decision waits for the finished transaction. Error events are
- * not affected.
+ * is read, so the decision waits for the finished transaction.
  */
 export const sampleTransaction = (
   event: TransactionEvent,
@@ -73,14 +73,11 @@ export const sampleTransaction = (
     return event;
   }
 
-  const metadata = SamplingMetadata.safeParse(event.sdkProcessingMetadata);
+  assert(trace, 'a transaction event has a trace context');
 
-  // Without Sentry's per-trace draw there is nothing to sample on.
-  if (!metadata.success || trace === undefined) {
-    return event;
-  }
-
-  const { dynamicSamplingContext } = metadata.data;
+  const { dynamicSamplingContext } = SamplingMetadata.parse(
+    event.sdkProcessingMetadata,
+  );
 
   if (Number(dynamicSamplingContext.sample_rand) >= ROUTINE_TRACE_SAMPLE_RATE) {
     return null;

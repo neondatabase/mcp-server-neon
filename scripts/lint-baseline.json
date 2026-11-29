@@ -136,7 +136,7 @@
     "anti-slop(require-readable-spacing)": 10,
     "anti-slop(require-safety-comment-for-type-assertion)": 1,
     "eslint(curly)": 3,
-    "eslint(func-style)": 4,
+    "eslint(func-style)": 2,
     "eslint(prefer-destructuring)": 1,
     "import(consistent-type-specifier-style)": 1,
     "typescript(no-unsafe-type-assertion)": 1,
