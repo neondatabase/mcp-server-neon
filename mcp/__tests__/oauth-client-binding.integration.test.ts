@@ -400,7 +400,7 @@ const advance = (ms: number): void => {
 const DAY_MS = 24 * 60 * 60_000;
 
 const lateServes = (): unknown[] => {
-  const calls: unknown[][] = vi.mocked(logger.info).mock.calls;
+  const calls: unknown[][] = vi.mocked(logger.warn).mock.calls;
 
   return calls.flatMap(([message, attributes]) =>
     z.literal('Served a late replay of a live rotation').safeParse(message)

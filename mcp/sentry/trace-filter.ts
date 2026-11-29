@@ -9,6 +9,13 @@ type TransactionEvent = Parameters<
 
 type SpanSummary = { readonly op?: string; readonly status?: string };
 
+// Anchored: `ignoreSpans` matches a plain string anywhere in a span's name,
+// and a caller can choose URLs the server fetches.
+const ANALYTICS_HOST_PATTERN = ANALYTICS_HOST.replaceAll(
+  /[.*+?^${}()|[\]\\]/gu,
+  String.raw`\$&`,
+);
+
 /**
  * Spans that add nothing to a tool call's trace. Next.js opens its own server
  * span and one span per `fetch`, duplicating the HTTP integration's request
@@ -19,7 +26,10 @@ type SpanSummary = { readonly op?: string; readonly status?: string };
 export const IGNORED_SPANS: NonNullable<NodeOptions['ignoreSpans']> = [
   { attributes: { 'next.span_type': /./u } },
   { op: 'db', name: /^pg-pool\.connect$/u },
-  { op: 'http.client', name: ANALYTICS_HOST },
+  {
+    op: 'http.client',
+    name: new RegExp(`^POST ${ANALYTICS_HOST_PATTERN}/`, 'u'),
+  },
   /^Analytics\./u,
 ];
 

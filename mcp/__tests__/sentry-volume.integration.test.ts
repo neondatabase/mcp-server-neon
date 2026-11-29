@@ -124,6 +124,13 @@ describe('production Sentry setup', () => {
               );
               startSpan(
                 {
+                  name: `GET ${ANALYTICS_HOST}.example.com/client.json`,
+                  op: 'http.client',
+                },
+                () => undefined,
+              );
+              startSpan(
+                {
                   name: 'GET https://console.neon.tech/api/v2/projects/p-1/connection_uri',
                   op: 'http.client',
                 },
@@ -144,6 +151,7 @@ describe('production Sentry setup', () => {
 
     expect([...spans.keys()].toSorted()).toStrictEqual([
       'GET https://console.neon.tech/api/v2/projects/p-1/connection_uri',
+      `GET ${ANALYTICS_HOST}.example.com/client.json`,
       'pg.connect',
       'tools/call run_sql',
     ]);
