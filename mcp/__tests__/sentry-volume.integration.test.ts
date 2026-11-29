@@ -157,6 +157,13 @@ describe('production Sentry setup', () => {
     ]);
     expect(spans.get('tools/call run_sql')?.parent_span_id).toBe(rootId);
     expect(spans.get('pg.connect')?.parent_span_id).toBe(rootId);
+    // Tool-call counts stay unscaled: only sampled routine traces report 0.1.
+    expect(
+      sent?.transaction.contexts.trace.data['sentry.sample_rate'],
+    ).not.toBe(ROUTINE_TRACE_SAMPLE_RATE);
+    expect(sent?.envelopeTrace.sample_rate).not.toBe(
+      String(ROUTINE_TRACE_SAMPLE_RATE),
+    );
   });
 
   it('sends a sampled share of traces without a tool call, 401s included', async () => {
