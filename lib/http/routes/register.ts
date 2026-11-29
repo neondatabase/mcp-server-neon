@@ -113,9 +113,8 @@ const parseRegistration = Effect.fnUntraced(function* (body: string) {
 const MAX_BODY_SIZE = ByteSize.kibibytes(16);
 
 /**
- * The client metadata the server reads back: authorize checks
- * `response_types`, the consent page shows `client_name` and `client_uri`, and
- * a `private_key_jwt` assertion is checked against `jwks_uri` or `jwks`.
+ * The registration fields code reads back from a stored client. The rest of
+ * the payload is dropped, so a field code starts reading must be added here.
  */
 const STORED_METADATA = [
   'client_name',
@@ -204,6 +203,19 @@ const registration = Effect.gen(function* () {
   });
 });
 
+const bodyTooLargeResponse = Effect.logWarning(
+  'Client registration body too large',
+).pipe(
+  Effect.andThen(Effect.annotateCurrentSpan({ 'error.type': 'BodyTooLarge' })),
+  Effect.as(
+    oauthErrorResponse(
+      413,
+      'invalid_request',
+      `Request body must not exceed ${Number(MAX_BODY_SIZE)} bytes`,
+    ),
+  ),
+);
+
 /**
  * POST /api/register (RFC 7591 dynamic client registration). A malformed
  * request is answered inside the span; a store failure or anything unexpected
@@ -222,18 +234,7 @@ const register = registration.pipe(
     HttpServerError: (error) =>
       Predicate.isTagged(error.reason, 'RequestParseError') &&
       error.reason.reason === 'BodyTooLarge'
-        ? Effect.logWarning('Client registration body too large').pipe(
-            Effect.andThen(
-              Effect.annotateCurrentSpan({ 'error.type': 'BodyTooLarge' }),
-            ),
-            Effect.as(
-              oauthErrorResponse(
-                413,
-                'invalid_request',
-                `Request body must not exceed ${Number(MAX_BODY_SIZE)} bytes`,
-              ),
-            ),
-          )
+        ? bodyTooLargeResponse
         : unreadableBodyResponse(error),
   }),
   Effect.catchDefect((cause) =>

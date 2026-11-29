@@ -149,22 +149,31 @@ const sendRegistration = async (
 
 const StoredRow = z.object({ value: z.record(z.string(), z.unknown()) });
 
-/** The row an mcpauth table holds for `clientId`, as stored. */
-const storedRow = async (table: string, clientId: string) => {
+const queryTestDatabase = async <Row extends pg.QueryResultRow>(
+  text: string,
+  values: unknown[],
+) => {
   const db = new pg.Client({ connectionString: databaseUrl });
 
   await db.connect();
 
   try {
-    const { rows } = await db.query<{ value: string }>(
-      `SELECT value FROM mcpauth.${table} WHERE key = $1`,
-      [`keyv:${clientId}`],
-    );
+    const { rows } = await db.query<Row>(text, values);
 
-    return rows[0]?.value;
+    return rows;
   } finally {
     await db.end();
   }
+};
+
+/** The row an mcpauth table holds for `clientId`, as stored. */
+const storedRow = async (table: string, clientId: string) => {
+  const rows = await queryTestDatabase<{ value: string }>(
+    `SELECT value FROM mcpauth.${table} WHERE key = $1`,
+    [`keyv:${clientId}`],
+  );
+
+  return rows[0]?.value;
 };
 
 /** The value Keyv stored for `clientId`, and the row's raw text. */
@@ -178,20 +187,12 @@ const storedValue = async (table: string, clientId: string) => {
 
 /** How many stored clients contain `marker`. */
 const clientsContaining = async (marker: string) => {
-  const db = new pg.Client({ connectionString: databaseUrl });
+  const rows = await queryTestDatabase<{ count: number }>(
+    "SELECT count(*)::int AS count FROM mcpauth.clients WHERE value LIKE '%' || $1 || '%'",
+    [marker],
+  );
 
-  await db.connect();
-
-  try {
-    const { rows } = await db.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM mcpauth.clients WHERE value LIKE '%' || $1 || '%'",
-      [marker],
-    );
-
-    return rows[0]?.count;
-  } finally {
-    await db.end();
-  }
+  return rows[0]?.count;
 };
 
 /** Whether the consent page for `clientId` starts with writes selected. */
@@ -219,7 +220,7 @@ const consentWritesChecked = async (clientId: string) => {
 
   expect(writeInput).toBeDefined();
 
-  return writeInput?.includes('checked');
+  return /\schecked\b/u.test(writeInput ?? '');
 };
 
 const revoke = async (fields: Record<string, string>) =>
