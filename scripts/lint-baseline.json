@@ -133,22 +133,21 @@
   "e2e/sentry-privacy.spec.ts": {
     "anti-slop(no-runtime-typeof)": 3,
     "anti-slop(no-unknown-returns)": 1,
-    "anti-slop(require-readable-spacing)": 11,
+    "anti-slop(require-readable-spacing)": 10,
     "anti-slop(require-safety-comment-for-type-assertion)": 1,
     "eslint(curly)": 3,
-    "eslint(func-style)": 4,
+    "eslint(func-style)": 2,
     "eslint(prefer-destructuring)": 1,
     "import(consistent-type-specifier-style)": 1,
     "typescript(no-unsafe-type-assertion)": 1,
     "unicorn(no-array-callback-reference)": 1,
-    "unicorn(no-await-expression-member)": 1,
     "vitest(consistent-test-filename)": 1
   },
   "e2e/session-tracing.spec.ts": {
     "anti-slop(no-runtime-typeof)": 1,
     "anti-slop(no-unknown-parameters)": 1,
     "anti-slop(no-unsafe-dictionary-type)": 4,
-    "anti-slop(require-readable-spacing)": 38,
+    "anti-slop(require-readable-spacing)": 34,
     "anti-slop(require-safety-comment-for-type-assertion)": 1,
     "eslint(curly)": 2,
     "eslint(func-style)": 8,
@@ -161,7 +160,7 @@
     "typescript(no-unsafe-return)": 1,
     "typescript(no-unsafe-type-assertion)": 1,
     "vitest(consistent-test-filename)": 1,
-    "vitest(no-conditional-in-test)": 8
+    "vitest(no-conditional-in-test)": 7
   },
   "e2e/smoke.spec.ts": {
     "anti-slop(require-readable-spacing)": 3,
@@ -469,7 +468,7 @@
     "typescript(no-unsafe-assignment)": 2,
     "vitest(prefer-import-in-mock)": 2,
     "vitest(prefer-strict-equal)": 1,
-    "vitest(require-mock-type-parameters)": 5
+    "vitest(require-mock-type-parameters)": 4
   },
   "mcp/__tests__/helpers/fake-neon.ts": {
     "anti-slop-effect(prefer-effect-match)": 1,
@@ -779,18 +778,6 @@
     "vitest(prefer-import-in-mock)": 1,
     "vitest(require-mock-type-parameters)": 2
   },
-  "mcp/__tests__/oauth-token-route.integration.test.ts": {
-    "anti-slop(no-module-mocking)": 2,
-    "anti-slop(require-readable-spacing)": 6,
-    "anti-slop(require-safety-comment-for-type-assertion)": 14,
-    "typescript(no-unnecessary-type-assertion)": 12,
-    "typescript(no-unsafe-type-assertion)": 14,
-    "typescript(promise-function-async)": 2,
-    "unicorn(numeric-separators-style)": 6,
-    "vitest(prefer-import-in-mock)": 2,
-    "vitest(prefer-strict-equal)": 3,
-    "vitest(require-mock-type-parameters)": 12
-  },
   "mcp/__tests__/origin.test.ts": {
     "eslint(no-script-url)": 1
   },
@@ -1079,7 +1066,7 @@
     "vitest(prefer-expect-type-of)": 1,
     "vitest(prefer-import-in-mock)": 6,
     "vitest(prefer-strict-equal)": 1,
-    "vitest(require-mock-type-parameters)": 21
+    "vitest(require-mock-type-parameters)": 20
   },
   "mcp/__tests__/tool-call-user-agent.integration.test.ts": {
     "anti-slop(no-known-value-widening)": 1,
@@ -1373,13 +1360,12 @@
   },
   "mcp/oauth/refresh-lock.ts": {
     "anti-slop-martinfowler(mutable-data)": 2,
-    "anti-slop(require-readable-spacing)": 7,
+    "anti-slop(require-readable-spacing)": 6,
     "eslint(curly)": 4,
-    "eslint(func-style)": 5,
+    "eslint(func-style)": 4,
     "eslint(init-declarations)": 2,
     "import(consistent-type-specifier-style)": 1,
     "typescript(prefer-nullish-coalescing)": 1,
-    "typescript(promise-function-async)": 1,
     "typescript(strict-boolean-expressions)": 3,
     "unicorn(catch-error-name)": 1,
     "unicorn(numeric-separators-style)": 3
@@ -1457,7 +1443,6 @@
     "anti-slop(no-conditional-spread)": 1,
     "anti-slop(no-unknown-parameters)": 2,
     "anti-slop(require-readable-spacing)": 5,
-    "effecttsgo(missed-pipeable-opportunity)": 1,
     "eslint(max-lines-per-function)": 3,
     "eslint(object-shorthand)": 1,
     "import(consistent-type-specifier-style)": 1,
@@ -1488,16 +1473,14 @@
   "mcp/tools/grant-filter.ts": {
     "anti-slop(no-known-value-widening)": 1,
     "anti-slop(no-unsafe-dictionary-type)": 2,
-    "anti-slop(require-readable-spacing)": 26,
-    "eslint(curly)": 9,
-    "eslint(func-style)": 13,
+    "anti-slop(require-readable-spacing)": 22,
+    "eslint(curly)": 5,
+    "eslint(func-style)": 11,
     "eslint(max-lines-per-function)": 1,
-    "eslint(require-unicode-regexp)": 1,
     "import(consistent-type-specifier-style)": 2,
     "import(no-namespace)": 1,
     "typescript(no-base-to-string)": 1,
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(strict-boolean-expressions)": 5
+    "typescript(strict-boolean-expressions)": 4
   },
   "mcp/tools/listed-schema.ts": {
     "anti-slop(require-readable-spacing)": 1,

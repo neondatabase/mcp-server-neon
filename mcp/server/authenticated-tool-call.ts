@@ -1,5 +1,6 @@
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 import { Analytics } from '../analytics/analytics-service';
+import { ApiRoutes, CallApiRequest } from '../analytics/api-routes';
 import { toolSpanClientAttributes } from '../sentry/tool-span';
 import { setSentryTags } from '../sentry/utils';
 import { invokeTool } from '../tools/registration';
@@ -42,8 +43,9 @@ const recordToolCall = (caller: Caller, properties: Properties) =>
     });
   });
 
+// Info, so it stays out of Sentry: the tool span records the failure there.
 const logToolError = ({ result }: ToolCallOutcome, properties: Properties) =>
-  Effect.logWarning('tool error response:').pipe(
+  Effect.logInfo('tool error response:').pipe(
     Effect.annotateLogs({
       ...properties,
       isError: true,
@@ -62,7 +64,17 @@ export const authenticatedToolCall =
 
       yield* trackServerInit(caller, server.state);
 
-      const properties = toolCallProperties(tool.name, caller, traceId);
+      const callProperties = toolCallProperties(tool.name, caller, traceId);
+
+      const properties =
+        tool.name === 'call_api'
+          ? {
+              ...callProperties,
+              ...(yield* (yield* ApiRoutes).forCall(
+                Schema.decodeUnknownOption(CallApiRequest)(args),
+              )),
+            }
+          : callProperties;
 
       yield* recordToolCall(caller, properties);
 

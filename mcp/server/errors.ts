@@ -139,6 +139,23 @@ function apiErrorReason(body: unknown): string | undefined {
   return typeof body.reason === 'string' ? body.reason : undefined;
 }
 
+const apiClientErrorResponse = (error: NeonApiError) => {
+  const reason = apiErrorReason(error.body);
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text' as const,
+        text: error.message,
+      },
+      {
+        type: 'text' as const,
+        text: `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`,
+      },
+    ],
+  };
+};
+
 /**
  * Whether a thrown tool error is the server's failure rather than a mistake in
  * the call (bad input, a statement Postgres rejected, a 4xx from the Neon API).
@@ -154,29 +171,27 @@ export function isServerError(error: unknown): boolean {
   );
 }
 
+// Only an unreachable endpoint (`sourceError`) or an answer the driver couldn't
+// read is surely the server's: an HTTP error answer, 5xx included, can carry
+// the caller's condition, such as a quota or a role that can't log in.
+const isSqlEndpointFailure = (error: NeonDbError) =>
+  (error.code === undefined || error.code === '') &&
+  (error.sourceError !== undefined ||
+    error.message.startsWith('Neon internal error'));
+
 export function handleToolError(
   error: unknown,
   properties: Record<string, string>,
   traceId: string | undefined,
   agent: IdentifiedClient,
 ) {
-  if (error instanceof NeonDbError || isClientError(error)) {
+  if (
+    isClientError(error) ||
+    (error instanceof NeonDbError && !isSqlEndpointFailure(error))
+  ) {
     return errorResponse(error);
   } else if (error instanceof NeonApiError && error.status < 500) {
-    const reason = apiErrorReason(error.body);
-    return {
-      isError: true,
-      content: [
-        {
-          type: 'text' as const,
-          text: error.message,
-        },
-        {
-          type: 'text' as const,
-          text: `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`,
-        },
-      ],
-    };
+    return apiClientErrorResponse(error);
   } else {
     const apiDetails =
       error instanceof NeonApiError ? neonApiErrorDetails(error) : undefined;

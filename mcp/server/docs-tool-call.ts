@@ -94,8 +94,9 @@ export const docsToolCall =
         runDocsTool({ toolName: tool.name, args, traceId }, agent, userAgent),
       );
 
+      // Info, so it stays out of Sentry: the tool span records the failure.
       if (outcome.kind !== 'success') {
-        yield* Effect.logWarning('tool error response (docs-only):').pipe(
+        yield* Effect.logInfo('tool error response (docs-only):').pipe(
           Effect.annotateLogs({
             ...properties,
             isError: true,
