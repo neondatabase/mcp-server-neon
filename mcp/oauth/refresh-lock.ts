@@ -9,9 +9,9 @@
  * `RefreshInflight`; this lock extends the same dedup property across
  * instances.
  *
- * The lock lives in Postgres (`OAUTH_DATABASE_URL`). Lock-acquire failures
- * fall through to the underlying executor: the only failure mode is "we
- * don't get the cross-instance dedup benefit," not "refresh breaks."
+ * The lock lives in Postgres (`OAUTH_DATABASE_URL`). When acquiring fails,
+ * the refresh runs unlocked rather than failing, so concurrent refreshes of
+ * one token on two instances can then both reach Hydra.
  */
 
 import {

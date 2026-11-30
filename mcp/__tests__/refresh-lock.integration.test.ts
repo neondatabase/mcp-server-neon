@@ -29,10 +29,12 @@ class StepFailed extends Schema.TaggedError<
 
 const databaseUrl = await ensureOauthDatabaseUrl();
 
-/** The test database's connection string, pointed at a port nothing serves. */
-const refusingDatabaseUrl = Object.assign(new URL(databaseUrl), {
-  host: '127.0.0.1:1',
-}).toString();
+// A port nothing serves, with a placeholder credential so the test
+// database's own never goes to another host.
+const refusingDatabaseUrl = Object.assign(
+  new URL('postgresql://127.0.0.1:1/oauth'),
+  { username: 'refused', password: 'refused' },
+).toString();
 
 await ensureRefreshLockSchema(databaseUrl);
 
@@ -411,7 +413,8 @@ describe('RefreshLock against the Postgres store', () => {
     it('is true while a transient marker is live', async () => {
       __setRefreshLockStoreForTests(store);
       const refreshToken = newToken();
-      await store.markTransient(refreshToken, 30_000);
+      await store.tryAcquire(refreshToken, 'peer', 6000);
+      await store.release(refreshToken, 'peer', 30_000);
 
       await expect(hasTransientFailure(refreshToken)).resolves.toBe(true);
     });

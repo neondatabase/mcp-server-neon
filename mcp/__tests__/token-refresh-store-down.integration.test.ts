@@ -78,7 +78,6 @@ const unreadableLockStore = {
   },
   extend: async () => undefined,
   release: async () => undefined,
-  markTransient: async () => undefined,
   hasTransient: async () => {
     throw refused();
   },

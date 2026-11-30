@@ -418,7 +418,6 @@ const unavailableLock = {
   isHeld: async () => false,
   extend: async () => undefined,
   release: async () => undefined,
-  markTransient: async () => undefined,
   hasTransient: async () => false,
 } satisfies RefreshLockStore;
 

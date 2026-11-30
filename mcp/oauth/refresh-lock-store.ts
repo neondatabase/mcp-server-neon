@@ -33,7 +33,6 @@ export type RefreshLockStore = {
     owner: string,
     transientTtlMs?: number,
   ) => Promise<void>;
-  markTransient: (refreshToken: string, ttlMs: number) => Promise<void>;
   hasTransient: (refreshToken: string) => Promise<boolean>;
 };
 
@@ -210,19 +209,6 @@ export function createPostgresRefreshLockStore(
         () => sql`
           DELETE FROM mcpauth.refresh_locks
           WHERE key = ${key} AND owner = ${owner}
-        `,
-      );
-    },
-    markTransient: async (refreshToken, ttlMs) => {
-      await run(
-        'set-transient',
-        () => sql`
-          INSERT INTO mcpauth.refresh_transient (key, expires_at)
-          VALUES (
-            ${hashKey(refreshToken)},
-            now() + ${ttlMs} * interval '1 millisecond'
-          )
-          ON CONFLICT (key) DO UPDATE SET expires_at = EXCLUDED.expires_at
         `,
       );
     },

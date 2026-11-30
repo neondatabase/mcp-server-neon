@@ -1141,7 +1141,7 @@
     "promise(catch-or-return)": 1,
     "promise(prefer-catch)": 1,
     "typescript(prefer-promise-reject-errors)": 1,
-    "typescript(promise-function-async)": 8,
+    "typescript(promise-function-async)": 7,
     "typescript(use-unknown-in-catch-callback-variable)": 1,
     "unicorn(catch-error-name)": 3,
     "unicorn(numeric-separators-style)": 2

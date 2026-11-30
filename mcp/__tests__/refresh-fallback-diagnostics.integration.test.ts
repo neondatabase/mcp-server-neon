@@ -101,7 +101,6 @@ const unreadableLockStore = (calls: { acquire: number }) =>
     },
     extend: async () => undefined,
     release: async () => undefined,
-    markTransient: async () => undefined,
     hasTransient: async () => {
       throw refused();
     },
