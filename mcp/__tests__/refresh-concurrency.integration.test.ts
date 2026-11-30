@@ -104,7 +104,7 @@ const client = {
 };
 
 await onStore((operations) =>
-  operations.saveClient({ client, registerHeaders: {} }),
+  operations.saveClient({ client, registeredReadOnly: false }),
 );
 
 const uniqueToken = (name: string) => `${name}-${crypto.randomUUID()}`;

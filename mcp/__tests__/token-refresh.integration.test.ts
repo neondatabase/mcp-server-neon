@@ -218,7 +218,9 @@ const registeredClient = async (): Promise<Client> => {
     tokenEndpointAuthMethod: 'client_secret_post',
   };
 
-  await onStore((store) => store.saveClient({ client, registerHeaders: {} }));
+  await onStore((store) =>
+    store.saveClient({ client, registeredReadOnly: false }),
+  );
 
   return client;
 };
@@ -1198,7 +1200,7 @@ describe.concurrent('Token refresh flow', () => {
   });
 
   // These count every fallback warning and Sentry event, so nothing else runs.
-  describe.sequential('store reads that fall back', () => {
+  describe('store reads that fall back', { concurrent: false }, () => {
     beforeEach(() => {
       logged.length = 0;
       reported.length = 0;
