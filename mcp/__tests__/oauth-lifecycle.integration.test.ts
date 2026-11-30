@@ -35,10 +35,6 @@ process.env.CLIENT_SECRET = UPSTREAM_CLIENT_SECRET;
 
 process.env.ANALYTICS_WRITE_KEY = '';
 
-delete process.env.KV_URL;
-
-delete process.env.REDIS_URL;
-
 const USER = {
   id: 'lifecycle-user',
   name: 'Lifecycle',

@@ -11,7 +11,7 @@ import { UpstreamTimeoutError } from './upstream-timeout-error';
 // (4.5s–37s) — because Hydra holds connections open during 5xx bursts.
 // Capping at 4.5s forces a slow response into the 5xx code path before
 // waiters exhaust their ~8s lock-poll budget, so the lock release writes
-// the transient marker (atomic Lua) and waiters bail fast as
+// the transient marker in the same statement and waiters bail fast as
 // transient_upstream_5xx (excluded from SLO) instead of cascading into
 // transient_lock_timeout (counts BAD).
 const UPSTREAM_REFRESH_TIMEOUT_MS = 4500;
