@@ -25,6 +25,7 @@
 	"delete_data_api": "postgres.dataApi.delete",
 	"delete_function": "functions.delete",
 	"delete_functions_custom_domain": "functions.customDomains.delete",
+	"delete_organization_spending_limit": "organizations.spendingLimit.delete",
 	"delete_postgres_database": "postgres.databases.delete",
 	"delete_postgres_endpoint": "postgres.endpoints.delete",
 	"delete_postgres_role": "postgres.roles.delete",

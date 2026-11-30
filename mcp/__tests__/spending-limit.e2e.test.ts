@@ -59,15 +59,24 @@ const answerApi = async (req: IncomingMessage, res: ServerResponse) => {
     auth: req.headers.authorization,
     agent: req.headers['user-agent'],
   });
-  if (fixture.dropConnection) {
+
+  if (fixture.dropConnection === true) {
     res.destroy();
+
     return;
   }
 
   const failed =
     fixture.code !== '' && (fixture.remainingFailures ?? Infinity) > 0;
+
   if (failed && fixture.remainingFailures !== undefined) {
     fixture.remainingFailures -= 1;
+  }
+
+  if (!failed && req.method === 'DELETE') {
+    res.writeHead(204).end();
+
+    return;
   }
 
   res.writeHead(failed ? (fixture.status ?? 403) : 200, {
@@ -142,6 +151,7 @@ const names = [
   'get_organization_spending_limit',
   'set_organization_spending_limit',
   'disable_organization_spending_limit',
+  'delete_organization_spending_limit',
 ];
 
 describe('organization spending limit MCP protocol', () => {
@@ -169,7 +179,7 @@ describe('organization spending limit MCP protocol', () => {
         expect(tool?.annotations).toMatchObject({
           readOnlyHint: name.startsWith('get_'),
           destructiveHint: !name.startsWith('get_'),
-          idempotentHint: true,
+          idempotentHint: name !== 'delete_organization_spending_limit',
         });
       }
     });
@@ -363,6 +373,7 @@ describe('organization spending limit MCP protocol', () => {
           data: { spending_limit_enabled: false },
         });
         expect(fixture.requests).toHaveLength(2);
+
         for (const request of fixture.requests) {
           expect(request).toMatchObject({
             method: 'POST',
@@ -389,6 +400,80 @@ describe('organization spending limit MCP protocol', () => {
       ]);
       expect(fixture.requests[0].body).toBe('');
     });
+  });
+
+  it('deletes through an authenticated bodyless DELETE and accepts repeated clears', async () => {
+    await withClient(async (client) => {
+      const deleteLimit = async () =>
+        client.callTool({
+          name: names[3],
+          arguments: { org_id: 'org-1' },
+        });
+
+      const first = await deleteLimit();
+      const repeated = await deleteLimit();
+
+      for (const result of [first, repeated]) {
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toStrictEqual({ data: null });
+      }
+
+      expect(fixture.requests).toHaveLength(2);
+
+      for (const request of fixture.requests) {
+        expect(request).toMatchObject({
+          method: 'DELETE',
+          path: '/api/v2/organizations/org-1/billing/spending_limit',
+          body: '',
+          auth: 'Bearer test-key',
+        });
+      }
+    });
+  });
+
+  it('preserves the API admin denial for delete without a fallback mutation', async () => {
+    fixture.code = 'INSUFFICIENT_ORG_PERMISSIONS';
+    await withClient(async (client) => {
+      const result = await client.callTool({
+        name: names[3],
+        arguments: { org_id: 'org-1' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(fixture.code);
+      expect(JSON.stringify(result.content)).toContain('Organization Admin');
+      expect(fixture.requests.map((request) => request.method)).toStrictEqual([
+        'DELETE',
+      ]);
+    });
+  });
+
+  it('returns a successful delete result to a legacy client that validates output schemas', async () => {
+    const server = await createMcpServer(context);
+    const client = new LegacyClient({ name: 'billing-test', version: '1' });
+
+    const [clientTransport, serverTransport] =
+      LegacyInMemoryTransport.createLinkedPair();
+
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      await client.listTools();
+
+      const result = await client.callTool({
+        name: names[3],
+        arguments: { org_id: 'org-1' },
+      });
+
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toStrictEqual({ data: null });
+      expect(fixture.requests.map((request) => request.method)).toStrictEqual([
+        'DELETE',
+      ]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 
   it('formats maximum safe cents without floating-point rounding', async () => {
@@ -428,11 +513,15 @@ describe('organization spending limit MCP protocol', () => {
       async (client) => {
         const { tools } = await client.listTools();
         expect(tools.map((t) => t.name)).toContain(names[0]);
-        expect(tools.map((t) => t.name)).not.toContain(names[1]);
-        expect(tools.map((t) => t.name)).not.toContain(names[2]);
-        await expect(
-          client.callTool({ name: names[2], arguments: { org_id: 'org-1' } }),
-        ).rejects.toMatchObject({ code: -32_602 });
+        await Promise.all(
+          names.slice(1).map(async (name) => {
+            expect(tools.map((tool) => tool.name)).not.toContain(name);
+            await expect(
+              client.callTool({ name, arguments: { org_id: 'org-1' } }),
+            ).rejects.toMatchObject({ code: -32_602 });
+          }),
+        );
+
         expect(fixture.requests).toHaveLength(0);
       },
       { readOnly: true },
