@@ -313,7 +313,7 @@ function buildErrorRequest(
 describe('/callback route integration', () => {
   beforeAll(async () => {
     await onStore((store) =>
-      store.saveClient({ client: CLIENT, registerHeaders: {} }),
+      store.saveClient({ client: CLIENT, registeredReadOnly: false }),
     );
   });
 

@@ -91,20 +91,19 @@ const app = HttpRouter.toWebHandler(
   { disableLogger: true },
 );
 
-const registerClient = async (
-  client: Client,
-  registerHeaders: Record<string, string> = {},
-) =>
+const registerClient = async (client: Client, registeredReadOnly = false) =>
   Effect.runPromise(
     OAuthStore.pipe(
-      Effect.flatMap((store) => store.saveClient({ client, registerHeaders })),
+      Effect.flatMap((store) =>
+        store.saveClient({ client, registeredReadOnly }),
+      ),
       Effect.provide(OAuthStore.layer),
     ),
   );
 
 const registerVariant = async (
   fields: { readonly redirect_uris?: string | (string | number | null)[] },
-  registerHeaders: Record<string, string> = {},
+  registeredReadOnly = false,
 ) => {
   const client = {
     ...VALID_CLIENT,
@@ -112,7 +111,7 @@ const registerVariant = async (
     id: `authorize-route-${crypto.randomUUID()}`,
   };
 
-  await registerClient(client, registerHeaders);
+  await registerClient(client, registeredReadOnly);
 
   return client;
 };
@@ -323,7 +322,7 @@ describe('/api/authorize route integration', () => {
   });
 
   it('defaults Read and write to unchecked for registration x-read-only without locking it', async () => {
-    const client = await registerVariant({}, { 'x-read-only': 'true' });
+    const client = await registerVariant({}, true);
 
     const response = await app.handler(
       buildAuthorizeRequest({}, 'read write', { client_id: client.id }),
@@ -338,7 +337,7 @@ describe('/api/authorize route integration', () => {
   });
 
   it('keeps writes on a readonly=false resource despite registration x-read-only', async () => {
-    const client = await registerVariant({}, { 'x-read-only': 'true' });
+    const client = await registerVariant({}, true);
     const resource = 'https://mcp.neon.tech/mcp?readonly=false';
     const getResponse = await app.handler(
       buildAuthorizeRequest({}, 'read write', {
