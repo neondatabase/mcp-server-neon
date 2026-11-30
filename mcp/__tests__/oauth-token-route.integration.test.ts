@@ -165,7 +165,7 @@ describe('/api/token route integration', () => {
 
     await onStore((store) =>
       store
-        .saveClient({ client, registerHeaders: {} })
+        .saveClient({ client, registeredReadOnly: false })
         .pipe(Effect.andThen(store.saveAuthorizationCode({ code }))),
     );
 
@@ -218,7 +218,7 @@ describe('/api/token route integration', () => {
 
     await onStore((store) =>
       store
-        .saveClient({ client, registerHeaders: {} })
+        .saveClient({ client, registeredReadOnly: false })
         .pipe(Effect.andThen(store.saveAuthorizationCode({ code }))),
     );
 
