@@ -8,6 +8,7 @@ import {
 } from '../utils/grant-context';
 import { secretsNotices, withoutWithheldSecretTools } from '../utils/secrets';
 import { NEON_TOOLS } from './definitions';
+import { optionalProjectIdSchema } from './optional-project-id';
 import type { NeonTool } from './tool-definition';
 
 /**
@@ -35,17 +36,6 @@ export function isDocsOnlyTool(tool: Pick<NeonTool, 'name' | 'scope'>) {
   );
 }
 
-// Hosts may cache this schema and its instructions independently of the grant.
-const PROJECT_ID_GUIDANCE =
-  'Required for an unscoped connection. May be omitted when the connection is ' +
-  'scoped to one project; if provided, it must match that project.';
-
-function withProjectIdGuidance(description: string | undefined): string {
-  const base = description?.trim();
-  if (!base) return PROJECT_ID_GUIDANCE;
-  return `${/[.!?]$/.test(base) ? base : `${base}.`} ${PROJECT_ID_GUIDANCE}`;
-}
-
 /**
  * Tools withheld when the grant pins a Postgres role. A pin keeps that role's
  * credentials inside the server; `get_connection_string` exists to hand them
@@ -56,6 +46,27 @@ export const PINNED_ROLE_WITHHELD_TOOLS: ReadonlySet<string> = new Set([
   'get_connection_string',
 ]);
 
+/**
+ * Tools only an unrestricted grant gets: every category, every project, no
+ * pinned role. call_api reaches any Neon API route, so a category, project,
+ * or role restriction cannot be enforced on it.
+ */
+export const UNRESTRICTED_GRANT_TOOLS: ReadonlySet<string> = new Set([
+  'call_api',
+]);
+
+export const isUnrestrictedGrant = ({
+  scopes,
+  projectId,
+  roleName,
+}: Pick<GrantContext, 'scopes' | 'projectId' | 'roleName'>): boolean => {
+  const everyCategory =
+    scopes === null ||
+    SCOPE_CATEGORIES.every((category) => scopes.includes(category));
+
+  return everyCategory && projectId === null && roleName === undefined;
+};
+
 export function filterToolsForGrant(
   tools: readonly NeonTool[],
   grant: GrantContext,
@@ -65,6 +76,12 @@ export function filterToolsForGrant(
   if (grant.roleName !== undefined) {
     filtered = filtered.filter(
       (tool) => !PINNED_ROLE_WITHHELD_TOOLS.has(tool.name),
+    );
+  }
+
+  if (!isUnrestrictedGrant(grant)) {
+    filtered = filtered.filter(
+      (tool) => !UNRESTRICTED_GRANT_TOOLS.has(tool.name),
     );
   }
   // Hosts can review and cache one schema independently of a user's grant.
@@ -103,28 +120,6 @@ function applyProjectScopeFilter(
   if (!grant.projectId) return tools;
 
   return tools.filter((tool) => tool.projectScoped);
-}
-
-function optionalProjectIdSchema(tool: NeonTool): NeonTool | null {
-  if (!tool.projectScoped) return null;
-  const schema = tool.inputSchema;
-  if (!(schema instanceof z.ZodObject)) return null;
-  if (!('project_id' in schema.shape)) return null;
-  const projectIdSchema = schema.shape.project_id;
-
-  return {
-    ...tool,
-    inputSchema: z.strictObject({
-      ...schema.shape,
-      project_id: z
-        .optional(projectIdSchema)
-        .describe(
-          withProjectIdGuidance(
-            z.globalRegistry.get(projectIdSchema)?.description,
-          ),
-        ),
-    }),
-  };
 }
 
 /**

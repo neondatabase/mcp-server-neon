@@ -2,8 +2,10 @@ import { waitUntil } from '@vercel/functions';
 import { Layer, ManagedRuntime } from 'effect';
 import type { Effect } from 'effect';
 import { Analytics } from '../../mcp/analytics/analytics-service';
+import { ApiRoutes } from '../../mcp/analytics/api-routes';
 import { NeonAccounts } from '../../mcp/server/neon-accounts';
 import { SentryLayer } from '../../mcp/sentry/effect';
+import { flushInBackground } from '../../mcp/sentry/flush';
 import { WinstonLoggerLayer } from './logger';
 
 // The HTTP app and the MCP callbacks build their layers through this map, so a
@@ -16,6 +18,7 @@ export const McpCallbackLayer = Layer.mergeAll(
   WinstonLoggerLayer,
   NeonAccounts.layer,
   Analytics.layer,
+  ApiRoutes.layer,
 );
 
 // MCP SDK callbacks (tool calls, lifecycle hooks) run inside mcp-handler,
@@ -34,3 +37,11 @@ export const runAfterResponse = (
 ) => {
   waitUntil(mcpRuntime.runPromise(effect));
 };
+
+/**
+ * Keeps the function alive after `response` is built until Sentry has sent
+ * what it buffered, for handlers that don't stream their body.
+ */
+export const flushSentryAfter = async (
+  response: Promise<Response>,
+): Promise<Response> => response.finally(flushInBackground);

@@ -1,8 +1,22 @@
-import { Clock, Effect, Layer, Option, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import {
+  ByteSize,
+  Clock,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+} from 'effect';
+import {
+  HttpIncomingMessage,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerResponse,
+} from 'effect/http';
 import type { Client } from 'oauth2-server';
 import { OAuthStore } from '../../../mcp/oauth/oauth-store';
 import { generateRandomString } from '../../../mcp/oauth/utils';
+import { isReadOnly } from '../../../mcp/utils/read-only';
 import { OAuthServerFault } from '../../oauth/oauth-server-fault';
 import { normalizeRedirectUris } from '../../oauth/redirect-uri';
 import {
@@ -96,9 +110,25 @@ const parseRegistration = Effect.fnUntraced(function* (body: string) {
   return { payload, redirectUris, grantTypes: grantTypes.value };
 });
 
-const lowercaseHeaders = (headers: Readonly<Record<string, string>>) =>
+const MAX_BODY_SIZE = ByteSize.kibibytes(16);
+
+/**
+ * The registration fields code reads back from a stored client. The rest of
+ * the payload is dropped, so a field code starts reading must be added here.
+ */
+const STORED_METADATA = [
+  'client_name',
+  'client_uri',
+  'response_types',
+  'jwks_uri',
+  'jwks',
+];
+
+const storedMetadata = (payload: RegistrationPayload) =>
   Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]),
+    STORED_METADATA.flatMap((field) =>
+      payload[field] === undefined ? [] : [[field, payload[field]]],
+    ),
   );
 
 const logRegistered = Effect.fnUntraced(function* (input: {
@@ -127,7 +157,11 @@ const logRegistered = Effect.fnUntraced(function* (input: {
 
 const registration = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const body = yield* request.text;
+
+  const body = yield* request.text.pipe(
+    Effect.provideService(HttpIncomingMessage.MaxBodySize, MAX_BODY_SIZE),
+  );
+
   const { payload, redirectUris, grantTypes } = yield* parseRegistration(body);
 
   const now = yield* Clock.currentTimeMillis;
@@ -137,9 +171,8 @@ const registration = Effect.gen(function* () {
   const tokenEndpointAuthMethod =
     payload.token_endpoint_auth_method ?? 'client_secret_post';
 
-  // The stored client keeps every field the client sent.
   const client: Client = {
-    ...payload,
+    ...storedMetadata(payload),
     redirect_uris: redirectUris,
     grants: [...grantTypes],
     id: clientId,
@@ -154,7 +187,9 @@ const registration = Effect.gen(function* () {
 
   yield* store.saveClient({
     client,
-    registerHeaders: lowercaseHeaders(request.headers),
+    registeredReadOnly: isReadOnly({
+      headerValue: request.headers['x-read-only'],
+    }),
   });
 
   yield* logRegistered({ client, payload });
@@ -167,6 +202,19 @@ const registration = Effect.gen(function* () {
     token_endpoint_auth_method: tokenEndpointAuthMethod,
   });
 });
+
+const bodyTooLargeResponse = Effect.logWarning(
+  'Client registration body too large',
+).pipe(
+  Effect.andThen(Effect.annotateCurrentSpan({ 'error.type': 'BodyTooLarge' })),
+  Effect.as(
+    oauthErrorResponse(
+      413,
+      'invalid_request',
+      `Request body must not exceed ${Number(MAX_BODY_SIZE)} bytes`,
+    ),
+  ),
+);
 
 /**
  * POST /api/register (RFC 7591 dynamic client registration). A malformed
@@ -183,7 +231,11 @@ const register = registration.pipe(
         ),
         Effect.as(oauthErrorResponse(400, 'invalid_request', description)),
       ),
-    HttpServerError: unreadableBodyResponse,
+    HttpServerError: (error) =>
+      Predicate.isTagged(error.reason, 'RequestParseError') &&
+      error.reason.reason === 'BodyTooLarge'
+        ? bodyTooLargeResponse
+        : unreadableBodyResponse(error),
   }),
   Effect.catchDefect((cause) =>
     Effect.fail(OAuthServerFault.make({ endpoint: 'register', cause })),
