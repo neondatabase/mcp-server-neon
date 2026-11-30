@@ -19,7 +19,8 @@ export class OAuthStore extends Context.Service<
   {
     readonly saveClient: (input: {
       readonly client: Client;
-      readonly registerHeaders: Record<string, string>;
+      /** The client registered with `x-read-only: true`. */
+      readonly registeredReadOnly: boolean;
     }) => Effect.Effect<void, OAuthStoreUnavailable>;
     /**
      * A registered client, or the client a metadata document URL describes.
@@ -82,14 +83,19 @@ export class OAuthStore extends Context.Service<
   make: Effect.succeed({
     saveClient: Effect.fn('OAuthStore.saveClient')(function* (input: {
       readonly client: Client;
-      readonly registerHeaders: Record<string, string>;
+      readonly registeredReadOnly: boolean;
     }) {
-      const { client, registerHeaders } = input;
+      const { client, registeredReadOnly } = input;
 
       yield* stored('saveClient', async () => model.saveClient(client));
-      yield* stored('saveClientRegisterHeaders', async () =>
-        model.saveClientRegisterHeaders(client.id, registerHeaders),
-      );
+
+      // Authorize reads only `x-read-only` from this row, and any value other
+      // than `true` reads the same as no row.
+      if (registeredReadOnly) {
+        yield* stored('saveClientRegisterHeaders', async () =>
+          model.saveClientRegisterHeaders(client.id, { 'x-read-only': 'true' }),
+        );
+      }
     }),
 
     findClient: (input: {

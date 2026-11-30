@@ -18,11 +18,12 @@ const withRequestSession = winston.format((info) =>
 const SentryWinstonTransport = createSentryWinstonTransport(Transport);
 
 // The console format stays on its transport: a logger-level format would
-// reach Sentry too, where `align` prefixes every message with a tab.
+// reach Sentry too, where `align` prefixes every message with a tab. Info
+// lines stay on the console: per-request lines would flood Sentry Logs.
 export const logger = winston.createLogger({
   level: process.env.LOG_LEVEL ?? 'info',
   transports: [
     new winston.transports.Console({ format: consoleFormat }),
-    new SentryWinstonTransport({ format: withRequestSession() }),
+    new SentryWinstonTransport({ level: 'warn', format: withRequestSession() }),
   ],
 });

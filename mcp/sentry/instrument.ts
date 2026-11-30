@@ -7,6 +7,7 @@ import {
 import { SENTRY_DSN } from '../constants';
 import { copySessionAttributes, tagEventWithSession } from './session';
 import { recordTimeoutOrigins } from './timeout-origin';
+import { IGNORED_SPANS, sampleTransaction } from './trace-filter';
 import pkg from '../../package.json';
 
 type SpanJSON = Parameters<NonNullable<NodeOptions['beforeSendSpan']>>[0];
@@ -43,6 +44,8 @@ init({
   },
   // Next.js's own spans keep the query in `http.target`.
   beforeSendSpan: withoutTargetQuery,
+  ignoreSpans: IGNORED_SPANS,
+  beforeSendTransaction: sampleTransaction,
   // The SDK's default also drops 401 to 403 transactions, and expired or
   // missing tokens are a signal worth keeping.
   integrations: [
