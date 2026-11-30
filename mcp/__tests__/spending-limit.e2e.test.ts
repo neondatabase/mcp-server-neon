@@ -273,6 +273,107 @@ describe('organization spending limit MCP protocol', () => {
     });
   });
 
+  it.each([
+    { enforcement: {}, status: 'active', current_usage_cents: 9999 },
+    { enforcement: {}, status: 'reached', current_usage_cents: 10_042 },
+    {
+      enforcement: { spending_limit_enabled: true },
+      status: 'active',
+      current_usage_cents: 9999,
+    },
+    {
+      enforcement: { spending_limit_enabled: true },
+      status: 'reached',
+      current_usage_cents: 10_042,
+    },
+  ])(
+    'saves pending enforcement $enforcement before observed $status',
+    async ({ enforcement, ...observation }) => {
+      const pending = {
+        spending_limit_cents: 10_000,
+        spending_limit_enabled: true,
+        current_usage_cents: null,
+        usage_observed_at: null,
+        status: 'pending',
+        enforcement_status: 'pending',
+      };
+
+      fixture.response = pending;
+
+      await withClient(async (client) => {
+        await client.listTools();
+
+        const saved = await client.callTool({
+          name: names[1],
+          arguments: {
+            org_id: 'org-1',
+            spending_limit_cents: pending.spending_limit_cents,
+            ...enforcement,
+          },
+        });
+
+        const fetched = await client.callTool({
+          name: names[0],
+          arguments: { org_id: 'org-1' },
+        });
+
+        for (const result of [saved, fetched]) {
+          expect(result.isError).not.toBe(true);
+          expect(result.structuredContent).toMatchObject({ data: pending });
+
+          const text = JSON.stringify(result.content);
+
+          expect(text).toContain('$100.00');
+          expect(text).toContain('Suspension opt-in: enabled');
+          expect(text).toContain('Spending limit status: pending');
+          expect(text).toContain('Enforcement acknowledgement: pending');
+          expect(text).toContain('usage: unavailable');
+          expect(text).not.toContain('$0.00');
+        }
+
+        expect(JSON.stringify(saved.content)).toContain(
+          'Configuration accepted',
+        );
+        expect(fixture.requests.map((request) => request.method)).toStrictEqual(
+          ['PUT', 'GET'],
+        );
+        expect(JSON.parse(fixture.requests[0].body)).toStrictEqual({
+          spending_limit_cents: pending.spending_limit_cents,
+          ...enforcement,
+        });
+
+        fixture.response = {
+          ...pending,
+          ...observation,
+          usage_observed_at: observed.usage_observed_at,
+        };
+
+        const result = await client.callTool({
+          name: names[0],
+          arguments: { org_id: 'org-1' },
+        });
+
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          data: fixture.response,
+        });
+        expect(JSON.stringify(result.content)).toContain(
+          `Spending limit status: ${observation.status}`,
+        );
+        expect(JSON.stringify(result.content)).toContain(
+          observed.usage_observed_at,
+        );
+        expect(JSON.stringify(result.content)).not.toContain(
+          'usage: unavailable',
+        );
+
+        expect(fixture.requests.map((request) => request.method)).toStrictEqual(
+          ['PUT', 'GET', 'GET'],
+        );
+      });
+    },
+  );
+
   it('disable atomically preserves the current notification amount with a bodyless POST', async () => {
     fixture.response = {
       spending_limit_cents: 32_125,
