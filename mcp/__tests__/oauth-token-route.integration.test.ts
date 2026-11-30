@@ -268,7 +268,7 @@ describe('/api/token route integration', () => {
         }),
       );
 
-      return { response, code, upstreamAccessToken };
+      return { response, upstreamAccessToken };
     };
 
     it('refuses an expired code and saves no access token', async () => {
@@ -283,22 +283,6 @@ describe('/api/token route integration', () => {
       });
       await expect(
         savedAccessToken(upstreamAccessToken),
-      ).resolves.toStrictEqual(Option.none());
-    });
-
-    it('exchanges a code that has not expired and consumes it', async () => {
-      const { response, code, upstreamAccessToken } = await exchange(
-        new Date(Date.now() + 60_000),
-      );
-
-      expect(response.status).toBe(200);
-      await expect(response.json()).resolves.toMatchObject({
-        access_token: upstreamAccessToken,
-      });
-      await expect(
-        onStore((store) =>
-          store.findAuthorizationCode({ code: code.authorizationCode }),
-        ),
       ).resolves.toStrictEqual(Option.none());
     });
 

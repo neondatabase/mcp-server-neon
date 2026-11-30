@@ -14,9 +14,6 @@ const CodeChallenge = Schema.Struct({
 
 const RedirectUris = Schema.Array(Schema.String);
 
-// The row is JSON, so the Date /callback stored reads back as a string.
-const CodeExpiry = Schema.Struct({ expiresAt: Schema.DateFromString });
-
 // A stored record that doesn't have the shape /callback and /api/register
 // write is the server's failure.
 export const storedFault = <A, E, R>(self: Effect.Effect<A, E, R>) =>
@@ -110,6 +107,9 @@ const pkceCheck = Effect.fnUntraced(function* (input: {
 
   return { isPkceEnabled, rejection: Option.none() };
 });
+
+// The row is JSON, so the Date /callback stored reads back as a string.
+const CodeExpiry = Schema.Struct({ expiresAt: Schema.DateFromString });
 
 /** Why `code` can't be exchanged by `client`, checked in this order. */
 export const codeRejection = Effect.fnUntraced(function* (input: {
