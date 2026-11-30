@@ -1,15 +1,15 @@
 [
   {
     "name": "list_organizations",
-    "title": "List user organizations",
-    "description": "Lists user orgs, or the key's org; search matches name or id.",
+    "title": "List organizations for the current user",
+    "description": "Lists the organizations the user belongs to; an organization API key gets its own organization. search filters by name or id.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "search": {
           "type": "string",
-          "description": "Org name/id substring, ignoring case."
+          "description": "Part of an organization name or id, ignoring case."
         }
       },
       "additionalProperties": false
@@ -73,7 +73,7 @@
       ]
     },
     "annotations": {
-      "title": "List user organizations",
+      "title": "List organizations for the current user",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,

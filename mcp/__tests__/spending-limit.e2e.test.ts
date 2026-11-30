@@ -36,6 +36,8 @@ type BillingFixture = {
   response: object;
   code: string;
   status?: number;
+  remainingFailures?: number;
+  dropConnection?: boolean;
   requests: RequestLog[];
 };
 
@@ -57,12 +59,24 @@ const answerApi = async (req: IncomingMessage, res: ServerResponse) => {
     auth: req.headers.authorization,
     agent: req.headers['user-agent'],
   });
-  res.writeHead(fixture.status ?? (fixture.code ? 403 : 200), {
+  if (fixture.dropConnection) {
+    res.destroy();
+    return;
+  }
+
+  const failed =
+    fixture.code !== '' && (fixture.remainingFailures ?? Infinity) > 0;
+  if (failed && fixture.remainingFailures !== undefined) {
+    fixture.remainingFailures -= 1;
+  }
+
+  res.writeHead(failed ? (fixture.status ?? 403) : 200, {
     'content-type': 'application/json',
+    'retry-after': '0',
   });
   res.end(
     JSON.stringify(
-      fixture.code
+      failed
         ? { message: 'Denied by policy', code: fixture.code }
         : fixture.response,
     ),
@@ -135,6 +149,8 @@ describe('organization spending limit MCP protocol', () => {
     fixture.response = observed;
     fixture.code = '';
     fixture.status = undefined;
+    fixture.remainingFailures = undefined;
+    fixture.dropConnection = false;
     fixture.requests.length = 0;
   });
 
@@ -304,8 +320,8 @@ describe('organization spending limit MCP protocol', () => {
     });
   });
 
-  it.each([404, 405, 429, 503])(
-    'surfaces an atomic disable error (%s) without retry or fallback',
+  it.each([401, 403, 404, 405, 501])(
+    'surfaces a permanent atomic disable error (%s) without retry or fallback',
     async (status) => {
       fixture.status = status;
       fixture.code = 'DISABLE_FAILED';
@@ -327,6 +343,53 @@ describe('organization spending limit MCP protocol', () => {
       });
     },
   );
+
+  it.each([423, 429, 503])(
+    'retries a transient disable response (%s) with the same atomic POST',
+    async (status) => {
+      fixture.status = status;
+      fixture.code = 'TEMPORARILY_UNAVAILABLE';
+      fixture.remainingFailures = 1;
+      fixture.response = { ...observed, spending_limit_enabled: false };
+
+      await withClient(async (client) => {
+        const result = await client.callTool({
+          name: names[2],
+          arguments: { org_id: 'org-1' },
+        });
+
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          data: { spending_limit_enabled: false },
+        });
+        expect(fixture.requests).toHaveLength(2);
+        for (const request of fixture.requests) {
+          expect(request).toMatchObject({
+            method: 'POST',
+            path: '/api/v2/organizations/org-1/billing/spending_limit/disable',
+            body: '',
+            auth: 'Bearer test-key',
+          });
+        }
+      });
+    },
+  );
+
+  it('does not replay an ambiguous disable network failure', async () => {
+    fixture.dropConnection = true;
+    await withClient(async (client) => {
+      const result = await client.callTool({
+        name: names[2],
+        arguments: { org_id: 'org-1' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(fixture.requests.map((request) => request.method)).toStrictEqual([
+        'POST',
+      ]);
+      expect(fixture.requests[0].body).toBe('');
+    });
+  });
 
   it('formats maximum safe cents without floating-point rounding', async () => {
     fixture.response = {
