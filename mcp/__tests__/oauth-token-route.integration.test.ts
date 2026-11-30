@@ -93,6 +93,7 @@ const authorizationCode = (input: {
   readonly redirectUri: string;
   readonly scope: string;
   readonly grant: unknown;
+  readonly expiresAt?: Date;
 }) => {
   const upstreamAccessToken = `upstream-access-${crypto.randomUUID()}`;
   const upstreamRefreshToken = `upstream-refresh-${crypto.randomUUID()}`;
@@ -105,7 +106,7 @@ const authorizationCode = (input: {
       client: input.client,
       redirectUri: input.redirectUri,
       user: { id: 'user-1', name: 'User', email: 'user@example.com' },
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: input.expiresAt ?? new Date(Date.now() + 60_000),
       token: {
         access_token: upstreamAccessToken,
         refresh_token: upstreamRefreshToken,
@@ -237,6 +238,63 @@ describe('/api/token route integration', () => {
       token_type: 'bearer',
       refresh_token: upstreamRefreshToken,
       scope: 'read write *',
+    });
+  });
+
+  describe('authorization code expiry', () => {
+    const exchange = async (expiresAt: Date) => {
+      const client = publicClient();
+
+      const { code, upstreamAccessToken } = authorizationCode({
+        client,
+        redirectUri: REDIRECT_URI,
+        scope: 'read write',
+        grant: { projectId: null, scopes: null },
+        expiresAt,
+      });
+
+      await onStore((store) =>
+        store
+          .saveClient({ client, registeredReadOnly: false })
+          .pipe(Effect.andThen(store.saveAuthorizationCode({ code }))),
+      );
+
+      const response = await appWith(recordingAnalytics().layer).handler(
+        tokenRequest({
+          grant_type: 'authorization_code',
+          client_id: client.id,
+          code: code.authorizationCode,
+          redirect_uri: REDIRECT_URI,
+        }),
+      );
+
+      return { response, upstreamAccessToken };
+    };
+
+    it('refuses an expired code and saves no access token', async () => {
+      const { response, upstreamAccessToken } = await exchange(
+        new Date(Date.now() - 1000),
+      );
+
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toStrictEqual({
+        error: 'invalid_grant',
+        error_description: 'Authorization code expired',
+      });
+      await expect(
+        savedAccessToken(upstreamAccessToken),
+      ).resolves.toStrictEqual(Option.none());
+    });
+
+    it('answers a stored code without an expiry as a server fault', async () => {
+      const { response, upstreamAccessToken } = await exchange(
+        new Date('not a date'),
+      );
+
+      expect(response.status).toBe(500);
+      await expect(
+        savedAccessToken(upstreamAccessToken),
+      ).resolves.toStrictEqual(Option.none());
     });
   });
 

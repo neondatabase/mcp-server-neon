@@ -1,6 +1,7 @@
 import { Clock, Effect, Option, Schema } from 'effect';
 import type { AuthorizationCode, Client } from 'oauth2-server';
 import { verifyPKCE } from '../../../mcp/oauth/utils';
+import { clientIdForSpan } from '../../oauth/client-id-span';
 import { OAuthServerFault } from '../../oauth/oauth-server-fault';
 import { oauthErrorResponse } from '../oauth-error-response';
 
@@ -108,6 +109,34 @@ const pkceCheck = Effect.fnUntraced(function* (input: {
   return { isPkceEnabled, rejection: Option.none() };
 });
 
+// The row is JSON, so the Date /callback stored reads back as a string.
+const CodeExpiry = Schema.Struct({ expiresAt: Schema.DateFromString });
+
+const expiryRejection = Effect.fnUntraced(function* (input: {
+  readonly client: Client;
+  readonly code: AuthorizationCode;
+}) {
+  const now = yield* Clock.currentTimeMillis;
+
+  const { expiresAt } = yield* Schema.decodeUnknownEffect(CodeExpiry)(
+    input.code,
+  ).pipe(storedFault);
+
+  if (expiresAt.getTime() > now) {
+    return Option.none();
+  }
+
+  yield* Effect.logWarning('Authorization code expired').pipe(
+    Effect.annotateLogs({ clientId: clientIdForSpan(input.client.id) }),
+  );
+
+  return yield* rejectedSome(
+    400,
+    'invalid_grant',
+    'Authorization code expired',
+  );
+});
+
 /** Why `code` can't be exchanged by `client`, checked in this order. */
 export const codeRejection = Effect.fnUntraced(function* (input: {
   readonly formData: URLSearchParams;
@@ -131,16 +160,10 @@ export const codeRejection = Effect.fnUntraced(function* (input: {
     );
   }
 
-  const now = yield* Clock.currentTimeMillis;
+  const expired = yield* expiryRejection({ client, code });
 
-  if (code.expiresAt < new Date(now)) {
-    yield* Effect.logWarning('Authorization code expired');
-
-    return yield* rejectedSome(
-      400,
-      'invalid_grant',
-      'Authorization code expired',
-    );
+  if (Option.isSome(expired)) {
+    return expired;
   }
 
   const pkce = yield* pkceCheck({ formData, code });
