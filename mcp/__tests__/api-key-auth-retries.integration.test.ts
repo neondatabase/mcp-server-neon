@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { getClient, init, spanToJSON } from '@sentry/node';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -110,23 +110,21 @@ const { POST } = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
 const { logger } = await import('../utils/logger');
 
-const infoLog = vi.spyOn(logger, 'info');
-const errorLog = vi.spyOn(logger, 'error');
+const logged: { level: string; message: string }[] = [];
 
-// Warn and above reach Sentry Logs.
+logger.on('data', ({ level, message }: { level: string; message: string }) => {
+  logged.push({ level, message });
+});
+
+// Warn and above reach Sentry Logs. Winston appends a `message` attribute to
+// the logged message.
 const verificationFailureLevels = () =>
-  [
-    { level: 'info', calls: infoLog.mock.calls },
-    { level: 'error', calls: errorLog.mock.calls },
-  ].flatMap(({ level, calls }) =>
-    calls.flatMap((call: readonly unknown[]) =>
-      call[0] === 'API key verification failed' ? [level] : [],
-    ),
+  logged.flatMap(({ level, message }) =>
+    message.startsWith('API key verification failed') ? [level] : [],
   );
 
 const clearLogs = () => {
-  infoLog.mockClear();
-  errorLog.mockClear();
+  logged.length = 0;
 };
 
 const listToolsRequest = (apiKey: string | undefined, signal?: AbortSignal) => {
