@@ -133,22 +133,21 @@
   "e2e/sentry-privacy.spec.ts": {
     "anti-slop(no-runtime-typeof)": 3,
     "anti-slop(no-unknown-returns)": 1,
-    "anti-slop(require-readable-spacing)": 11,
+    "anti-slop(require-readable-spacing)": 10,
     "anti-slop(require-safety-comment-for-type-assertion)": 1,
     "eslint(curly)": 3,
-    "eslint(func-style)": 4,
+    "eslint(func-style)": 2,
     "eslint(prefer-destructuring)": 1,
     "import(consistent-type-specifier-style)": 1,
     "typescript(no-unsafe-type-assertion)": 1,
     "unicorn(no-array-callback-reference)": 1,
-    "unicorn(no-await-expression-member)": 1,
     "vitest(consistent-test-filename)": 1
   },
   "e2e/session-tracing.spec.ts": {
     "anti-slop(no-runtime-typeof)": 1,
     "anti-slop(no-unknown-parameters)": 1,
     "anti-slop(no-unsafe-dictionary-type)": 4,
-    "anti-slop(require-readable-spacing)": 38,
+    "anti-slop(require-readable-spacing)": 34,
     "anti-slop(require-safety-comment-for-type-assertion)": 1,
     "eslint(curly)": 2,
     "eslint(func-style)": 8,
@@ -161,7 +160,7 @@
     "typescript(no-unsafe-return)": 1,
     "typescript(no-unsafe-type-assertion)": 1,
     "vitest(consistent-test-filename)": 1,
-    "vitest(no-conditional-in-test)": 8
+    "vitest(no-conditional-in-test)": 7
   },
   "e2e/smoke.spec.ts": {
     "anti-slop(require-readable-spacing)": 3,
