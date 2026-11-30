@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { getClient, init, spanToJSON } from '@sentry/node';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -108,6 +108,26 @@ getClient()?.on('spanEnd', (span) => {
 
 const { POST } = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
+const { logger } = await import('../utils/logger');
+
+const infoLog = vi.spyOn(logger, 'info');
+const errorLog = vi.spyOn(logger, 'error');
+
+// Warn and above reach Sentry Logs.
+const verificationFailureLevels = () =>
+  [
+    { level: 'info', calls: infoLog.mock.calls },
+    { level: 'error', calls: errorLog.mock.calls },
+  ].flatMap(({ level, calls }) =>
+    calls.flatMap((call: readonly unknown[]) =>
+      call[0] === 'API key verification failed' ? [level] : [],
+    ),
+  );
+
+const clearLogs = () => {
+  infoLog.mockClear();
+  errorLog.mockClear();
+};
 
 const listToolsRequest = (apiKey: string | undefined, signal?: AbortSignal) => {
   const headers = new Headers({
@@ -175,21 +195,25 @@ describe('API key verification retries', () => {
 
   it('keeps the auth spans ok for a key Neon rejects', async () => {
     authSpans.clear();
+    clearLogs();
 
     const response = await listTools('key-rejected');
 
     expect(response.status).toBe(401);
     expect(authSpans.get('McpAuth.verifyApiKey')).toBe('ok');
     expect(authSpans.get('McpAuth.authenticate')).toBe('ok');
+    expect(verificationFailureLevels()).toStrictEqual(['info']);
   });
 
   it('fails the auth spans when Neon cannot be reached', async () => {
     authSpans.clear();
+    clearLogs();
 
     await listTools('key-down');
 
     expect(authSpans.get('McpAuth.verifyApiKey')).toBe('internal_error');
     expect(authSpans.get('McpAuth.authenticate')).toBe('internal_error');
+    expect(verificationFailureLevels()).toStrictEqual(['error']);
   });
 
   it('closes the upstream auth check when the client aborts', async () => {
