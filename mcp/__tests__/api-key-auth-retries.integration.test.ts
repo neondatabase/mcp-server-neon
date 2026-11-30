@@ -108,6 +108,24 @@ getClient()?.on('spanEnd', (span) => {
 
 const { POST } = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
+const { logger } = await import('../utils/logger');
+
+const logged: { level: string; message: string }[] = [];
+
+logger.on('data', ({ level, message }: { level: string; message: string }) => {
+  logged.push({ level, message });
+});
+
+// Warn and above reach Sentry Logs. Winston appends a `message` attribute to
+// the logged message.
+const verificationFailureLevels = () =>
+  logged.flatMap(({ level, message }) =>
+    message.startsWith('API key verification failed') ? [level] : [],
+  );
+
+const clearLogs = () => {
+  logged.length = 0;
+};
 
 const listToolsRequest = (apiKey: string | undefined, signal?: AbortSignal) => {
   const headers = new Headers({
@@ -175,21 +193,25 @@ describe('API key verification retries', () => {
 
   it('keeps the auth spans ok for a key Neon rejects', async () => {
     authSpans.clear();
+    clearLogs();
 
     const response = await listTools('key-rejected');
 
     expect(response.status).toBe(401);
     expect(authSpans.get('McpAuth.verifyApiKey')).toBe('ok');
     expect(authSpans.get('McpAuth.authenticate')).toBe('ok');
+    expect(verificationFailureLevels()).toStrictEqual(['info']);
   });
 
   it('fails the auth spans when Neon cannot be reached', async () => {
     authSpans.clear();
+    clearLogs();
 
     await listTools('key-down');
 
     expect(authSpans.get('McpAuth.verifyApiKey')).toBe('internal_error');
     expect(authSpans.get('McpAuth.authenticate')).toBe('internal_error');
+    expect(verificationFailureLevels()).toStrictEqual(['error']);
   });
 
   it('closes the upstream auth check when the client aborts', async () => {
