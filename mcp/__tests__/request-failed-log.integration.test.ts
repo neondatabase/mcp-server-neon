@@ -105,9 +105,7 @@ const METHOD_NOT_FOUND = -32_601;
 type McpRequest = {
   readonly method: string;
   readonly revision: '2026-07-28' | '2025-11-25';
-  /** The 2026-07-28 `_meta` envelope; defaults to a complete one. */
   readonly meta?: Partial<typeof MODERN_META>;
-  /** Defaults to `method`. */
   readonly mcpMethodHeader?: string;
   readonly accept?: string;
 };
