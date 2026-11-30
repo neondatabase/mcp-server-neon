@@ -103,11 +103,12 @@ const thrownBy = (cause: Cause.Cause<{ readonly cause: unknown }>) =>
   });
 
 const logVerificationFailure = (
+  log: typeof Effect.logError,
   cause: Cause.Cause<{ readonly cause: unknown }>,
 ) => {
   const failure = thrownBy(cause);
 
-  return Effect.logError('API key verification failed').pipe(
+  return log('API key verification failed').pipe(
     Effect.annotateLogs({
       message: failure instanceof Error ? failure.message : String(failure),
       status: failure instanceof NeonApiError ? failure.status : undefined,
@@ -116,11 +117,14 @@ const logVerificationFailure = (
   );
 };
 
-// The span fails only when Neon or the network did; a rejected key keeps it ok.
+// The span fails only when Neon or the network did; a rejected key keeps it ok
+// and logs at info, which stays out of Sentry Logs.
 const verifyApiKey = (accessToken: string) =>
   verification(accessToken).pipe(
     Effect.catchIf(isNeonCallerMistake, (error) =>
-      logVerificationFailure(Cause.fail(error)).pipe(Effect.as(null)),
+      logVerificationFailure(Effect.logInfo, Cause.fail(error)).pipe(
+        Effect.as(null),
+      ),
     ),
     Effect.withSpan('McpAuth.verifyApiKey'),
   );
@@ -147,7 +151,7 @@ export const fetchAccountDetails = (accessToken: string) =>
       Effect.catchCauseIf(
         (cause) => !Cause.hasInterruptsOnly(cause),
         (cause) =>
-          logVerificationFailure(cause).pipe(
+          logVerificationFailure(Effect.logError, cause).pipe(
             Effect.andThen(
               Effect.fail(
                 ApiKeyVerificationUnavailable.make({
