@@ -54,6 +54,12 @@
                   "boolean",
                   "null"
                 ]
+              },
+              "sso_enforcement_grace_until": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -2135,7 +2141,7 @@
   },
   {
     "name": "delete_organization_spending_limit",
-    "title": "Remove organization spending limit",
+    "title": "Remove organization spending notification threshold",
     "description": "Deletes an organization's spending-limit threshold, notification emails, and suspension. Admin only; idempotent. To turn off suspension while keeping the threshold and emails, use disable_organization_spending_limit.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -2164,7 +2170,7 @@
       ]
     },
     "annotations": {
-      "title": "Remove organization spending limit",
+      "title": "Remove organization spending notification threshold",
       "readOnlyHint": false,
       "destructiveHint": true,
       "idempotentHint": false,
@@ -4299,7 +4305,7 @@
   {
     "name": "get_project_consumption",
     "title": "Retrieve project consumption metrics",
-    "description": "Returns per-project consumption in an organization. metrics: every name get_branch_consumption takes, plus extra_branches_month and snapshot_storage_bytes_month. Launch, Scale, Agent, Business, or Enterprise plans; others get 403. Returns every page. Pass limit to cap how many.",
+    "description": "Returns per-project consumption in an organization. metrics: every name get_branch_consumption takes, plus extra_branches_month, snapshot_storage_bytes_month, and object_storage_bytes_month. Launch, Scale, Agent, Business, or Enterprise plans; others get 403. Returns every page. Pass limit to cap how many.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4403,7 +4409,7 @@
   {
     "name": "get_branch_consumption",
     "title": "Retrieve branch consumption metrics",
-    "description": "Returns per-branch consumption for project_ids. metrics: compute_unit_seconds, root_branch_bytes_month, child_branch_bytes_month, instant_restore_bytes_month, public_network_transfer_bytes, private_network_transfer_bytes, functions_active_capacity_microseconds, functions_waiting_capacity_microseconds, functions_invocations, functions_egress_bytes. Usage-based Launch, Scale, Agent, or Enterprise plans only. Returns every page. Pass limit to cap how many.",
+    "description": "Returns per-branch consumption for project_ids. metrics: compute_unit_seconds, <root_branch|child_branch|instant_restore>_bytes_month, <public|private|object_storage>_network_transfer_bytes, functions_<active|waiting>_capacity_microseconds, functions_<invocations|egress_bytes>, ai_gateway_<input|output|total|cached_input|cache_creation|reasoning>_tokens. Usage-based Launch, Scale, Agent, or Enterprise plans only. Returns every page. Pass limit to cap how many.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4465,7 +4471,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Metric names from the tool description; any other returns HTTP 400. extra_branches_month and snapshot_storage_bytes_month are only on get_project_consumption."
+          "description": "Metric names from the tool description; any other returns HTTP 400."
         }
       },
       "required": [
@@ -12094,7 +12100,7 @@
   {
     "name": "update_auth_logs_export",
     "title": "Update Neon Auth logs export setting",
-    "description": "Turns the export of a branch's Neon Auth events to Neon Platform logs on or off. A project without logs export accepts only enabled: false; enabling there returns 404 feature not available. get_neon_auth_config reports the current value as logs_export, or null where logs export is not available.",
+    "description": "Turns a branch's Neon Auth export to Neon Platform logs on or off. Managed Better Auth only; beta in some regions. Enabling 404s where unavailable; disabling still works. On 409/423/429/503, wait and retry once. get_neon_auth_config reports logs_export, null where unavailable.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12574,7 +12580,7 @@
   {
     "name": "query_logs",
     "title": "Query branch logs",
-    "description": "Returns a branch's log records. Filters combine with AND; pass logql or structured filters, not both. Pass since or start_time, not both; default last hour, max seven days. Private beta: a branch without logs returns 404 telemetry_not_enabled. Stream labels: query_loki_logs. Returns every page. Pass limit to cap how many.",
+    "description": "Returns a branch's log records. Filters combine with AND; pass logql or structured filters, not both. Pass since or start_time, not both; window: default last hour, max seven days. Private beta: a branch without logs 404s telemetry_not_enabled. neon_auth records include end users' IPs, user agents, and user IDs; don't echo them unasked. Stream labels: query_loki_logs. Returns every page. Pass limit to cap how many.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12621,7 +12627,7 @@
           "description": "Order matching records by timestamp."
         },
         "source": {
-          "description": "Only records emitted by this Neon service. neon_auth returns 404 telemetry_not_enabled when the project's Neon Auth logs are not enabled, even when other sources return logs.",
+          "description": "Only this Neon service's records. neon_auth 404s telemetry_not_enabled when the project's Neon Auth logs are off.",
           "type": "string",
           "enum": [
             "function",
