@@ -1,7 +1,4 @@
-/**
- * The OAuth database schema comes from the migrations alone. Each case runs
- * on a database of its own, created empty on the test instance.
- */
+/** The OAuth database schema comes from the migrations alone. */
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,10 +7,14 @@ import { createAuthTransactionStore } from '../oauth/auth-transaction-store';
 import { PostgresStore } from '../oauth/kv-store';
 import { migrateOAuthDatabase } from '../oauth/migrate';
 import { createPostgresRefreshLockStore } from '../oauth/refresh-lock-store';
-// The 11 tables of production's mcpauth schema as Postgres reports them,
-// introspected from a branch of the production database.
-import PRODUCTION_SCHEMA from './__snapshots__/oauth-schema.json';
 import { introspectOAuthSchema } from './helpers/oauth-schema';
+
+// Written from an introspection of the production database for the
+// baseline; a new migration updates it with `-u`, and its diff is reviewed.
+const MIGRATED_SCHEMA = './__snapshots__/oauth-schema.json';
+
+const schemaFileOf = async (url: string) =>
+  `${JSON.stringify(await introspectOAuthSchema(url), null, 2)}\n`;
 
 const databases: string[] = [];
 let ownerUrl = '';
@@ -82,15 +83,15 @@ describe('the OAuth database schema', () => {
     await expect(
       migrateOAuthDatabase({ connectionString: url }),
     ).resolves.toStrictEqual(['0000_baseline']);
-    await expect(introspectOAuthSchema(url)).resolves.toStrictEqual(
-      PRODUCTION_SCHEMA,
+    await expect(schemaFileOf(url)).resolves.toMatchFileSnapshot(
+      MIGRATED_SCHEMA,
     );
 
     await expect(
       migrateOAuthDatabase({ connectionString: url }),
     ).resolves.toStrictEqual([]);
-    await expect(introspectOAuthSchema(url)).resolves.toStrictEqual(
-      PRODUCTION_SCHEMA,
+    await expect(schemaFileOf(url)).resolves.toMatchFileSnapshot(
+      MIGRATED_SCHEMA,
     );
     await expect(appliedMigrationCount(url)).resolves.toBe(1);
   });

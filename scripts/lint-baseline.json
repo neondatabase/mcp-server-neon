@@ -530,19 +530,17 @@
     "vitest(require-top-level-describe)": 1
   },
   "mcp/__tests__/kv-store-postgres-store.integration.test.ts": {
-    "anti-slop(require-readable-spacing)": 7,
+    "anti-slop(require-readable-spacing)": 4,
     "eslint(init-declarations)": 1,
-    "eslint(no-await-in-loop)": 1,
     "eslint(no-promise-executor-return)": 1,
     "import(consistent-type-specifier-style)": 1,
     "import(no-named-as-default)": 1,
     "promise(avoid-new)": 1,
     "promise(param-names)": 1,
-    "typescript(promise-function-async)": 1,
     "typescript(strict-void-return)": 1,
     "vitest(prefer-expect-resolves)": 8,
-    "vitest(prefer-strict-equal)": 3,
-    "vitest(require-top-level-describe)": 2
+    "vitest(prefer-strict-equal)": 2,
+    "vitest(require-top-level-describe)": 1
   },
   "mcp/__tests__/list-projects-org-id.test.ts": {
     "anti-slop(require-readable-spacing)": 2,
@@ -782,14 +780,14 @@
     "vitest(prefer-strict-equal)": 3
   },
   "mcp/__tests__/refresh-lock-store.integration.test.ts": {
-    "anti-slop(require-readable-spacing)": 9,
+    "anti-slop(require-readable-spacing)": 7,
     "eslint(func-style)": 1,
     "eslint(init-declarations)": 1,
     "eslint(no-promise-executor-return)": 1,
     "import(consistent-type-specifier-style)": 1,
     "promise(avoid-new)": 1,
     "promise(param-names)": 1,
-    "typescript(promise-function-async)": 2,
+    "typescript(promise-function-async)": 1,
     "typescript(strict-void-return)": 1,
     "unicorn(numeric-separators-style)": 17,
     "vitest(prefer-expect-resolves)": 25,
@@ -998,21 +996,15 @@
     "typescript(strict-boolean-expressions)": 4
   },
   "mcp/oauth/auth-transaction-store.ts": {
-    "anti-slop-martinfowler(mutable-data)": 1,
     "anti-slop(no-runtime-typeof)": 1,
     "anti-slop(no-unknown-parameters)": 1,
     "anti-slop(no-unsafe-dictionary-type)": 1,
-    "anti-slop(require-readable-spacing)": 37,
-    "effecttsgo(unnecessary-arrow-block)": 1,
-    "eslint(arrow-body-style)": 1,
-    "eslint(func-style)": 9,
-    "eslint(init-declarations)": 1,
+    "anti-slop(require-readable-spacing)": 35,
+    "eslint(func-style)": 6,
     "eslint(max-lines-per-function)": 1,
-    "eslint(max-lines)": 1,
     "import(consistent-type-specifier-style)": 3,
     "typescript(promise-function-async)": 7,
-    "typescript(strict-boolean-expressions)": 1,
-    "unicorn(catch-error-name)": 1
+    "typescript(strict-boolean-expressions)": 1
   },
   "mcp/oauth/auth-transaction.ts": {
     "anti-slop-martinfowler(long-function)": 1,
@@ -1106,45 +1098,43 @@
   },
   "mcp/oauth/kv-store.ts": {
     "anti-slop-martinfowler(mutable-data)": 1,
-    "anti-slop(no-runtime-typeof)": 2,
-    "anti-slop(no-unknown-parameters)": 3,
-    "anti-slop(require-readable-spacing)": 8,
+    "anti-slop(no-unknown-parameters)": 1,
+    "anti-slop(require-readable-spacing)": 6,
     "anti-slop(require-safety-comment-for-type-assertion)": 1,
-    "eslint(curly)": 2,
+    "eslint(curly)": 1,
     "eslint(require-unicode-regexp)": 7,
     "import(no-named-as-default)": 1,
     "typescript(consistent-type-imports)": 2,
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-type-assertion)": 1,
     "typescript(strict-boolean-expressions)": 1,
-    "unicorn(catch-error-name)": 2,
     "unicorn(prefer-event-target)": 1
   },
   "mcp/oauth/model.ts": {
     "anti-slop(no-runtime-typeof)": 1,
-    "anti-slop(require-readable-spacing)": 10,
+    "anti-slop(require-readable-spacing)": 9,
     "effecttsgo(unnecessary-arrow-block)": 10,
     "eslint(arrow-body-style)": 10,
-    "eslint(curly)": 2,
+    "eslint(curly)": 1,
     "typescript(consistent-type-imports)": 1,
     "typescript(prefer-readonly)": 2,
     "typescript(promise-function-async)": 2
   },
   "mcp/oauth/refresh-lock-store.ts": {
     "anti-slop(no-unknown-parameters)": 1,
-    "anti-slop(require-readable-spacing)": 13,
+    "anti-slop(require-readable-spacing)": 10,
     "eslint(curly)": 2,
-    "eslint(func-style)": 5,
+    "eslint(func-style)": 3,
     "eslint(max-lines-per-function)": 1,
     "promise(always-return)": 1,
     "promise(avoid-new)": 1,
     "promise(catch-or-return)": 1,
     "promise(prefer-catch)": 1,
     "typescript(prefer-promise-reject-errors)": 1,
-    "typescript(promise-function-async)": 7,
+    "typescript(promise-function-async)": 1,
     "typescript(use-unknown-in-catch-callback-variable)": 1,
-    "unicorn(catch-error-name)": 3,
-    "unicorn(numeric-separators-style)": 2
+    "unicorn(catch-error-name)": 2,
+    "unicorn(numeric-separators-style)": 1
   },
   "mcp/oauth/refresh-lock.ts": {
     "anti-slop-martinfowler(mutable-data)": 2,

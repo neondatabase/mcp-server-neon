@@ -46,7 +46,7 @@ const AppliedRow = z.object({
   created_at: z.coerce.number(),
 });
 
-const lockMigrationTable = async (client: pg.Client) => {
+const lockAndCreateMigrationTable = async (client: pg.Client) => {
   await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK_ID]);
   // A DDL statement queued behind a long transaction blocks every query on
   // that table behind it; failing the deploy is the better outcome.
@@ -80,7 +80,7 @@ const pendingMigrations = async (
 
   if (outOfOrder.length > 0) {
     throw new Error(
-      `Migrations ${outOfOrder.map(({ tag }) => tag).join(', ')} are older than the newest applied migration but not applied: they were merged out of order or edited after they ran. Regenerate them with pnpm db:generate.`,
+      `Migrations ${outOfOrder.map(({ tag }) => tag).join(', ')} are older than the newest applied migration but not applied. A migration merged out of order needs regenerating on top of main with pnpm db:generate; a migration edited after it ran needs the edit reverted.`,
     );
   }
 
@@ -99,7 +99,7 @@ const applyPending = async (
   client: pg.Client,
   migrations: readonly Migration[],
 ): Promise<readonly string[]> => {
-  await lockMigrationTable(client);
+  await lockAndCreateMigrationTable(client);
 
   const pending = await pendingMigrations(client, migrations);
 

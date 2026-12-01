@@ -55,7 +55,7 @@ const getPool = (): pg.Pool => {
 /**
  * Keyv store on one mcpauth table, with the table layout and SQL of
  * @keyv/postgres 2.1.2 so rows written by either read back in the other.
- * The table comes from the migrations in `migrations/`, never from here.
+ * The table comes from the migrations in `migrations/`.
  */
 export class PostgresStore extends EventEmitter {
   readonly opts: { table: string };
@@ -68,15 +68,8 @@ export class PostgresStore extends EventEmitter {
     this.qualifiedTable = `${SCHEMA}.${table}`;
   }
 
-  private async query<Row extends pg.QueryResultRow>(
-    text: string,
-    values: unknown[],
-  ): Promise<pg.QueryResult<Row>> {
-    return getPool().query<Row>(text, values);
-  }
-
   async get(key: string): Promise<string | undefined> {
-    const { rows } = await this.query<{ value: string }>(
+    const { rows } = await getPool().query<{ value: string }>(
       `SELECT value FROM ${this.qualifiedTable} WHERE key = $1`,
       [key],
     );
@@ -84,14 +77,14 @@ export class PostgresStore extends EventEmitter {
   }
 
   async set(key: string, value: string): Promise<void> {
-    await this.query(
+    await getPool().query(
       `INSERT INTO ${this.qualifiedTable} (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
       [key, value],
     );
   }
 
   async delete(key: string): Promise<boolean> {
-    const { rowCount } = await this.query(
+    const { rowCount } = await getPool().query(
       `DELETE FROM ${this.qualifiedTable} WHERE key = $1`,
       [key],
     );
@@ -99,9 +92,10 @@ export class PostgresStore extends EventEmitter {
   }
 
   async clear(): Promise<void> {
-    await this.query(`DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`, [
-      this.namespace ? `${this.namespace}:%` : '%',
-    ]);
+    await getPool().query(
+      `DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`,
+      [this.namespace ? `${this.namespace}:%` : '%'],
+    );
   }
 }
 

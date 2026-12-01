@@ -71,10 +71,8 @@ function hashKey(refreshToken: string): string {
   return createHash('sha256').update(refreshToken).digest('hex');
 }
 
-const withinOpTimeout = async <T>(
-  op: string,
-  fn: () => Promise<T>,
-): Promise<T> => withTimeout(fn(), POSTGRES_OP_TIMEOUT_MS, op);
+const withinOpTimeout = async <T>(op: string, query: Promise<T>): Promise<T> =>
+  withTimeout(query, POSTGRES_OP_TIMEOUT_MS, op);
 
 export function createPostgresRefreshLockStore(
   connectionString: string,
@@ -103,7 +101,7 @@ export function createPostgresRefreshLockStore(
     tryAcquire: async (refreshToken, owner, ttlMs) => {
       const rows = await withinOpTimeout(
         'acquire',
-        () => sql`
+        sql`
           INSERT INTO mcpauth.refresh_locks (key, owner, expires_at)
           VALUES (
             ${hashKey(refreshToken)},
@@ -123,7 +121,7 @@ export function createPostgresRefreshLockStore(
     isHeld: async (refreshToken) => {
       const rows = await withinOpTimeout(
         'get',
-        () => sql`
+        sql`
           SELECT 1 FROM mcpauth.refresh_locks
           WHERE key = ${hashKey(refreshToken)} AND expires_at > now()
         `,
@@ -133,7 +131,7 @@ export function createPostgresRefreshLockStore(
     extend: async (refreshToken, owner, ttlMs) => {
       await withinOpTimeout(
         'heartbeat',
-        () => sql`
+        sql`
           UPDATE mcpauth.refresh_locks
           SET expires_at = now() + ${ttlMs} * interval '1 millisecond'
           WHERE key = ${hashKey(refreshToken)}
@@ -147,7 +145,7 @@ export function createPostgresRefreshLockStore(
       if (transientTtlMs !== undefined) {
         await withinOpTimeout(
           'release-with-transient',
-          () => sql`
+          sql`
             WITH released AS (
               DELETE FROM mcpauth.refresh_locks
               WHERE key = ${key} AND owner = ${owner} AND expires_at > now()
@@ -163,7 +161,7 @@ export function createPostgresRefreshLockStore(
       }
       await withinOpTimeout(
         'release',
-        () => sql`
+        sql`
           DELETE FROM mcpauth.refresh_locks
           WHERE key = ${key} AND owner = ${owner}
         `,
@@ -172,7 +170,7 @@ export function createPostgresRefreshLockStore(
     hasTransient: async (refreshToken) => {
       const rows = await withinOpTimeout(
         'get-transient',
-        () => sql`
+        sql`
           SELECT 1 FROM mcpauth.refresh_transient
           WHERE key = ${hashKey(refreshToken)} AND expires_at > now()
         `,
