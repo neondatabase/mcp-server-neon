@@ -312,7 +312,37 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonApiError: internal server error\nHTTP status: 500\nRequest ID: req-500"
+              "text": "NeonApiError: internal server error\nHTTP status: 500\nRequest ID: req-500\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC"
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonApiError"
+    }
+  },
+  "Cloudflare 524": {
+    "tool": "describe_project",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-edge-timeout"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonApiError: Neon API request failed with status 524.\nHTTP status: 524\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC"
             }
           ],
           "isError": true,
