@@ -111,6 +111,16 @@ group by clientApplication, replayNext
 count_unique(clientId), count(), p50(replayAgeMs)
 ```
 
+A `rotated` replay is refresh token reuse (RFC 9700 section 4.14.2), and the first one also revokes the token family (`revokeTokenFamily` in `mcp/oauth/refresh-reuse.ts`): the chain of cached rotations is followed from the replayed token and the stored pair of every token on it is deleted, so every holder of the family has to sign in again. It logs a warning with `clientId`, `clientApplication`, `replayAgeMs`, and `familyRevokedLocally` (false when no token on the chain had a stored pair: the family was already revoked, or a rotation failed to cache its row and the family's newer tokens may still be live):
+
+```
+message:"Refresh token reuse detected"
+group by clientApplication, familyRevokedLocally
+count_unique(clientId), count()
+```
+
+A rotation of the family that is waiting on Hydra during the revocation stores its new pair, finds the access token it rotated from deleted, deletes the new pair and its cached rotation, and answers `invalid_grant`, logging `Refresh token family was revoked during its rotation`.
+
 ### 3. Alerting (later)
 
 Once the metric stabilises we can add a Vercel log drain → metrics platform (Datadog, Honeycomb, Grafana Cloud) and alert when `bad / classified > 0.5%` over 1 hour (10× the SLO target — tightening over time as we validate the floor).

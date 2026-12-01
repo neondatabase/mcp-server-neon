@@ -1,19 +1,15 @@
 import { Clock, Effect, Option } from 'effect';
 import type { Client } from 'oauth2-server';
-import type { RefreshToken } from './kv-store';
 import { OAuthStore } from './oauth-store';
 import { invalidRefreshGrant, withRefreshSpan } from './refresh-failed';
-import type { ReleaseHint } from './refresh-lock-service';
 import type { RotationOutcome } from './refresh-result';
+import { revokeTokenFamily } from './refresh-reuse';
 import { RefreshRotations } from './refresh-rotations';
 import { rotateUpstream } from './refresh-rotate';
 import { cachedToResponse } from './refresh-token-result';
+import type { Rotation } from './refresh-upstream-failure';
 
-type Refresh = {
-  readonly refreshToken: string;
-  readonly client: Client;
-  readonly release: ReleaseHint;
-};
+type Refresh = Pick<Rotation, 'refreshToken' | 'client' | 'release'>;
 
 // When a holder bails out before the upstream call (RT/AT not found in KV,
 // client mismatch, etc.), populate the failure cache too — otherwise
@@ -50,6 +46,7 @@ const cachePreUpstreamFailure = Effect.fnUntraced(function* (input: {
 
 const answerOwnedRotation = Effect.fnUntraced(function* (input: {
   readonly refreshToken: string;
+  readonly client: Client;
   readonly outcome: RotationOutcome;
 }) {
   const { outcome } = input;
@@ -58,6 +55,16 @@ const answerOwnedRotation = Effect.fnUntraced(function* (input: {
     const now = yield* Clock.currentTimeMillis;
 
     return cachedToResponse({ cached: outcome.result, now });
+  }
+
+  if (outcome.replay.next === 'rotated') {
+    yield* Effect.uninterruptible(
+      revokeTokenFamily({
+        issued: outcome.issued,
+        client: input.client,
+        replay: outcome.replay,
+      }),
+    );
   }
 
   yield* cachePreUpstreamFailure({
@@ -70,7 +77,7 @@ const answerOwnedRotation = Effect.fnUntraced(function* (input: {
 
 const accessTokenMissing = Effect.fnUntraced(function* (input: {
   readonly refreshToken: string;
-  readonly record: RefreshToken;
+  readonly record: Rotation['record'];
 }) {
   const { refreshToken } = input;
   const store = yield* OAuthStore;
@@ -168,7 +175,11 @@ export const executeRefresh = (input: Refresh) =>
     const owned = yield* rotations.resolveOwned({ refreshToken, client });
 
     if (Option.isSome(owned)) {
-      return yield* answerOwnedRotation({ refreshToken, outcome: owned.value });
+      return yield* answerOwnedRotation({
+        refreshToken,
+        client,
+        outcome: owned.value,
+      });
     }
 
     const pair = yield* storedPair({ refreshToken, client });

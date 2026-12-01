@@ -3,6 +3,7 @@ import type { Token } from 'oauth2-server';
 import { RefreshFailed } from './refresh-failed';
 import { cacheResult, cleanUp, persistPair } from './refresh-persist';
 import type { IssuedPair } from './refresh-persist';
+import { revokeIfRevoked } from './refresh-reuse';
 import { toMilliseconds, toSeconds } from './refresh-token-result';
 import { exchange } from './refresh-upstream-failure';
 import type { Rotation } from './refresh-upstream-failure';
@@ -121,6 +122,12 @@ export const rotateUpstream = Effect.fnUntraced(function* (rotation: Rotation) {
 
   yield* cacheResult({ rotation, pair });
   yield* persistPair({ rotation, pair });
+  yield* revokeIfRevoked({
+    oldAccessToken: rotation.oldToken.accessToken,
+    oldRefreshToken: rotation.refreshToken,
+    newRefreshToken: pair.refreshToken,
+    clientId: rotation.client.id,
+  });
   yield* cleanUp({ rotation, pair });
 
   yield* Effect.logInfo('Refresh token exchanged successfully');
