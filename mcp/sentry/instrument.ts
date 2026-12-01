@@ -5,7 +5,8 @@ import {
   type NodeOptions,
 } from '@sentry/node';
 import { SENTRY_DSN } from '../constants';
-import { copySessionAttributes, tagEventWithSession } from './session';
+import { errorEventFilters } from './event-filter';
+import { copySessionAttributes } from './session';
 import { recordTimeoutOrigins } from './timeout-origin';
 import { IGNORED_SPANS, sampleTransaction } from './trace-filter';
 import pkg from '../../package.json';
@@ -29,7 +30,7 @@ init({
   release: pkg.version,
   tracesSampleRate: 1.0,
   enableLogs: true,
-  beforeSend: tagEventWithSession,
+  ...errorEventFilters,
 
   // Replaces what sendDefaultPii would collect for HTTP requests. The OAuth
   // routes carry client credentials in Authorization, refresh tokens and PKCE
@@ -55,22 +56,6 @@ init({
   // Setting this option to true will send default PII data to Sentry.
   // For example, automatic IP address collection on events
   sendDefaultPii: true,
-
-  // Ignore transient network/SSL errors that aren't actionable
-  ignoreErrors: [
-    // SSL/TLS handshake failures (transient network issues)
-    /EPROTO.*ssl/i,
-    /tlsv1 alert decrypt error/i,
-    /SSL routines.*ssl3_read_bytes/i,
-    /SSL alert number 51/i,
-    // Connection reset/abort errors (client disconnects)
-    /ECONNRESET/,
-    /socket hang up/i,
-    /Client network socket disconnected before secure TLS connection/i,
-    /^aborted$/i,
-    // PostgreSQL connection terminated (stale serverless connections)
-    /Connection terminated unexpectedly/i,
-  ],
 });
 
 getClient()?.on('spanStart', copySessionAttributes);
