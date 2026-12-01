@@ -197,7 +197,7 @@ function apiErrorReason(body: unknown): string | undefined {
 
 const apiClientErrorResponse = (error: NeonApiError) => {
   const reason = apiErrorReason(error.body);
-  const status = `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`;
+  const statusLine = `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`;
   return {
     isError: true,
     content: [
@@ -208,7 +208,7 @@ const apiClientErrorResponse = (error: NeonApiError) => {
       {
         type: 'text' as const,
         text: [
-          status,
+          statusLine,
           requestIdLine(neonApiErrorDetails(error).neonApiRequestId),
         ]
           .filter((line) => line !== undefined)
