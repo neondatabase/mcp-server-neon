@@ -79,7 +79,6 @@ const clientResetError = async () => {
   return z.instanceof(Error).parse(socketErrors[0]);
 };
 
-// An outgoing request to a server that resets the connection.
 const upstreamResetError = async () => {
   const server = createServer((socket) => {
     socket.once('data', () => {

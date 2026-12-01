@@ -1,7 +1,6 @@
 import type { ErrorEvent, EventHint, NodeOptions } from '@sentry/node';
 import { tagEventWithSession } from './session';
 
-/** Which error events the server sends to Sentry. */
 export const errorEventFilters = {
   beforeSend: (event: ErrorEvent, { originalException }: EventHint) => {
     // Matches the error's own code, not its message: a Neon API or SQL
