@@ -25,6 +25,7 @@ const {
 const databaseUrl = await ensureTestOauthDatabase();
 
 const { model } = await import('../oauth/model');
+const { hashSecret } = await import('../oauth/secret-keys');
 const { logger } = await import('../utils/logger');
 const { app } = await import('../../lib/http/app');
 const { SERVER_HOST } = await import('../../lib/config');
@@ -344,7 +345,7 @@ describe('OAuth client routes', () => {
         redirect_uris: VALID_PAYLOAD.redirect_uris,
         grants: ['authorization_code', 'refresh_token'],
         id: body.client_id,
-        secret: body.client_secret,
+        secret: hashSecret(body.client_secret),
         tokenEndpointAuthMethod: 'client_secret_post',
       });
       expect(registrationDate).toBeTypeOf('number');
@@ -354,6 +355,7 @@ describe('OAuth client routes', () => {
       expect(createdAt).toBeTypeOf('number');
 
       for (const sent of [
+        body.client_secret,
         'register-test-token',
         'register-test-cookie',
         '203.0.113.7',
@@ -595,7 +597,7 @@ describe('OAuth client routes', () => {
       // Holds the access token's row, so the revocation's first delete waits.
       await locker.query(
         'SELECT 1 FROM mcpauth.tokens WHERE key = $1 FOR UPDATE',
-        [`keyv:${accessToken}`],
+        [hashSecret(accessToken)],
       );
 
       const abort = new AbortController();

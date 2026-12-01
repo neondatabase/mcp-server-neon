@@ -1,5 +1,11 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Predicate, Schema } from 'effect';
 import type { Client } from 'oauth2-server';
+import {
+  hashSecret,
+  isSecretHash,
+  matchesSecretHash,
+  secretsEqual,
+} from '../../mcp/oauth/secret-keys';
 import { ServerConfig } from '../config';
 import {
   clientIdFromAssertion,
@@ -69,8 +75,36 @@ export async function authenticateClient(
       serverHost,
     });
   }
-  return credentials.clientSecret === client.secret;
+  return secretMatches(credentials.clientSecret, client);
 }
+
+/**
+ * The client as stored, with its secret hashed. The hash stays in `secret`, so
+ * a build from before hashing compares the presented secret with it and
+ * refuses the client, where a missing `secret` would accept a request that
+ * sends none.
+ */
+export const withHashedSecret = (client: Client): Client => {
+  const { secret } = client;
+
+  return Predicate.isString(secret) && !isSecretHash(secret)
+    ? { ...client, secret: hashSecret(secret) }
+    : client;
+};
+
+// Clients registered before secrets were hashed keep their plaintext
+// `secret`.
+const secretMatches = (presented: string | undefined, client: Client) => {
+  const { secret } = client;
+
+  if (presented === undefined || !Predicate.isString(secret)) {
+    return false;
+  }
+
+  return isSecretHash(secret)
+    ? matchesSecretHash(presented, secret)
+    : secretsEqual(presented, secret);
+};
 
 /** The `Authorization: Basic` header is not valid base64. */
 class MalformedClientCredentials extends Schema.TaggedError<

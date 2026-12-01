@@ -11,6 +11,9 @@ importers:
       '@effect/opentelemetry':
         specifier: 4.1.4
         version: 4.1.4(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.40.0)(effect@4.1.4)
+      '@keyv/serialize':
+        specifier: 1.1.1
+        version: 1.1.1
       '@modelcontextprotocol/sdk':
         specifier: 1.25.3
         version: 1.25.3(hono@4.12.11)(zod@4.6.5)

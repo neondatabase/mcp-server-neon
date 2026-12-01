@@ -5,23 +5,25 @@ import type {
   Token,
   User,
 } from 'oauth2-server';
-import {
-  getClients,
-  getTokens,
-  getRefreshTokens,
-  getRefreshResults,
-  getRefreshFailures,
-  getAuthorizationCodes,
-  getClientRegisterHeaders,
+import { getClients, getClientRegisterHeaders } from './kv-store';
+import type {
   ClientRegisterHeadersRecord,
   RefreshToken,
   RefreshResult,
   RefreshFailure,
 } from './kv-store';
 import {
+  getTokens,
+  getRefreshTokens,
+  getRefreshResults,
+  getRefreshFailures,
+  getAuthorizationCodes,
+} from './secret-tables';
+import {
   isClientIdMetadataUrl,
   resolveClientIdMetadataDocument,
 } from '../../lib/oauth/client-id-metadata-document';
+import { withHashedSecret } from '../../lib/oauth/client-credentials';
 
 export type RefreshRotation = { result: RefreshResult; rotatedAt: number };
 
@@ -36,7 +38,7 @@ class Model implements AuthorizationCodeModel {
     return getClients().get(clientId);
   };
   saveClient: (client: Client) => Promise<Client> = async (client) => {
-    await getClients().set(client.id, client);
+    await getClients().set(client.id, withHashedSecret(client));
     return client;
   };
   saveClientRegisterHeaders: (
@@ -151,19 +153,19 @@ class Model implements AuthorizationCodeModel {
   getRefreshRotation: (
     oldRefreshToken: string,
   ) => Promise<RefreshRotation | undefined> = async (oldRefreshToken) => {
-    const raw = await getRefreshResults().get(oldRefreshToken, { raw: true });
+    const entry = await getRefreshResults().getEntry(oldRefreshToken);
 
-    if (raw?.value === undefined) {
+    if (entry === undefined) {
       return undefined;
     }
 
-    if (raw.expires === undefined || raw.expires === null) {
+    if (entry.expires === null) {
       throw new Error('Cached refresh result has no expiry');
     }
 
     return {
-      result: raw.value,
-      rotatedAt: raw.expires - Model.REFRESH_RESULT_TTL_MS,
+      result: entry.value,
+      rotatedAt: entry.expires - Model.REFRESH_RESULT_TTL_MS,
     };
   };
 
@@ -172,12 +174,12 @@ class Model implements AuthorizationCodeModel {
     oldRefreshToken: string,
     clientId: string,
   ) => Promise<void> = async (oldRefreshToken, clientId) => {
-    const raw = await getRefreshResults().get(oldRefreshToken, { raw: true });
-    if (!raw?.value || typeof raw.expires !== 'number') return;
+    const entry = await getRefreshResults().getEntry(oldRefreshToken);
+    if (entry === undefined || entry.expires === null) return;
     await getRefreshResults().setUntil(
       oldRefreshToken,
-      { ...raw.value, clientId },
-      raw.expires,
+      { ...entry.value, clientId },
+      entry.expires,
     );
   };
 

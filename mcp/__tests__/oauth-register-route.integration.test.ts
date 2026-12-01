@@ -7,6 +7,7 @@ import { Effect, Layer, Option } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { OAuthStore } from '../oauth/oauth-store';
+import { hashSecret } from '../oauth/secret-keys';
 import { OAuthTestApp } from './helpers/oauth-app';
 
 const VALID_PAYLOAD = {
@@ -87,7 +88,13 @@ describe('/api/register route integration', () => {
     expect(body.token_endpoint_auth_method).toBe('none');
     expect(savedClientIds).toStrictEqual([body.client_id]);
     await expect(storedClient(body.client_id)).resolves.toMatchObject(
-      Option.some({ id: body.client_id, secret: body.client_secret }),
+      Option.some({
+        id: body.client_id,
+        secret: hashSecret(body.client_secret),
+      }),
+    );
+    await expect(storedClient(body.client_id)).resolves.not.toMatchObject(
+      Option.some({ secret: body.client_secret }),
     );
     await expect(
       onStore((store) =>
