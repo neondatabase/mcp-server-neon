@@ -14,6 +14,7 @@ import type { RefreshLockStore } from '../oauth/refresh-lock-store';
 
 process.env.OAUTH_DATABASE_URL = 'postgresql://127.0.0.1:1/oauth';
 
+const { ServerConfig } = await import('../../lib/config');
 const { AppLayer } = await import('../../lib/http/app');
 const { OAuthRoutes } = await import('../../lib/http/routes/oauth');
 const { UpstreamOAuth } = await import('../../lib/oauth/upstream-oauth');
@@ -139,7 +140,7 @@ const countedUpstream = Layer.effect(
       }),
     ),
   ),
-);
+).pipe(Layer.provide(ServerConfig.layer));
 
 const handler = HttpRouter.toWebHandler(
   Layer.mergeAll(
