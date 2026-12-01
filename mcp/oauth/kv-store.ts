@@ -39,7 +39,15 @@ let pool: pg.Pool | null = null;
 
 const getPool = (): pg.Pool => {
   if (!pool) {
-    pool = new pg.Pool({ connectionString: process.env.OAUTH_DATABASE_URL });
+    // pg would otherwise connect to localhost:5432, and a refused connect
+    // there fails with an AggregateError that has no message.
+    const connectionString = process.env.OAUTH_DATABASE_URL;
+
+    if (connectionString === undefined || connectionString === '') {
+      throw new Error('OAUTH_DATABASE_URL is required for the OAuth store');
+    }
+
+    pool = new pg.Pool({ connectionString });
     // An idle client whose connection the server ends (a compute restart)
     // errors on the pool; without a listener that is an uncaught exception.
     pool.on('error', (err) => {
