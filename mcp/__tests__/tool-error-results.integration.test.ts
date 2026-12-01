@@ -175,6 +175,12 @@ const answerSql = async (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  if (body.includes('connection dropped')) {
+    req.socket.destroy();
+
+    return;
+  }
+
   if (body.includes('endpoint down')) {
     res.writeHead(500, { 'content-type': 'text/plain' });
     res.end('upstream connect error');
@@ -353,6 +359,14 @@ const CASES = {
     query: '',
     name: 'run_sql',
     arguments: { project_id: PROJECT.sql, sql: 'select 1 /* endpoint down */' },
+  },
+  'SQL endpoint drops the connection': {
+    query: '',
+    name: 'run_sql',
+    arguments: {
+      project_id: PROJECT.sql,
+      sql: 'select 1 /* connection dropped */',
+    },
   },
   // `BRANCH` lacks fields the spec marks required, such as `current_state`.
   'Neon API result breaks the output schema': {
