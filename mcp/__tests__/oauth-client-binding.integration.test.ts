@@ -72,9 +72,9 @@ beforeAll(async () => {
   const stores = await import('../oauth/refresh-lock-store');
   await stores.ensureRefreshLockSchema(databaseUrl);
   const lock = await import('../oauth/refresh-lock');
-  lock.__setRefreshLockStoresForTests([
+  lock.__setRefreshLockStoreForTests(
     stores.createPostgresRefreshLockStore(databaseUrl),
-  ]);
+  );
   model = (await import('../oauth/model')).model;
   getRefreshResults = (await import('../oauth/kv-store')).getRefreshResults;
   tokenRoute = await import('../../app/api/token/route');
@@ -330,8 +330,22 @@ type SloCall = {
   replay: z.infer<typeof ReplayAttributes> | undefined;
 };
 
+// A rejected replay's line is a warning; every other outcome's is info.
+const infoAndWarnCalls = (): unknown[][] =>
+  [vi.mocked(logger.info).mock, vi.mocked(logger.warn).mock]
+    .flatMap(({ calls, invocationCallOrder }) =>
+      calls.map((call, index) => ({ call, order: invocationCallOrder[index] })),
+    )
+    .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map(({ call }) => call);
+
+const clearLogs = () => {
+  vi.mocked(logger.info).mockClear();
+  vi.mocked(logger.warn).mockClear();
+};
+
 const sloCalls = (): SloCall[] => {
-  const calls: unknown[][] = vi.mocked(logger.info).mock.calls;
+  const calls = infoAndWarnCalls();
 
   return calls.flatMap(([message, attributes]) => {
     const line = z.string().startsWith('[SLO] refresh ').safeParse(message);
@@ -386,7 +400,7 @@ const advance = (ms: number): void => {
 const DAY_MS = 24 * 60 * 60_000;
 
 const lateServes = (): unknown[] => {
-  const calls: unknown[][] = vi.mocked(logger.info).mock.calls;
+  const calls: unknown[][] = vi.mocked(logger.warn).mock.calls;
 
   return calls.flatMap(([message, attributes]) =>
     z.literal('Served a late replay of a live rotation').safeParse(message)
@@ -404,7 +418,6 @@ const unavailableLock = {
   isHeld: async () => false,
   extend: async () => undefined,
   release: async () => undefined,
-  markTransient: async () => undefined,
   hasTransient: async () => false,
 } satisfies RefreshLockStore;
 
@@ -436,7 +449,7 @@ describe('refresh token replay grace period', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date());
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
   });
 
   afterEach(() => {
@@ -511,7 +524,7 @@ describe('refresh token replay grace period', () => {
     const third = await rotate(second);
 
     advance(GRACE_MS);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
     expectRejected(await refresh(owner, first));
 
     expect(lastSlo().message).toContain('reason=replay_after_grace');
@@ -521,6 +534,10 @@ describe('refresh token replay grace period', () => {
       replayNext: 'rotated',
       clientApplication: 'cursor',
     });
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      lastSlo().message,
+      expect.anything(),
+    );
 
     const latest = await refresh(owner, second);
 
@@ -537,7 +554,7 @@ describe('refresh token replay grace period', () => {
 
     await rotate(await rotate(rotated));
     advance(GRACE_MS + 60_000);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
     expectRejected(await refresh(owner, rotated));
     expectRejected(await refresh(owner, rotated));
 
@@ -550,7 +567,7 @@ describe('refresh token replay grace period', () => {
 
     await rotate(await rotate(rotated));
     advance(GRACE_MS);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
 
     const results = await Promise.all(
       Array.from({ length: 5 }, async () => refresh(owner, rotated)),
@@ -571,7 +588,7 @@ describe('refresh token replay grace period', () => {
     const issued = await rotate(rotated);
 
     advance(DAY_MS);
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
 
     const results = await Promise.all(
       Array.from({ length: 5 }, async () => refresh(owner, rotated)),
@@ -598,7 +615,7 @@ describe('refresh token replay grace period', () => {
       oauthErrorDescription: 'replay_after_grace',
     });
     await expect(model.getRefreshFailure(rotated)).resolves.toBeDefined();
-    vi.mocked(logger.info).mockClear();
+    clearLogs();
 
     const results = await Promise.all(
       Array.from({ length: 3 }, async () => refresh(owner, rotated)),
@@ -663,7 +680,7 @@ describe('refresh token replay grace period', () => {
 
     await restore();
     advance(GRACE_MS);
-    lock.__setRefreshLockStoresForTests([unavailableLock]);
+    lock.__setRefreshLockStoreForTests(unavailableLock);
 
     try {
       const replay = await refresh(owner, old);
@@ -671,9 +688,9 @@ describe('refresh token replay grace period', () => {
       expect(replay.body.refresh_token).toBe(current);
       expect(upstream.calls).toBe(1);
     } finally {
-      lock.__setRefreshLockStoresForTests([
+      lock.__setRefreshLockStoreForTests(
         stores.createPostgresRefreshLockStore(databaseUrl),
-      ]);
+      );
     }
   });
 
@@ -721,10 +738,19 @@ describe('refresh token replay grace period', () => {
 
     advance(DAY_MS);
 
-    const replay = await refresh(owner, first);
+    // Each clock read moves it 1 ms, so an expiry recomputed from the current
+    // time cannot land back on the stored one.
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1));
 
-    expect(replay.body.refresh_token).toBe(second);
-    expectRejected(await refresh(other, first));
+    try {
+      const replay = await refresh(owner, first);
+
+      expect(replay.body.refresh_token).toBe(second);
+      expectRejected(await refresh(other, first));
+    } finally {
+      clock.mockRestore();
+    }
 
     const after = await getRefreshResults().get(first, { raw: true });
 

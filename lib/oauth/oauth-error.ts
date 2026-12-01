@@ -3,11 +3,12 @@ import { HttpServerResponse } from 'effect/http';
 import { ClientMetadataUnavailableError } from './client-id-metadata-document';
 import { extractUpstreamErrorDetails } from './upstream-error';
 
-// oauth4webapi error codes. Importing the constants through openid-client
-// isn't tree-shakeable for the bundle; the string values are part of its
-// public API.
+// oauth4webapi and openid-client error codes. Importing the constants through
+// openid-client isn't tree-shakeable for the bundle; the string values are
+// part of their public APIs.
 const OAUTH_RESPONSE_BODY_ERROR = 'OAUTH_RESPONSE_BODY_ERROR';
 const OAUTH_RESPONSE_IS_NOT_CONFORM = 'OAUTH_RESPONSE_IS_NOT_CONFORM';
+const OAUTH_TIMEOUT = 'OAUTH_TIMEOUT';
 
 type OAuthErrorAnswer = {
   readonly status: number;
@@ -55,11 +56,18 @@ const notConformAnswer = (error: Error): OAuthErrorAnswer => {
   };
 };
 
+const upstreamTimeoutAnswer: OAuthErrorAnswer = {
+  status: 502,
+  error: 'upstream_unavailable',
+  description: 'Authorization server did not respond in time',
+};
+
 /**
  * The answer an OAuth endpoint gives for a failure: a conforming upstream
- * OAuth error is relayed (4xx as 400, 5xx as 502), a non-conforming or
- * unreachable upstream is 502, an unreadable client metadata document is 503,
- * a JSON parse error is 400, and anything else is `server_error`.
+ * OAuth error is relayed (4xx as 400, 5xx as 502), a non-conforming,
+ * unreachable, or unresponsive upstream is 502, an unreadable client metadata
+ * document is 503, a JSON parse error is 400, and anything else is
+ * `server_error`.
  */
 export const oauthErrorAnswer = (error: Error): OAuthErrorAnswer => {
   const fields = fieldsOf(error);
@@ -72,6 +80,10 @@ export const oauthErrorAnswer = (error: Error): OAuthErrorAnswer => {
 
   if (code === OAUTH_RESPONSE_IS_NOT_CONFORM) {
     return notConformAnswer(error);
+  }
+
+  if (code === OAUTH_TIMEOUT) {
+    return upstreamTimeoutAnswer;
   }
 
   // Not `invalid_client`: the client's credentials may be fine, and telling

@@ -174,12 +174,10 @@ class Model implements AuthorizationCodeModel {
   ) => Promise<void> = async (oldRefreshToken, clientId) => {
     const raw = await getRefreshResults().get(oldRefreshToken, { raw: true });
     if (!raw?.value || typeof raw.expires !== 'number') return;
-    const ttl = raw.expires - Date.now();
-    if (ttl <= 0) return;
-    await getRefreshResults().set(
+    await getRefreshResults().setUntil(
       oldRefreshToken,
       { ...raw.value, clientId },
-      ttl,
+      raw.expires,
     );
   };
 
