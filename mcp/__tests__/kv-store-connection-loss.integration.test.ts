@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { assert, beforeAll, describe, expect, it } from 'vitest';
 import { Client, neon } from '@neondatabase/serverless';
 import type { Token } from 'oauth2-server';
-import { ensureOauthDatabaseUrl } from '../../e2e/provision-oauth-db';
 import {
   getApiKeys,
   getAuthorizationCodes,
@@ -14,6 +13,7 @@ import {
   getTokens,
 } from '../oauth/kv-store';
 import { KvStoreWriteError } from '../oauth/kv-store-write-error';
+import { ensureTestOauthDatabase } from './ensure-test-oauth-database';
 
 // Tags this file's pool so pg_terminate_backend only hits these connections,
 // not other test files sharing the database.
@@ -22,7 +22,7 @@ const APPLICATION_NAME = `kv-store-connection-loss-${randomUUID().slice(0, 8)}`;
 let url: string;
 
 beforeAll(async () => {
-  url = await ensureOauthDatabaseUrl();
+  url = await ensureTestOauthDatabase();
   // Through the transaction pooler an idle client holds no backend of its
   // own, so its connection can only be targeted on the direct endpoint.
   const direct = new URL(url);

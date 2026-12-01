@@ -8,7 +8,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { neon } from '@neondatabase/serverless';
 import { Effect, Exit, Option, Schema } from 'effect';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ensureOauthDatabaseUrl } from '../../e2e/provision-oauth-db';
 import {
   __resetForTests,
   __setRefreshLockStoreForTests,
@@ -16,18 +15,16 @@ import {
 import { RefreshLock } from '../oauth/refresh-lock-service';
 import { RefreshLockTimeout } from '../oauth/refresh-lock-timeout';
 import type { ReleaseHint } from '../oauth/refresh-lock-service';
-import {
-  createPostgresRefreshLockStore,
-  ensureRefreshLockSchema,
-} from '../oauth/refresh-lock-store';
+import { createPostgresRefreshLockStore } from '../oauth/refresh-lock-store';
 import type { RefreshLockStore } from '../oauth/refresh-lock-store';
+import { ensureTestOauthDatabase } from './ensure-test-oauth-database';
 
 class StepFailed extends Schema.TaggedError<
   StepFailed,
   { readonly brand: unique symbol }
 >()('StepFailed', { step: Schema.String }) {}
 
-const databaseUrl = await ensureOauthDatabaseUrl();
+const databaseUrl = await ensureTestOauthDatabase();
 
 // A port nothing serves, with a placeholder credential so the test
 // database's own never goes to another host.
@@ -35,8 +32,6 @@ const refusingDatabaseUrl = Object.assign(
   new URL('postgresql://127.0.0.1:1/oauth'),
   { username: 'refused', password: 'refused' },
 ).toString();
-
-await ensureRefreshLockSchema(databaseUrl);
 
 const store = createPostgresRefreshLockStore(databaseUrl);
 

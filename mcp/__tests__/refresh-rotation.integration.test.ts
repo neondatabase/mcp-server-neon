@@ -161,9 +161,6 @@ function expectOneRotation(responses: TokenResponse[]): string {
 
 beforeAll(async () => {
   databaseUrl = await ensureTestOauthDatabase();
-  vi.resetModules();
-  const stores = await import('../oauth/refresh-lock-store');
-  await stores.ensureRefreshLockSchema(databaseUrl);
 }, 60_000);
 
 beforeEach(() => {

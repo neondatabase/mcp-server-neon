@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { neon } from '@neondatabase/serverless';
-import { ensureOauthDatabaseUrl } from '../../e2e/provision-oauth-db';
 import {
   createPostgresRefreshLockStore,
-  ensureRefreshLockSchema,
   type RefreshLockStore,
 } from '../oauth/refresh-lock-store';
+import { ensureTestOauthDatabase } from './ensure-test-oauth-database';
 
 let url: string;
 
@@ -20,10 +19,7 @@ function store(): RefreshLockStore {
 }
 
 beforeAll(async () => {
-  url = await ensureOauthDatabaseUrl();
-  // Production takes the lock after the token route has already queried this
-  // database, so the compute is awake and the schema exists.
-  await ensureRefreshLockSchema(url);
+  url = await ensureTestOauthDatabase();
 });
 
 describe('Postgres refresh lock store', () => {
@@ -129,17 +125,5 @@ describe('Postgres refresh lock store', () => {
       SELECT key FROM mcpauth.refresh_transient WHERE key = ${sha256(rt)}
     `;
     expect(hashed).toHaveLength(2);
-  });
-
-  it('runs schema setup concurrently from several instances', async () => {
-    const graphs = await Promise.all(
-      [0, 1, 2].map(async () => {
-        vi.resetModules();
-        return import('../oauth/refresh-lock-store');
-      }),
-    );
-    await expect(
-      Promise.all(graphs.map((m) => m.ensureRefreshLockSchema(url))),
-    ).resolves.toHaveLength(3);
   });
 });
