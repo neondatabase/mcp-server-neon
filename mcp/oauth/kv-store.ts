@@ -52,27 +52,15 @@ const getPool = (): pg.Pool => {
   return pool;
 };
 
-// unique_violation on pg_type's index, or duplicate_object ("type ... already
-// exists") when the winner commits between the IF NOT EXISTS check and the
-// row type's creation.
-const LOST_CREATE_RACE_CODES = new Set(['23505', '42710']);
-
-const lostCreateRace = (err: unknown): boolean =>
-  typeof err === 'object' &&
-  err !== null &&
-  'code' in err &&
-  typeof err.code === 'string' &&
-  LOST_CREATE_RACE_CODES.has(err.code);
-
 /**
  * Keyv store on one mcpauth table, with the table layout and SQL of
  * @keyv/postgres 2.1.2 so rows written by either read back in the other.
+ * The table comes from the migrations in `migrations/`, never from here.
  */
 export class PostgresStore extends EventEmitter {
   readonly opts: { table: string };
   namespace?: string;
   private readonly qualifiedTable: string;
-  private ready: Promise<void> | null = null;
 
   constructor(table: string) {
     super();
@@ -80,28 +68,10 @@ export class PostgresStore extends EventEmitter {
     this.qualifiedTable = `${SCHEMA}.${table}`;
   }
 
-  private async createTable(): Promise<void> {
-    const ddl = `CREATE SCHEMA IF NOT EXISTS ${SCHEMA}; CREATE TABLE IF NOT EXISTS ${this.qualifiedTable}(key VARCHAR(255) PRIMARY KEY, value TEXT)`;
-    try {
-      await getPool().query(ddl);
-    } catch (err) {
-      // Concurrent CREATE ... IF NOT EXISTS can lose the race and roll back
-      // before the table exists; by now the winner has committed, so the
-      // second run is a no-op.
-      if (!lostCreateRace(err)) throw err;
-      await getPool().query(ddl);
-    }
-  }
-
   private async query<Row extends pg.QueryResultRow>(
     text: string,
     values: unknown[],
   ): Promise<pg.QueryResult<Row>> {
-    this.ready ??= this.createTable().catch((err: unknown) => {
-      this.ready = null;
-      throw err;
-    });
-    await this.ready;
     return getPool().query<Row>(text, values);
   }
 

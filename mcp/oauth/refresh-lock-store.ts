@@ -64,8 +64,6 @@ function withTimeout<T>(
 // the lock.
 const POSTGRES_OP_TIMEOUT_MS = 1_500;
 const CLEANUP_INTERVAL_MS = 10 * 60_000;
-// Distinct from the auth-transaction schema lock (872334901).
-const SCHEMA_ADVISORY_LOCK_ID = 872334902;
 
 // A lock row outlives a holder that dies mid-refresh, so the refresh token
 // itself is never stored.
@@ -73,57 +71,16 @@ function hashKey(refreshToken: string): string {
   return createHash('sha256').update(refreshToken).digest('hex');
 }
 
-const schemaReady = new Map<string, Promise<void>>();
-
-async function createSchema(connectionString: string): Promise<void> {
-  const sql = neon(connectionString);
-  await sql.transaction([
-    sql`SELECT pg_advisory_xact_lock(${SCHEMA_ADVISORY_LOCK_ID})`,
-    sql`CREATE SCHEMA IF NOT EXISTS mcpauth`,
-    sql`
-      CREATE TABLE IF NOT EXISTS mcpauth.refresh_locks (
-        key TEXT PRIMARY KEY,
-        owner TEXT NOT NULL,
-        expires_at TIMESTAMPTZ NOT NULL
-      )
-    `,
-    sql`
-      CREATE TABLE IF NOT EXISTS mcpauth.refresh_transient (
-        key TEXT PRIMARY KEY,
-        expires_at TIMESTAMPTZ NOT NULL
-      )
-    `,
-  ]);
-}
-
-export async function ensureRefreshLockSchema(
-  connectionString: string,
-): Promise<void> {
-  let ready = schemaReady.get(connectionString);
-  if (!ready) {
-    ready = createSchema(connectionString);
-    schemaReady.set(connectionString, ready);
-  }
-  try {
-    await ready;
-  } catch (err) {
-    schemaReady.delete(connectionString);
-    throw err;
-  }
-}
+const withinOpTimeout = async <T>(
+  op: string,
+  fn: () => Promise<T>,
+): Promise<T> => withTimeout(fn(), POSTGRES_OP_TIMEOUT_MS, op);
 
 export function createPostgresRefreshLockStore(
   connectionString: string,
 ): RefreshLockStore {
   const sql = neon(connectionString);
   let lastCleanupAt = 0;
-
-  const run = async <T>(op: string, fn: () => Promise<T>): Promise<T> =>
-    withTimeout(
-      ensureRefreshLockSchema(connectionString).then(fn),
-      POSTGRES_OP_TIMEOUT_MS,
-      op,
-    );
 
   const cleanupExpired = () => {
     const now = Date.now();
@@ -144,7 +101,7 @@ export function createPostgresRefreshLockStore(
   return {
     name: 'postgres',
     tryAcquire: async (refreshToken, owner, ttlMs) => {
-      const rows = await run(
+      const rows = await withinOpTimeout(
         'acquire',
         () => sql`
           INSERT INTO mcpauth.refresh_locks (key, owner, expires_at)
@@ -164,7 +121,7 @@ export function createPostgresRefreshLockStore(
       return acquired;
     },
     isHeld: async (refreshToken) => {
-      const rows = await run(
+      const rows = await withinOpTimeout(
         'get',
         () => sql`
           SELECT 1 FROM mcpauth.refresh_locks
@@ -174,7 +131,7 @@ export function createPostgresRefreshLockStore(
       return rows.length > 0;
     },
     extend: async (refreshToken, owner, ttlMs) => {
-      await run(
+      await withinOpTimeout(
         'heartbeat',
         () => sql`
           UPDATE mcpauth.refresh_locks
@@ -188,7 +145,7 @@ export function createPostgresRefreshLockStore(
     release: async (refreshToken, owner, transientTtlMs) => {
       const key = hashKey(refreshToken);
       if (transientTtlMs !== undefined) {
-        await run(
+        await withinOpTimeout(
           'release-with-transient',
           () => sql`
             WITH released AS (
@@ -204,7 +161,7 @@ export function createPostgresRefreshLockStore(
         );
         return;
       }
-      await run(
+      await withinOpTimeout(
         'release',
         () => sql`
           DELETE FROM mcpauth.refresh_locks
@@ -213,7 +170,7 @@ export function createPostgresRefreshLockStore(
       );
     },
     hasTransient: async (refreshToken) => {
-      const rows = await run(
+      const rows = await withinOpTimeout(
         'get-transient',
         () => sql`
           SELECT 1 FROM mcpauth.refresh_transient

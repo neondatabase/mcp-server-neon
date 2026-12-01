@@ -1,5 +1,6 @@
 {
   "fluid": true,
+  "buildCommand": "pnpm run build && pnpm db:migrate",
   "functions": {
     "app/api/**/*.ts": {
       "maxDuration": 800

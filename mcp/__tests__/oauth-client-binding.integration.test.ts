@@ -70,7 +70,6 @@ let getRefreshResults: typeof import('../oauth/kv-store').getRefreshResults;
 beforeAll(async () => {
   const databaseUrl = await ensureTestOauthDatabase();
   const stores = await import('../oauth/refresh-lock-store');
-  await stores.ensureRefreshLockSchema(databaseUrl);
   const lock = await import('../oauth/refresh-lock');
   lock.__setRefreshLockStoreForTests(
     stores.createPostgresRefreshLockStore(databaseUrl),

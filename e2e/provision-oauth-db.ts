@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { neon } from '@neondatabase/serverless';
+import { migrateOAuthDatabase } from '../mcp/oauth/migrate';
 
 const ENV_FILE = path.resolve(import.meta.dirname, '..', '.env.e2e');
 
@@ -59,7 +60,7 @@ function writeStoredConnectionString(connectionString: string): void {
   writeFileSync(ENV_FILE, envContent);
 }
 
-export async function ensureOauthDatabaseUrl(): Promise<string> {
+async function resolveOauthDatabaseUrl(): Promise<string> {
   const fromEnv = process.env.OAUTH_DATABASE_URL?.trim();
   if (fromEnv && (await isDatabaseReachable(fromEnv))) {
     return fromEnv;
@@ -74,3 +75,12 @@ export async function ensureOauthDatabaseUrl(): Promise<string> {
   writeStoredConnectionString(connectionString);
   return connectionString;
 }
+
+/** A test OAuth database, migrated the way a deploy migrates production. */
+export const ensureOauthDatabaseUrl = async (): Promise<string> => {
+  const connectionString = await resolveOauthDatabaseUrl();
+
+  await migrateOAuthDatabase({ connectionString });
+
+  return connectionString;
+};
