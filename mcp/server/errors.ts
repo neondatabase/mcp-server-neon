@@ -174,12 +174,12 @@ export function errorResponse(error: unknown) {
 // neonstatus.com (`list_incidents`).
 export const noResponseGuidance = ({
   name,
-  annotations,
+  readOnly,
 }: {
   readonly name: string;
-  readonly annotations: { readonly readOnlyHint?: boolean };
+  readonly readOnly: boolean;
 }) =>
-  annotations.readOnlyHint === true
+  readOnly
     ? `${name} got no response, and the Neon MCP server already retried it. ${name} only reads, so call it again in a moment.`
     : `${name} got no response, so it may have taken effect, and the Neon MCP server did not run it again. Check with the matching list_, get_, or describe_ tool whether it did before calling ${name} again.`;
 

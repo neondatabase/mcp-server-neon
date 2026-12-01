@@ -4,6 +4,7 @@ import { Cause, Effect, ErrorReporter, Exit, Match, Option } from 'effect';
 import { mcpRuntime, runAfterResponse } from '../../lib/effect/runtime';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { flushSentry } from '../sentry/flush';
+import { PACKAGE_TOOLS } from '../tools/definitions';
 import type { NeonTool } from '../tools/tool-definition';
 import type { ToolCallError } from '../tools/types';
 import type { IdentifiedClient } from '../utils/client-application';
@@ -82,7 +83,14 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
               ...result,
               content: [
                 ...result.content,
-                { type: 'text', text: noResponseGuidance(report.tool) },
+                {
+                  type: 'text',
+                  text: noResponseGuidance({
+                    name: report.tool.name,
+                    readOnly:
+                      PACKAGE_TOOLS[report.tool.id].annotations.readOnlyHint,
+                  }),
+                },
               ],
             },
             kind,
