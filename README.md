@@ -580,7 +580,7 @@ Testing strategy:
 
 Vercel deploys the remote server automatically from the repository branch configuration. Preview environments are available for pull requests.
 
-The Vercel build command in `vercel.json` is `pnpm run build && pnpm db:migrate`, so each deployment migrates the `OAUTH_DATABASE_URL` of its own environment before it serves traffic, and a failed migration fails the deployment. Self-hosted deployments run `pnpm db:migrate` with the same variable before starting the new version.
+The Vercel build command in `vercel.json` is `pnpm run build && pnpm db:migrate`, so each deployment migrates the `OAUTH_DATABASE_URL` of its own environment before it serves traffic, and a failed migration fails the deployment. Self-hosted deployments run `pnpm db:migrate` with the same variable before starting the new version, from a full `pnpm install`: the migration step uses `tsx` and `drizzle-orm`, which are devDependencies.
 
 ## Telemetry
 
