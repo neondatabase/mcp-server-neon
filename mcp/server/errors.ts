@@ -167,6 +167,22 @@ export function errorResponse(error: unknown) {
   };
 }
 
+// The Neon MCP server sends a tool call again after it got no response only
+// when the tool is read-only (`retryReadOnlyNetworkFailures` in
+// `mcp/tools/tools.ts`), so any other tool's call may have taken effect. The
+// error text before it names who sent no response: the Neon API or
+// neonstatus.com (`list_incidents`).
+export const noResponseGuidance = ({
+  name,
+  annotations,
+}: {
+  readonly name: string;
+  readonly annotations: { readonly readOnlyHint?: boolean };
+}) =>
+  annotations.readOnlyHint === true
+    ? `${name} got no response, and the Neon MCP server already retried it. ${name} only reads, so call it again in a moment.`
+    : `${name} got no response, so it may have taken effect, and the Neon MCP server did not run it again. Check with the matching list_, get_, or describe_ tool whether it did before calling ${name} again.`;
+
 /** What a tool call the client cancelled renders as. */
 export const cancelledToolResult = () =>
   errorResponse(ToolCallCancelledError.make({}));

@@ -4,6 +4,7 @@ import { Cause, Effect, ErrorReporter, Exit, Match, Option } from 'effect';
 import { mcpRuntime, runAfterResponse } from '../../lib/effect/runtime';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { flushSentry } from '../sentry/flush';
+import type { NeonTool } from '../tools/tool-definition';
 import type { ToolCallError } from '../tools/types';
 import type { IdentifiedClient } from '../utils/client-application';
 import {
@@ -12,6 +13,7 @@ import {
   handleToolError,
   isServerError,
   neonApiSpanAttributes,
+  noResponseGuidance,
 } from './errors';
 
 export type ToolCallOutcome = {
@@ -24,6 +26,7 @@ type ToolErrorReport = {
   properties: Record<string, string>;
   traceId: string;
   agent: IdentifiedClient;
+  tool: NeonTool;
 };
 
 const renderedFailure = (
@@ -70,6 +73,22 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
     ),
     Match.tag('ToolStepFailed', ({ error: thrown }) =>
       renderThrown(thrown, report),
+    ),
+    Match.tag('NeonNetworkError', ({ cause }) =>
+      renderThrown(cause, report).pipe(
+        Effect.map(
+          ({ result, kind }): ToolCallOutcome => ({
+            result: {
+              ...result,
+              content: [
+                ...result.content,
+                { type: 'text', text: noResponseGuidance(report.tool) },
+              ],
+            },
+            kind,
+          }),
+        ),
+      ),
     ),
     Match.tagStartsWith('Neon', ({ cause }) => renderThrown(cause, report)),
     Match.exhaustive,
