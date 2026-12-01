@@ -73,11 +73,12 @@ describe('handleToolError', () => {
     });
   });
 
-  it('reports the status, code, request id, and Retry-After of a Neon API 5xx', () => {
+  it('reports the status, code, request id, Ray ID, and Retry-After of a Neon API 5xx', () => {
     const error = new NeonApiError('please try again later', {
       status: 503,
       code: 'SERVICE_UNAVAILABLE',
       requestId: 'req-503',
+      cfRay: '8f1d2c3b4a596877-SJC',
       response: new Response(null, {
         status: 503,
         headers: { 'retry-after': '30' },
@@ -95,6 +96,7 @@ describe('handleToolError', () => {
           'HTTP status: 503',
           'Code: SERVICE_UNAVAILABLE',
           'Request ID: req-503',
+          'Cloudflare Ray ID: 8f1d2c3b4a596877-SJC',
           'Retry-After: 30',
         ].join('\n'),
       },
@@ -104,6 +106,7 @@ describe('handleToolError', () => {
       neonApiStatus: '503',
       neonApiCode: 'SERVICE_UNAVAILABLE',
       neonApiRequestId: 'req-503',
+      neonApiCfRay: '8f1d2c3b4a596877-SJC',
       neonApiRetryAfter: '30',
     };
 
@@ -117,6 +120,8 @@ describe('handleToolError', () => {
         'client.agent': 'ChatGPT',
         'client.application': 'chatgpt',
         'neon.api.status': '503',
+        'neon.api.request_id': 'req-503',
+        'neon.api.cf_ray': '8f1d2c3b4a596877-SJC',
       },
     });
   });

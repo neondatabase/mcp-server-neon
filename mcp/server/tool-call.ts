@@ -1,4 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
+import { NeonApiError } from '@neon/sdk';
 import { Cause, Effect, ErrorReporter, Exit, Match, Option } from 'effect';
 import { mcpRuntime, runAfterResponse } from '../../lib/effect/runtime';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
@@ -10,6 +11,7 @@ import {
   errorResponse,
   handleToolError,
   isServerError,
+  neonApiSpanAttributes,
 } from './errors';
 
 export type ToolCallOutcome = {
@@ -35,10 +37,17 @@ const renderThrown = (
   cause: unknown,
   { properties, traceId, agent }: ToolErrorReport,
 ) =>
-  renderedFailure(cause instanceof Error ? cause.name : 'unknown', () => ({
-    result: handleToolError(cause, properties, traceId, agent),
-    kind: isServerError(cause) ? 'server-error' : 'client-error',
-  }));
+  (cause instanceof NeonApiError
+    ? Effect.annotateCurrentSpan(neonApiSpanAttributes(cause))
+    : Effect.void
+  ).pipe(
+    Effect.andThen(
+      renderedFailure(cause instanceof Error ? cause.name : 'unknown', () => ({
+        result: handleToolError(cause, properties, traceId, agent),
+        kind: isServerError(cause) ? 'server-error' : 'client-error',
+      })),
+    ),
+  );
 
 const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
   Match.value(error).pipe(

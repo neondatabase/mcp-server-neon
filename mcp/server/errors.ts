@@ -55,6 +55,7 @@ type NeonApiErrorDetails = {
   neonApiStatus: string;
   neonApiCode?: string;
   neonApiRequestId?: string;
+  neonApiCfRay?: string;
   neonApiRetryAfter?: string;
 };
 
@@ -67,6 +68,10 @@ const neonApiErrorDetails = (error: NeonApiError): NeonApiErrorDetails => {
 
   if (error.requestId !== undefined && error.requestId !== '') {
     details.neonApiRequestId = error.requestId;
+  }
+
+  if (error.cfRay !== undefined && error.cfRay !== '') {
+    details.neonApiCfRay = error.cfRay;
   }
 
   const retryAfter = error.response?.headers.get('retry-after');
@@ -82,6 +87,7 @@ const neonApiErrorLines = ({
   neonApiStatus,
   neonApiCode,
   neonApiRequestId,
+  neonApiCfRay,
   neonApiRetryAfter,
 }: NeonApiErrorDetails) =>
   [
@@ -90,10 +96,40 @@ const neonApiErrorLines = ({
     neonApiRequestId === undefined
       ? undefined
       : `Request ID: ${neonApiRequestId}`,
+    neonApiCfRay === undefined
+      ? undefined
+      : `Cloudflare Ray ID: ${neonApiCfRay}`,
     neonApiRetryAfter === undefined
       ? undefined
       : `Retry-After: ${neonApiRetryAfter}`,
   ].filter((line) => line !== undefined);
+
+type NeonApiTags = {
+  'neon.api.status': string;
+  'neon.api.request_id'?: string;
+  'neon.api.cf_ray'?: string;
+};
+
+const neonApiTags = ({
+  neonApiStatus,
+  neonApiRequestId,
+  neonApiCfRay,
+}: NeonApiErrorDetails) => {
+  const tags: NeonApiTags = { 'neon.api.status': neonApiStatus };
+
+  if (neonApiRequestId !== undefined) {
+    tags['neon.api.request_id'] = neonApiRequestId;
+  }
+
+  if (neonApiCfRay !== undefined) {
+    tags['neon.api.cf_ray'] = neonApiCfRay;
+  }
+
+  return tags;
+};
+
+export const neonApiSpanAttributes = (error: NeonApiError) =>
+  neonApiTags(neonApiErrorDetails(error));
 
 const serverErrorTags = (
   agent: IdentifiedClient,
@@ -101,10 +137,7 @@ const serverErrorTags = (
 ) =>
   apiDetails === undefined
     ? agentSentryTags(agent)
-    : {
-        ...agentSentryTags(agent),
-        'neon.api.status': apiDetails.neonApiStatus,
-      };
+    : { ...agentSentryTags(agent), ...neonApiTags(apiDetails) };
 
 function errorText(error: unknown): string {
   if (!(error instanceof Error)) {
