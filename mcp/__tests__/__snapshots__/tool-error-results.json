@@ -421,6 +421,69 @@
       "errorType": "NeonDbError"
     }
   },
+  "SQL endpoint drops the connection": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql": "select 1 /* connection dropped */"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: Network error: no response received from the database's SQL endpoint (UND_ERR_SOCKET). Retrying a read is safe; a statement that changes data may or may not have run, so check its effect with a read query before you retry it."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonDbError"
+    }
+  },
+  "database_name the branch does not list": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "database_name": "postgres",
+      "sql": "select 1"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonClientError: Neon reserves the \"postgres\" database and does not list it on this branch. Pass one of the branch's databases as database_name: \"neondb\"."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonClientError"
+    }
+  },
   "Neon API result breaks the output schema": {
     "tool": "list_branches",
     "query": "",

@@ -18,14 +18,14 @@ importers:
         specifier: 2.0.0
         version: 2.0.0
       '@neon/effect':
-        specifier: 0.5.7
-        version: 0.5.7(effect@4.1.4)
+        specifier: 0.5.11
+        version: 0.5.11(effect@4.1.4)
       '@neon/sdk':
-        specifier: 7.16.0
-        version: 7.16.0
+        specifier: 7.18.0
+        version: 7.18.0
       '@neon/tools':
-        specifier: 2.20.0
-        version: 2.20.0(@neon/effect@0.5.7(effect@4.1.4))(effect@4.1.4)
+        specifier: 2.21.2
+        version: 2.21.2(@neon/effect@0.5.11(effect@4.1.4))(effect@4.1.4)
       '@neondatabase/serverless':
         specifier: 1.0.0
         version: 1.0.0
@@ -787,25 +787,21 @@ packages:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
 
-  '@neon/effect@0.5.7':
-    resolution: {integrity: sha512-6OvTTynYamHVHetXRnYF8wwXQG/IoswSDhzDK6AB/5w7qsw5VBDeN64osrbnpEWFwWXUqOkaH/AkCGbJezZ/7g==}
+  '@neon/effect@0.5.11':
+    resolution: {integrity: sha512-7wRrfeaRP0yFQMQCcgITm0T/ARssr9OAczr6+MJaKsjRqXLynE1ajfnL/iVlplryKHSwHTS1BZhy1rPMr2pl+g==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       effect: ^4.0.0-rc.117
 
-  '@neon/sdk@7.15.0':
-    resolution: {integrity: sha512-+5gi8Kt8Fc01U5Ssz4aLTnYIxwCebviV0e6J+YpwIhz4hCAw2m21eb/tO5zPMjz3bmUn8G1tezhKzsSfr3CzeA==}
+  '@neon/sdk@7.18.0':
+    resolution: {integrity: sha512-6P2F65aBRlUN+7NXA/NxpLXaJJ9Q8EmBHH6GoTLzAJX3+aWcRXsjWHhNy9UJC3rbHr+Y0ZCgjFJrknKQo1IdxA==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/sdk@7.16.0':
-    resolution: {integrity: sha512-7qn5BNyNpXGwZiEWR5hElvv1z5lyoKKCcHWKVUu3TY83GYdUshSPa39Aodzio5tGo1bVC0uCS3bApXiZusR2cQ==}
-    engines: {node: '>=20.19.0'}
-
-  '@neon/tools@2.20.0':
-    resolution: {integrity: sha512-UQchnoAPteKxntbmNzI5k5ozl4J5lVGQP14XYDbjW9RiPvVezJuXp0PrLoGbzwI4fppL1yRdq5TFBASx5c+xnw==}
+  '@neon/tools@2.21.2':
+    resolution: {integrity: sha512-Ffe1857ZDa97kCLkNKcUTJUL5ViFN4eEX2uXOH5c2VrJOE3D43DPzrrQPHLx4kp0Gq1JXbgtR39hk0xKuWrvqA==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
-      '@neon/effect': ^0.5.8
+      '@neon/effect': ^0.5.11
       effect: ^4.1.2
     peerDependenciesMeta:
       '@neon/effect':
@@ -2546,10 +2542,6 @@ packages:
     resolution: {integrity: sha512-GCvB3aoys96IuDFBMcTB46JOR6mdMtAToqwiW8JlWhsoh1mhHi/xn9ss/Dg7N555GiJyEt2qzoG/NHCwM6h1EA==}
     engines: {node: '>=18'}
 
-  tinyglobby@0.2.15:
-    resolution: {integrity: sha512-j2Zq4NyQYG5XMST4cbs02Ak8iJUdxRM0XI5QyxXuZOzKOINmWurp3smXu3y5wDcJrptwpSjgXHzIQxR0omXljQ==}
-    engines: {node: '>=12.0.0'}
-
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
@@ -3147,22 +3139,20 @@ snapshots:
       '@tybys/wasm-util': 0.10.1
     optional: true
 
-  '@neon/effect@0.5.7(effect@4.1.4)':
+  '@neon/effect@0.5.11(effect@4.1.4)':
     dependencies:
-      '@neon/sdk': 7.15.0
+      '@neon/sdk': 7.18.0
       effect: 4.1.4
 
-  '@neon/sdk@7.15.0': {}
+  '@neon/sdk@7.18.0': {}
 
-  '@neon/sdk@7.16.0': {}
-
-  '@neon/tools@2.20.0(@neon/effect@0.5.7(effect@4.1.4))(effect@4.1.4)':
+  '@neon/tools@2.21.2(@neon/effect@0.5.11(effect@4.1.4))(effect@4.1.4)':
     dependencies:
-      '@neon/sdk': 7.16.0
+      '@neon/sdk': 7.18.0
       '@neondatabase/serverless': 1.0.0
       zod: 4.6.5
     optionalDependencies:
-      '@neon/effect': 0.5.7(effect@4.1.4)
+      '@neon/effect': 0.5.11(effect@4.1.4)
       effect: 4.1.4
 
   '@neondatabase/serverless@1.0.0':
@@ -4021,10 +4011,6 @@ snapshots:
     dependencies:
       walk-up-path: 4.0.0
 
-  fdir@6.5.0(picomatch@4.0.4):
-    optionalDependencies:
-      picomatch: 4.0.4
-
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
@@ -4748,11 +4734,6 @@ snapshots:
 
   tinyexec@1.3.1: {}
 
-  tinyglobby@0.2.15:
-    dependencies:
-      fdir: 6.5.0(picomatch@4.0.4)
-      picomatch: 4.0.4
-
   tinyglobby@0.2.17:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
@@ -4803,11 +4784,11 @@ snapshots:
   vite@6.4.2(@types/node@20.17.48)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.21.0):
     dependencies:
       esbuild: 0.25.12
-      fdir: 6.5.0(picomatch@4.0.4)
-      picomatch: 4.0.4
+      fdir: 6.5.0(picomatch@4.0.7)
+      picomatch: 4.0.7
       postcss: 8.5.8
       rollup: 4.60.1
-      tinyglobby: 0.2.15
+      tinyglobby: 0.2.17
     optionalDependencies:
       '@types/node': 20.17.48
       fsevents: 2.3.3
