@@ -10,7 +10,7 @@ SQL results hold dates and timestamps later than a JavaScript Date can (and `inf
 
 When Neon's OAuth server stops responding, `/api/authorize` and `/callback` answer `502 upstream_unavailable` (`Authorization server did not respond in time`). Before, they answered `500 server_error` (`Internal server error`).
 
-A tool call that fails with a Neon API 5xx adds a `Cloudflare Ray ID:` line when the response carries a `CF-Ray` header, such as a Cloudflare 524 timeout, which has no Neon request ID. The Sentry event is also tagged `neon.api.request_id` and `neon.api.cf_ray`, and every Neon API failure puts `neon.api.status` and those ids on its `tools/call` span. Requires `@neon/sdk` with `NeonApiError.cfRay`.
+A tool call that fails with a Neon API 5xx now adds a `Cloudflare Ray ID: <id>` line under `Request ID:` when the response has a `CF-Ray` header. A Cloudflare 524 timeout has no Neon request ID, so the Ray ID is the only id it reports. The Sentry event is also tagged `neon.api.request_id` and `neon.api.cf_ray`, and every Neon API failure puts `neon.api.status` and those ids on its `tools/call` span.
 
 `/api/token` answers `400 invalid_grant` (`Authorization code expired`) to an authorization code exchanged more than 10 minutes after it was issued; the client has to authorize again. Before, codes never expired.
 
