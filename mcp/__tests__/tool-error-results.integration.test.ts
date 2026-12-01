@@ -26,6 +26,7 @@ const PROJECT = {
   notFound: 'proj-not-found',
   forbidden: 'proj-forbidden',
   serverError: 'proj-server-error',
+  edgeTimeout: 'proj-edge-timeout',
   network: 'proj-network',
   sql: 'proj-sql',
   tuning: 'proj-tuning',
@@ -67,6 +68,8 @@ const DATABASE_RECORD = {
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
+const CF_RAY = '8f1d2c3b4a596877-SJC';
+
 const json = (res: ServerResponse, status: number, body: Json) => {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(body));
@@ -94,7 +97,10 @@ const ROUTES = new Map<string, Json>([
   [`${SQL_BRANCH}/databases/${DATABASE}`, { database: DATABASE_RECORD }],
 ]);
 
-const FAILING_PROJECTS = new Map<string, { status: number; body: Json }>([
+const FAILING_PROJECTS = new Map<
+  string,
+  { status: number; body: Json; headers?: Record<string, string> }
+>([
   [
     PROJECT.notFound,
     { status: 404, body: { code: '', message: 'project not found' } },
@@ -115,6 +121,7 @@ const FAILING_PROJECTS = new Map<string, { status: number; body: Json }>([
     {
       status: 500,
       body: { message: 'internal server error', request_id: 'req-500' },
+      headers: { 'cf-ray': CF_RAY, 'x-neon-ret-request-id': 'req-500' },
     },
   ],
   // A 4xx, so the case shows the completion wrapper turning a client-level
@@ -153,10 +160,22 @@ const answerApi = (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  // The page Cloudflare serves when the origin does not answer in time.
+  if (projectId === PROJECT.edgeTimeout) {
+    res.writeHead(524, { 'content-type': 'text/html', 'cf-ray': CF_RAY });
+    res.end('<html><body>A timeout occurred</body></html>');
+
+    return;
+  }
+
   const failure = FAILING_PROJECTS.get(projectId);
 
   if (failure !== undefined) {
-    json(res, failure.status, failure.body);
+    res.writeHead(failure.status, {
+      'content-type': 'application/json',
+      ...failure.headers,
+    });
+    res.end(JSON.stringify(failure.body));
 
     return;
   }
@@ -256,6 +275,7 @@ init({
 // sends transactions on a timer of its own, and a cancelled request's
 // transaction may never be sent.
 const toolSpans = new Map<string, { status: string; errorType: Json }>();
+const toolSpanData = new Map<string, ReturnType<typeof spanToJSON>['data']>();
 const toolSpanWaiters = new Map<string, (ended: true) => void>();
 
 const toolSpanEnded = async (traceId: string) => {
@@ -286,6 +306,7 @@ getClient()?.on('spanEnd', (span) => {
         .nullable()
         .parse(data['error.type'] ?? null),
     });
+    toolSpanData.set(traceId, data);
     toolSpanWaiters.get(traceId)?.(true);
   }
 });
@@ -344,6 +365,11 @@ const CASES = {
     query: '',
     name: 'describe_project',
     arguments: { project_id: PROJECT.serverError },
+  },
+  'Cloudflare 524': {
+    query: '',
+    name: 'describe_project',
+    arguments: { project_id: PROJECT.edgeTimeout },
   },
   'network failure': {
     query: '',
@@ -617,26 +643,66 @@ describe('tool error results', () => {
     );
   });
 
-  it('report a Neon API 5xx to Sentry with its status and request id', async () => {
-    const { traceId } = await call(CASES['Neon API 500']);
-
-    const items = await sentryItems();
-
-    const events = z
+  const reportedEvents = async (traceId: string | undefined) =>
+    z
       .array(
         z.object({
           tags: z.record(z.string(), z.unknown()),
           extra: z.record(z.string(), z.unknown()),
         }),
       )
-      .parse(errorEventsOf(items, traceId));
+      .parse(errorEventsOf(await sentryItems(), traceId));
+
+  it('report a Neon API 5xx to Sentry with its status, request id, and Ray ID', async () => {
+    const { traceId } = await call(CASES['Neon API 500']);
+
+    const events = await reportedEvents(traceId);
 
     expect(events).toHaveLength(1);
-    expect(events[0]?.tags).toMatchObject({ 'neon.api.status': '500' });
+    expect(events[0]?.tags).toMatchObject({
+      'neon.api.status': '500',
+      'neon.api.request_id': 'req-500',
+      'neon.api.cf_ray': CF_RAY,
+    });
     expect(events[0]?.extra).toMatchObject({
       neonApiStatus: '500',
       neonApiRequestId: 'req-500',
+      neonApiCfRay: CF_RAY,
     });
+    expect(toolSpanData.get(z.string().parse(traceId))).toMatchObject({
+      'neon.api.status': '500',
+      'neon.api.request_id': 'req-500',
+      'neon.api.cf_ray': CF_RAY,
+    });
+  });
+
+  it('report a Cloudflare 524, which has no Neon request id, by its Ray ID', async () => {
+    const { traceId } = await call(CASES['Cloudflare 524']);
+
+    const events = await reportedEvents(traceId);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.tags).toMatchObject({
+      'neon.api.status': '524',
+      'neon.api.cf_ray': CF_RAY,
+    });
+    expect(events[0]?.tags).not.toHaveProperty('neon.api.request_id');
+    expect(toolSpanData.get(z.string().parse(traceId))).toMatchObject({
+      'neon.api.status': '524',
+      'neon.api.cf_ray': CF_RAY,
+    });
+  });
+
+  it('put a Neon API 4xx without either id on the tool span by status alone', async () => {
+    const { traceId } = await call(CASES['Neon API 404']);
+
+    await flush(2000);
+
+    const data = toolSpanData.get(z.string().parse(traceId));
+
+    expect(data).toMatchObject({ 'neon.api.status': '404' });
+    expect(data).not.toHaveProperty('neon.api.request_id');
+    expect(data).not.toHaveProperty('neon.api.cf_ray');
   });
 
   it('report a failed query tuning completion with the error that failed it', async () => {
