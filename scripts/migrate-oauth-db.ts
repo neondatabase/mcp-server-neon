@@ -18,8 +18,6 @@ try {
       : `Applied OAuth database migrations: ${applied.join(', ')}`,
   );
 } catch (error) {
-  console.error(
-    `OAuth database migration failed: ${error instanceof Error ? error.message : String(error)}`,
-  );
+  console.error('OAuth database migration failed:', error);
   process.exit(1);
 }
