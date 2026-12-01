@@ -65,8 +65,7 @@ function withTimeout<T>(
 const POSTGRES_OP_TIMEOUT_MS = 1_500;
 
 // Schema setup runs once per instance and opens the first connection, so a
-// new instance pays it on top of its first lock call; it gets its own bound
-// rather than a share of that call's.
+// new instance pays it on top of its first lock call.
 const SCHEMA_SETUP_TIMEOUT_MS = 3000;
 
 const CLEANUP_INTERVAL_MS = 10 * 60_000;

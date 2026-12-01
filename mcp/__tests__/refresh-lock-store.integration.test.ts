@@ -143,7 +143,15 @@ describe('Postgres refresh lock store', () => {
       sql`SELECT pg_sleep(2)`,
     ]);
 
-    await sleep(300);
+    await expect
+      .poll(
+        async () => sql`
+          SELECT 1 FROM pg_locks
+          WHERE locktype = 'advisory' AND objid = 872334902 AND granted
+        `,
+        { timeout: 1000, interval: 20 },
+      )
+      .toHaveLength(1);
 
     const started = Date.now();
 
