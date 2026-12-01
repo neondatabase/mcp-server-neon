@@ -6,6 +6,7 @@ import Keyv from 'keyv';
 import { AuthContext } from '../types/auth';
 import { AuthDetailsResponse } from '../neon-client';
 import { KvStoreWriteError } from './kv-store-write-error';
+import { assert } from '../../lib/assert';
 
 const SCHEMA = 'mcpauth';
 
@@ -144,6 +145,8 @@ export class PostgresStore extends EventEmitter {
 type KvTable<T> = {
   readonly get: Keyv<T>['get'];
   readonly set: (key: string, value: T, ttl?: number) => Promise<void>;
+  /** Writes `value` with an absolute expiry, where `set` derives it from the clock. */
+  readonly setUntil: (key: string, value: T, expires: number) => Promise<void>;
   readonly delete: (key: string) => Promise<boolean>;
 };
 
@@ -168,6 +171,17 @@ const strictTable = <T>(
       }
     } finally {
       inst.off('error', capture);
+    }
+  },
+  setUntil: async (key, value, expires) => {
+    const { serialize } = inst;
+    assert(serialize, `${table} has no serializer`);
+    const row = await serialize({ value, expires });
+
+    try {
+      await store.set(inst._getKeyPrefix(key), row);
+    } catch (error) {
+      throw new KvStoreWriteError('set', table, { cause: error });
     }
   },
   delete: async (key) => {
