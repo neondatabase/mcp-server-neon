@@ -32,8 +32,8 @@ The tables in the `mcpauth` schema of `OAUTH_DATABASE_URL` are declared in `mcp/
 
 1. Edit `mcp/oauth/schema.ts`.
 2. Run `pnpm db:generate` and review the SQL it writes. CI fails when the schema and the migrations disagree.
-3. Run `pnpm db:migrate` against your database, then the tests.
-4. Update the schema the migrations produce with `pnpm exec vitest run mcp/__tests__/oauth-schema.integration.test.ts -u`, and review the diff of `mcp/__tests__/__snapshots__/oauth-schema.json`.
+3. Run `pnpm db:migrate` against your database.
+4. Update the schema the migrations produce with `pnpm exec vitest run mcp/__tests__/oauth-schema.integration.test.ts -u`, review the diff of `mcp/__tests__/__snapshots__/oauth-schema.json`, then run the tests.
 
 A migration has to work with the deployment before it: that deployment serves traffic while the new one builds, and Vercel's Instant Rollback promotes old code without running anything. Add tables, columns, and indexes; remove or rename them in a later change, after no deployment reads them. `pnpm db:migrate` applies every pending migration in one transaction with a 5-second lock timeout, so `CREATE INDEX CONCURRENTLY` is not available, and it refuses a migration older than the newest one already applied (one merged out of order); regenerate that migration on top of `main`. A pull request deployed to preview applies its migrations to the preview database; when that pull request closes without merging, the preview database needs a reset before `main` deploys there again.
 
