@@ -120,7 +120,7 @@ const FAILING_PROJECTS = new Map<
     PROJECT.serverError,
     {
       status: 500,
-      body: { message: 'internal server error', request_id: 'req-500' },
+      body: { message: 'internal server error' },
       headers: { 'cf-ray': CF_RAY, 'x-neon-ret-request-id': 'req-500' },
     },
   ],
