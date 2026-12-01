@@ -521,20 +521,16 @@
               "type": "boolean"
             },
             "migrationResult": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "deletedBranchId": {
               "type": [
@@ -612,20 +608,16 @@
             },
             "database_structure": {
               "description": "`[[], treeRows]`, or null when the tree query failed.",
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "database_structure_error": {
               "type": [
@@ -1054,46 +1046,34 @@
               "type": "string"
             },
             "appliedChanges": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "results": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "deletedBranches": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -4713,17 +4693,13 @@
                 ]
               },
               "restricted_actions": {
-                "anyOf": [
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object"
+                }
               },
               "recovery": {
                 "type": [
@@ -4925,17 +4901,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5166,17 +5138,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5400,17 +5368,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5613,17 +5577,13 @@
                   ]
                 },
                 "restricted_actions": {
-                  "anyOf": [
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object"
+                  }
                 },
                 "recovery": {
                   "type": [
@@ -5823,17 +5783,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -6034,17 +5990,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -6249,17 +6201,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -9471,17 +9419,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -10629,17 +10573,13 @@
               ]
             },
             "resources": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             }
           },
           "required": [
@@ -10763,17 +10703,13 @@
               ]
             },
             "resources": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             }
           },
           "required": [
@@ -12061,17 +11997,13 @@
               ]
             },
             "enabled_events": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "timeout_seconds": {
               "type": [
@@ -12207,17 +12139,13 @@
                 "available_schemas": {
                   "anyOf": [
                     {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     {
                       "type": "null"
@@ -12989,17 +12917,13 @@
             },
             "warnings": {
               "description": "Loki query warnings.",
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -13472,17 +13396,13 @@
               "type": "string"
             },
             "environment": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "error": {
               "type": [
@@ -15618,17 +15538,13 @@
               ]
             },
             "allowed_origins": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
