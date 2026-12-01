@@ -510,9 +510,14 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to add tools. Tool arguments ar
 ### Local Development
 
 ```bash
+# Create or update the OAuth tables in OAUTH_DATABASE_URL (read from the environment or .env.local)
+pnpm db:migrate
+
 # Start the Next.js dev server (for the remote MCP server)
 pnpm dev
 ```
+
+The server never creates its tables. Against a database that `pnpm db:migrate` has not run on, OAuth requests fail with `relation "mcpauth.<table>" does not exist`.
 
 ### Linting and Type Checking
 
@@ -531,7 +536,6 @@ Required for remote server runtime:
 | `UPSTREAM_OAUTH_HOST` | Neon OAuth provider URL               |
 | `CLIENT_ID`           | OAuth client ID                       |
 | `CLIENT_SECRET`       | OAuth client secret                   |
-| `KV_URL`              | Upstash Redis URL (transitional lock) |
 | `OAUTH_DATABASE_URL`  | Postgres URL for token storage        |
 
 Optional:
@@ -575,6 +579,8 @@ Testing strategy:
 ### Deployment
 
 Vercel deploys the remote server automatically from the repository branch configuration. Preview environments are available for pull requests.
+
+The Vercel build command in `vercel.json` is `pnpm run build && pnpm db:migrate`, so each deployment migrates the `OAUTH_DATABASE_URL` of its own environment before it serves traffic, and a failed migration fails the deployment. Self-hosted deployments run `pnpm db:migrate` with the same variable before starting the new version, from a full `pnpm install`: the migration step uses `tsx` and `drizzle-orm`, which are devDependencies.
 
 ## Telemetry
 

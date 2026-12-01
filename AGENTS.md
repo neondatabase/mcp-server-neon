@@ -19,9 +19,17 @@ All commands should be run from the repository root. The project uses [pnpm](htt
 ```bash
 pnpm install
 
+# Create or update the OAuth tables in OAUTH_DATABASE_URL (environment or .env.local)
+pnpm db:migrate
+
 # Start the Next.js dev server (for the remote MCP server)
 pnpm dev
+
+# After editing mcp/oauth/schema.ts: write the migration, then review its SQL
+pnpm db:generate
 ```
+
+The server never runs DDL. The `mcpauth` tables come only from the Drizzle migrations in `mcp/oauth/migrations/`, which Vercel applies in the build (`vercel.json` `buildCommand`). A migration must keep the previous deployment working; the rules are in [CONTRIBUTING.md](CONTRIBUTING.md#oauth-database-schema).
 
 ### Formatting, Linting, and Type Checking
 
@@ -148,7 +156,7 @@ infrastructure.
 
 **E2E tests** use [Playwright](https://playwright.dev/) and live in `e2e/`. Configuration is in `playwright.config.ts`.
 
-- **Global setup** (`e2e/global-setup.ts`): Provisions an ephemeral Postgres database via [Instagres](https://instagres.com). The connection string is written to `.env.e2e` (gitignored) and passed to the Next.js dev server. It also starts the docs fixture server (see below).
+- **Global setup** (`e2e/global-setup.ts`): Provisions an ephemeral Postgres database via [Instagres](https://instagres.com) and runs the OAuth migrations on it (`ensureOauthDatabaseUrl` in `e2e/provision-oauth-db.ts`, which the Vitest suites share). The connection string is written to `.env.e2e` (gitignored) and passed to the Next.js dev server. It also starts the docs fixture server (see below). Vitest suites that use the real store get the database through `ensureTestOauthDatabase`, which connects as a role limited to reading and writing the `mcpauth` tables. It creates that role, `mcp_oauth_test_runtime`, on the test database's instance the first time, so the database URL's user needs `CREATEROLE` (Instagres and Neon owner roles have it); an `OAUTH_DATABASE_URL` exported in the shell takes precedence over `.env.e2e`.
 - **Docs fixture** (`e2e/docs-fixture.ts`): `search_docs`, `get_doc`, and `send_feedback` fetch server-side, so `request.route()` cannot intercept them, and a test calling them would otherwise depend on neon-agent, neon.com, and the feedback service being up — which merge-gating tests must not. Global setup serves canned site search responses (chosen by query), one page (`/docs/reference/glossary.md`), and a feedback endpoint on port `3101` (`E2E_DOCS_PORT` to change it, and it fails loudly if the port is taken). `playwright.config.ts` points the dev server's `NEON_SITE_SEARCH_URL`, `NEON_DOCS_BASE_URL`, and `NEON_FEEDBACK_URL` at it. Those URLs must be set in `webServer.env`, not in global setup: Playwright starts the web server as a plugin task, which runs **before** global setup, so anything global setup adds to `process.env` reaches the dev server too late.
 - **Sentry fixture** (`e2e/sentry-fixture.ts`): global setup also serves a Sentry ingestion stand-in on port `3102` (`E2E_SENTRY_PORT`), and `webServer.env` points `SENTRY_DSN` at it, so the suite's expected server errors never reach production Sentry. Tests read the spans and logs the server sent from `GET /items` (`e2e/session-tracing.spec.ts`).
 - **No secrets needed**: The e2e infrastructure is fully self-contained. Instagres databases expire after 72 hours; no explicit teardown is required.
@@ -264,7 +272,7 @@ normally provided through `.env.local`. Key variables:
 
 - `NEON_API_KEY`: Required only for opt-in live Neon E2E tests and local API-key smoke tests
 - `NEON_TEST_ORG_ID`: Dedicated disposable organization for live E2E tests; optional with an org-scoped key
-- `OAUTH_DATABASE_URL`: Required for remote MCP server with OAuth
+- `OAUTH_DATABASE_URL`: Required for remote MCP server with OAuth; run `pnpm db:migrate` against it before `pnpm dev`
 - `CLIENT_ID` / `CLIENT_SECRET`: OAuth client credentials
 
 **E2E test environment**: The e2e tests do not require any manual environment configuration. `e2e/global-setup.ts` provisions an ephemeral database, writing the connection string to `.env.e2e` (gitignored).
@@ -376,8 +384,7 @@ The remote MCP server (`mcp.neon.tech`) is deployed on Vercel's serverless infra
 - **Next.js App Router**: API routes handle MCP protocol and OAuth flow
 - **mcp-handler library**: Abstracts MCP protocol complexity for serverless environments
 - **Vercel Fluid Compute**: 800-second API route ceiling for long-running tool calls
-- **Postgres** (`OAUTH_DATABASE_URL`): token persistence and API-key caching via Keyv, OAuth transactions, and the cross-instance refresh-token lock (`mcp/oauth/refresh-lock.ts`)
-- **Upstash Redis** (`KV_URL`, transitional): the refresh-token lock also takes the Redis lock while `KV_URL` is set, so deployments from before the Postgres lock keep coordinating. Remove once no such deployment serves traffic.
+- **Postgres** (`OAUTH_DATABASE_URL`): token persistence and API-key caching via Keyv, OAuth transactions, and the cross-instance refresh-token lock (`mcp/oauth/refresh-lock.ts`). Schema in `mcp/oauth/schema.ts`, created by `pnpm db:migrate` during the Vercel build.
 
 ### API Endpoints
 
@@ -418,7 +425,6 @@ In addition to the top-level scopes, the server exposes **scope categories** via
 | `SERVER_HOST`                 | Server URL (falls back to `VERCEL_URL`) |
 | `UPSTREAM_OAUTH_HOST`         | Neon OAuth provider URL                 |
 | `CLIENT_ID` / `CLIENT_SECRET` | OAuth client credentials                |
-| `KV_URL`                      | Upstash Redis URL (transitional lock)   |
 | `OAUTH_DATABASE_URL`          | Postgres URL for token storage          |
 | `SENTRY_DSN`                  | Sentry error tracking DSN               |
 | `ANALYTICS_WRITE_KEY`         | Segment analytics write key             |

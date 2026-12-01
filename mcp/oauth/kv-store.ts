@@ -6,6 +6,7 @@ import Keyv from 'keyv';
 import { AuthContext } from '../types/auth';
 import { AuthDetailsResponse } from '../neon-client';
 import { KvStoreWriteError } from './kv-store-write-error';
+import { assert } from '../../lib/assert';
 
 const SCHEMA = 'mcpauth';
 
@@ -59,27 +60,15 @@ const getPool = (): pg.Pool => {
   return pool;
 };
 
-// unique_violation on pg_type's index, or duplicate_object ("type ... already
-// exists") when the winner commits between the IF NOT EXISTS check and the
-// row type's creation.
-const LOST_CREATE_RACE_CODES = new Set(['23505', '42710']);
-
-const lostCreateRace = (err: unknown): boolean =>
-  typeof err === 'object' &&
-  err !== null &&
-  'code' in err &&
-  typeof err.code === 'string' &&
-  LOST_CREATE_RACE_CODES.has(err.code);
-
 /**
  * Keyv store on one mcpauth table, with the table layout and SQL of
  * @keyv/postgres 2.1.2 so rows written by either read back in the other.
+ * The table comes from the migrations in `migrations/`.
  */
 export class PostgresStore extends EventEmitter {
   readonly opts: { table: string };
   namespace?: string;
   private readonly qualifiedTable: string;
-  private ready: Promise<void> | null = null;
 
   constructor(table: string) {
     super();
@@ -87,33 +76,8 @@ export class PostgresStore extends EventEmitter {
     this.qualifiedTable = `${SCHEMA}.${table}`;
   }
 
-  private async createTable(): Promise<void> {
-    const ddl = `CREATE SCHEMA IF NOT EXISTS ${SCHEMA}; CREATE TABLE IF NOT EXISTS ${this.qualifiedTable}(key VARCHAR(255) PRIMARY KEY, value TEXT)`;
-    try {
-      await getPool().query(ddl);
-    } catch (err) {
-      // Concurrent CREATE ... IF NOT EXISTS can lose the race and roll back
-      // before the table exists; by now the winner has committed, so the
-      // second run is a no-op.
-      if (!lostCreateRace(err)) throw err;
-      await getPool().query(ddl);
-    }
-  }
-
-  private async query<Row extends pg.QueryResultRow>(
-    text: string,
-    values: unknown[],
-  ): Promise<pg.QueryResult<Row>> {
-    this.ready ??= this.createTable().catch((err: unknown) => {
-      this.ready = null;
-      throw err;
-    });
-    await this.ready;
-    return getPool().query<Row>(text, values);
-  }
-
   async get(key: string): Promise<string | undefined> {
-    const { rows } = await this.query<{ value: string }>(
+    const { rows } = await getPool().query<{ value: string }>(
       `SELECT value FROM ${this.qualifiedTable} WHERE key = $1`,
       [key],
     );
@@ -121,14 +85,14 @@ export class PostgresStore extends EventEmitter {
   }
 
   async set(key: string, value: string): Promise<void> {
-    await this.query(
+    await getPool().query(
       `INSERT INTO ${this.qualifiedTable} (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
       [key, value],
     );
   }
 
   async delete(key: string): Promise<boolean> {
-    const { rowCount } = await this.query(
+    const { rowCount } = await getPool().query(
       `DELETE FROM ${this.qualifiedTable} WHERE key = $1`,
       [key],
     );
@@ -136,9 +100,10 @@ export class PostgresStore extends EventEmitter {
   }
 
   async clear(): Promise<void> {
-    await this.query(`DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`, [
-      this.namespace ? `${this.namespace}:%` : '%',
-    ]);
+    await getPool().query(
+      `DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`,
+      [this.namespace ? `${this.namespace}:%` : '%'],
+    );
   }
 }
 
@@ -152,6 +117,8 @@ export class PostgresStore extends EventEmitter {
 type KvTable<T> = {
   readonly get: Keyv<T>['get'];
   readonly set: (key: string, value: T, ttl?: number) => Promise<void>;
+  /** Writes `value` with an absolute expiry, where `set` derives it from the clock. */
+  readonly setUntil: (key: string, value: T, expires: number) => Promise<void>;
   readonly delete: (key: string) => Promise<boolean>;
 };
 
@@ -176,6 +143,17 @@ const strictTable = <T>(
       }
     } finally {
       inst.off('error', capture);
+    }
+  },
+  setUntil: async (key, value, expires) => {
+    const { serialize } = inst;
+    assert(serialize, `${table} has no serializer`);
+    const row = await serialize({ value, expires });
+
+    try {
+      await store.set(inst._getKeyPrefix(key), row);
+    } catch (error) {
+      throw new KvStoreWriteError('set', table, { cause: error });
     }
   },
   delete: async (key) => {

@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { PROTOCOL_VERSION_META_KEY } from '@modelcontextprotocol/server';
 import type { McpHandlerOptions } from 'mcp-handler';
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 import { Analytics } from '../analytics/analytics-service';
 import { reportServerFailure } from '../sentry/effect';
 import { agentSentryTags } from '../sentry/utils';
@@ -24,7 +24,7 @@ export const onInitialized = (client: ClientIdentity) => (): void => {
 };
 
 // Sentry's own event id format, so the analytics event names the Sentry event.
-const sentryEventId = (): string => randomUUID().replaceAll('-', '');
+const sentryEventId = (): string => crypto.randomUUID().replaceAll('-', '');
 
 const serverError = (
   error: Error,
@@ -82,11 +82,35 @@ const isConnectionLost = (error: Error | string): boolean =>
     'No connection established',
   );
 
-export const authenticatedEvents =
-  (
-    sdkErrors: ReturnType<typeof createSdkErrorReporter>,
-  ): NonNullable<McpHandlerOptions['onEvent']> =>
-  (event) => {
+// The 2026-07-28 revision removed `ping`: the SDK answers a 2026-07-28 ping
+// with Method not found and no error report. Any other rejection reports one.
+const RemovedPing = Schema.Struct({
+  method: Schema.Literal('ping'),
+  params: Schema.Struct({
+    _meta: Schema.Struct({
+      [PROTOCOL_VERSION_META_KEY]: Schema.Literal('2026-07-28'),
+    }),
+  }),
+});
+
+const isRemovedPing = Schema.is(RemovedPing);
+
+export const authenticatedEvents = (
+  sdkErrors: ReturnType<typeof createSdkErrorReporter>,
+): NonNullable<McpHandlerOptions['onEvent']> => {
+  const request = { removedPing: false, sdkReportedError: false };
+
+  return (event) => {
+    if (event.type === 'REQUEST_RECEIVED') {
+      request.removedPing = isRemovedPing(event.parameters);
+
+      return;
+    }
+
+    if (event.type === 'ERROR') {
+      request.sdkReportedError = true;
+    }
+
     if (event.type === 'ERROR' && isConnectionLost(event.error)) {
       logger.warn('MCP connection lost', {
         source: event.source,
@@ -104,9 +128,13 @@ export const authenticatedEvents =
     }
 
     if (event.type === 'REQUEST_COMPLETED' && event.status === 'error') {
-      logger.warn('MCP request failed', {
+      const level =
+        request.removedPing && !request.sdkReportedError ? 'info' : 'warn';
+
+      logger[level]('MCP request failed', {
         method: event.method,
         duration: event.duration,
       });
     }
   };
+};

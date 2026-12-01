@@ -2,7 +2,21 @@
 
 # [NEXT]
 
+The remote server no longer creates its OAuth tables at runtime. `pnpm db:migrate` creates or updates them in `OAUTH_DATABASE_URL`, and the Vercel build runs it before each deployment serves traffic. On a database the server already ran on, the first migration only records itself. A self-hosted deployment runs `pnpm db:migrate` before starting this version; without it, OAuth requests fail with `relation "mcpauth.<table>" does not exist`.
+
+When the database's SQL endpoint sends no response, `run_sql`, `run_sql_transaction`, `inspect_database`, and the other tools that query the database name the reason, such as `ECONNREFUSED`, `ENOTFOUND`, or `UND_ERR_SOCKET`, and say that retrying a read is safe and that a statement that changes data may or may not have run, so check its effect before retrying. Before, the result was `NeonDbError: Error connecting to database: TypeError: fetch failed`. `inspect_database` reports the failure as is instead of as a broken diagnostic, and `create_postgres_role` with `access` adds the reason to the message that says it could not confirm the role was created.
+
+SQL results hold dates and timestamps later than a JavaScript Date can (and `infinity`) as the text Postgres returns instead of failing or returning `null`. Without `role_name` or a pinned role, the SQL tools and `get_connection_string` given a `database_name` the branch does not list, such as Neon's reserved `postgres`, fail with `NeonClientError: Neon reserves the "postgres" database and does not list it on this branch. Pass one of the branch's databases as database_name: "neondb".` instead of `[HTTP 404] database not found`. A tool whose operation ends `failed`, `error`, or `cancelled` names the project, branch, and compute and says the change may be partly applied.
+
+`inspect_database` applies the Postgres 18 autovacuum cap in `vacuum-stats` and adds `kind` to `subscriptions`. `get_branch_consumption` and `get_project_consumption` list the AI Gateway and Object Storage metrics, `list_organizations` results add `sso_enforcement_grace_until`, and the `query_logs` and `update_auth_logs_export` descriptions changed. Requires `@neon/tools` 2.21.2 and `@neon/sdk` 7.18.0.
+
+When Neon's OAuth server stops responding, `/api/authorize` and `/callback` answer `502 upstream_unavailable` (`Authorization server did not respond in time`). Before, they answered `500 server_error` (`Internal server error`).
+
+A tool call that fails with a Neon API 5xx now adds a `Cloudflare Ray ID: <id>` line under `Request ID:` when the response has a `CF-Ray` header. A Cloudflare 524 timeout has no Neon request ID, so the Ray ID is the only id it reports. The Sentry event is also tagged `neon.api.request_id` and `neon.api.cf_ray`, and every Neon API failure puts `neon.api.status` and those ids on its `tools/call` span. Requires `@neon/sdk` 7.19.0 and `@neon/tools` 2.21.3.
+
 `/api/token` answers `400 invalid_grant` (`Authorization code expired`) to an authorization code exchanged more than 10 minutes after it was issued; the client has to authorize again. Before, codes never expired.
+
+The remote server no longer uses Redis. `KV_URL` and `REDIS_URL` are ignored, and the refresh-token lock runs on `OAUTH_DATABASE_URL` alone.
 
 `search_api` finds Neon API endpoints in the released OpenAPI spec and returns each one's path, query, and body fields, and `call_api` sends one request to any Neon API path, so an agent can reach operations no other tool covers, such as VPC endpoints, JWKS, project transfers, and spending limits. `search_api` needs no login and is served on the `?category=docs` endpoint too. `call_api` is listed only on a connection with every category, every project, and no pinned role, and not in read-only mode or with `secrets=none`. With the default `secrets=setup`, it refuses paths under `/auth/`, which return stored secrets. `NEON_API_SPEC_URL` overrides the spec location. Requires `@neon/tools` 2.20.0 and `@neon/sdk` 7.16.0.
 
