@@ -8,7 +8,7 @@ import { flush, init } from '@sentry/node';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-process.env.E2E_SENTRY_PORT = '3128';
+process.env.E2E_SENTRY_PORT = '3132';
 
 delete process.env.OAUTH_DATABASE_URL;
 
