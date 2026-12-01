@@ -28,6 +28,7 @@ const PROJECT = {
   serverError: 'proj-server-error',
   edgeTimeout: 'proj-edge-timeout',
   network: 'proj-network',
+  reset: 'proj-reset',
   sql: 'proj-sql',
   tuning: 'proj-tuning',
   cancelled: 'proj-cancelled',
@@ -160,6 +161,12 @@ const answerApi = (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  if (projectId === PROJECT.reset) {
+    req.socket.resetAndDestroy();
+
+    return;
+  }
+
   // The page Cloudflare serves when the origin does not answer in time.
   if (projectId === PROJECT.edgeTimeout) {
     res.writeHead(524, { 'content-type': 'text/html', 'cf-ray': CF_RAY });
@@ -196,6 +203,12 @@ const answerSql = async (req: IncomingMessage, res: ServerResponse) => {
 
   if (body.includes('connection dropped')) {
     req.socket.destroy();
+
+    return;
+  }
+
+  if (body.includes('connection reset')) {
+    req.socket.resetAndDestroy();
 
     return;
   }
@@ -257,6 +270,8 @@ const {
   startSentryFixtureServer,
 } = await import('../../e2e/sentry-fixture');
 
+const { errorEventFilters } = await import('../sentry/event-filter');
+
 const { POST } = await import('../../app/api/[transport]/route');
 
 const { SERVER_HOST } = await import('../../lib/config');
@@ -269,6 +284,7 @@ init({
   dsn: SENTRY_FIXTURE_DSN,
   tracesSampleRate: 1,
   integrations: [httpIntegration({ ignoreIncomingRequests: () => true })],
+  ...errorEventFilters,
 });
 
 // Tool span status by trace, read when the server ends the span: the exporter
@@ -376,6 +392,11 @@ const CASES = {
     name: 'describe_project',
     arguments: { project_id: PROJECT.network },
   },
+  'Neon API resets the connection': {
+    query: '',
+    name: 'describe_project',
+    arguments: { project_id: PROJECT.reset },
+  },
   'Postgres rejects the statement': {
     query: '',
     name: 'run_sql',
@@ -392,6 +413,14 @@ const CASES = {
     arguments: {
       project_id: PROJECT.sql,
       sql: 'select 1 /* connection dropped */',
+    },
+  },
+  'SQL endpoint resets the connection': {
+    query: '',
+    name: 'run_sql',
+    arguments: {
+      project_id: PROJECT.sql,
+      sql: 'select 1 /* connection reset */',
     },
   },
   'database_name the branch does not list': {

@@ -389,6 +389,36 @@
       "errorType": "NeonNetworkError"
     }
   },
+  "Neon API resets the connection": {
+    "tool": "describe_project",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-reset"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (ECONNRESET)."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonNetworkError"
+    }
+  },
   "Postgres rejects the statement": {
     "tool": "run_sql",
     "query": "",
@@ -466,6 +496,37 @@
             {
               "type": "text",
               "text": "NeonDbError: Network error: no response received from the database's SQL endpoint (UND_ERR_SOCKET). Retrying a read is safe; a statement that changes data may or may not have run, so check its effect with a read query before you retry it."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonDbError"
+    }
+  },
+  "SQL endpoint resets the connection": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql": "select 1 /* connection reset */"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: Network error: no response received from the database's SQL endpoint (ECONNRESET). Retrying a read is safe; a statement that changes data may or may not have run, so check its effect with a read query before you retry it."
             }
           ],
           "isError": true,
