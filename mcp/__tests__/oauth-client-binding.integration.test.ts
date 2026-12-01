@@ -72,9 +72,9 @@ beforeAll(async () => {
   const stores = await import('../oauth/refresh-lock-store');
   await stores.ensureRefreshLockSchema(databaseUrl);
   const lock = await import('../oauth/refresh-lock');
-  lock.__setRefreshLockStoresForTests([
+  lock.__setRefreshLockStoreForTests(
     stores.createPostgresRefreshLockStore(databaseUrl),
-  ]);
+  );
   model = (await import('../oauth/model')).model;
   getRefreshResults = (await import('../oauth/kv-store')).getRefreshResults;
   tokenRoute = await import('../../app/api/token/route');
@@ -418,7 +418,6 @@ const unavailableLock = {
   isHeld: async () => false,
   extend: async () => undefined,
   release: async () => undefined,
-  markTransient: async () => undefined,
   hasTransient: async () => false,
 } satisfies RefreshLockStore;
 
@@ -681,7 +680,7 @@ describe('refresh token replay grace period', () => {
 
     await restore();
     advance(GRACE_MS);
-    lock.__setRefreshLockStoresForTests([unavailableLock]);
+    lock.__setRefreshLockStoreForTests(unavailableLock);
 
     try {
       const replay = await refresh(owner, old);
@@ -689,9 +688,9 @@ describe('refresh token replay grace period', () => {
       expect(replay.body.refresh_token).toBe(current);
       expect(upstream.calls).toBe(1);
     } finally {
-      lock.__setRefreshLockStoresForTests([
+      lock.__setRefreshLockStoreForTests(
         stores.createPostgresRefreshLockStore(databaseUrl),
-      ]);
+      );
     }
   });
 
@@ -739,10 +738,19 @@ describe('refresh token replay grace period', () => {
 
     advance(DAY_MS);
 
-    const replay = await refresh(owner, first);
+    // Each clock read moves it 1 ms, so an expiry recomputed from the current
+    // time cannot land back on the stored one.
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1));
 
-    expect(replay.body.refresh_token).toBe(second);
-    expectRejected(await refresh(other, first));
+    try {
+      const replay = await refresh(owner, first);
+
+      expect(replay.body.refresh_token).toBe(second);
+      expectRejected(await refresh(other, first));
+    } finally {
+      clock.mockRestore();
+    }
 
     const after = await getRefreshResults().get(first, { raw: true });
 

@@ -103,7 +103,8 @@ describe('Postgres refresh lock store', () => {
   it('expires the transient marker', async () => {
     const rt = token();
     const s = store();
-    await s.markTransient(rt, 200);
+    await s.tryAcquire(rt, 'owner-a', 6000);
+    await s.release(rt, 'owner-a', 200);
     expect(await s.hasTransient(rt)).toBe(true);
     await sleep(300);
     expect(await s.hasTransient(rt)).toBe(false);
@@ -113,7 +114,8 @@ describe('Postgres refresh lock store', () => {
     const rt = token();
     const s = store();
     await s.tryAcquire(rt, 'owner-a', 6_000);
-    await s.markTransient(rt, 30_000);
+    await s.release(rt, 'owner-a', 30_000);
+    await s.tryAcquire(rt, 'owner-b', 6000);
     const sql = neon(url);
     const raw = await sql`
       SELECT key FROM mcpauth.refresh_locks WHERE key = ${rt}
