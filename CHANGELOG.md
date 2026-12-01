@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+When Neon's OAuth server stops responding, `/api/authorize` and `/callback` answer `502 upstream_unavailable` (`Authorization server did not respond in time`). Before, they answered `500 server_error` (`Internal server error`).
+
 `/api/token` answers `400 invalid_grant` (`Authorization code expired`) to an authorization code exchanged more than 10 minutes after it was issued; the client has to authorize again. Before, codes never expired.
 
 The remote server no longer uses Redis. `KV_URL` and `REDIS_URL` are ignored, and the refresh-token lock runs on `OAUTH_DATABASE_URL` alone.
