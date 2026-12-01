@@ -181,10 +181,10 @@ const callTool = async (name: string, args: Record<string, Json>) => {
 };
 
 const readRetried = (tool: string) =>
-  `${tool} got no response, and the Neon MCP server already retried it. ${tool} only reads, so call it again in a moment.`;
+  `${tool} got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment.`;
 
 const mutationNotRetried = (tool: string) =>
-  `${tool} got no response, so it may have taken effect, and the Neon MCP server did not run it again. Check with the matching list_, get_, or describe_ tool whether it did before calling ${tool} again.`;
+  `${tool} got no response and may have taken effect, so the Neon MCP server did not run it again. Check whether it did with the matching list_, get_, or describe_ tool before you call ${tool} again.`;
 
 describe('tool retries', () => {
   afterAll(() => {

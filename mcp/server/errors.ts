@@ -180,8 +180,8 @@ export const noResponseGuidance = ({
   readonly readOnly: boolean;
 }) =>
   readOnly
-    ? `${name} got no response, and the Neon MCP server already retried it. ${name} only reads, so call it again in a moment.`
-    : `${name} got no response, so it may have taken effect, and the Neon MCP server did not run it again. Check with the matching list_, get_, or describe_ tool whether it did before calling ${name} again.`;
+    ? `${name} got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment.`
+    : `${name} got no response and may have taken effect, so the Neon MCP server did not run it again. Check whether it did with the matching list_, get_, or describe_ tool before you call ${name} again.`;
 
 /** What a tool call the client cancelled renders as. */
 export const cancelledToolResult = () =>

@@ -376,7 +376,7 @@
             },
             {
               "type": "text",
-              "text": "describe_project got no response, and the Neon MCP server already retried it. describe_project only reads, so call it again in a moment."
+              "text": "describe_project got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment."
             }
           ],
           "isError": true,
@@ -410,7 +410,7 @@
             },
             {
               "type": "text",
-              "text": "describe_project got no response, and the Neon MCP server already retried it. describe_project only reads, so call it again in a moment."
+              "text": "describe_project got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment."
             }
           ],
           "isError": true,
@@ -444,7 +444,7 @@
             },
             {
               "type": "text",
-              "text": "create_branch got no response, so it may have taken effect, and the Neon MCP server did not run it again. Check with the matching list_, get_, or describe_ tool whether it did before calling create_branch again."
+              "text": "create_branch got no response and may have taken effect, so the Neon MCP server did not run it again. Check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again."
             }
           ],
           "isError": true,
