@@ -63,6 +63,12 @@ function withTimeout<T>(
 // lock, so the compute is awake; a slower call falls back to running without
 // the lock.
 const POSTGRES_OP_TIMEOUT_MS = 1_500;
+
+// Schema setup runs once per instance and opens the first connection, so a
+// new instance pays it on top of its first lock call; it gets its own bound
+// rather than a share of that call's.
+const SCHEMA_SETUP_TIMEOUT_MS = 3000;
+
 const CLEANUP_INTERVAL_MS = 10 * 60_000;
 // Distinct from the auth-transaction schema lock (872334901).
 const SCHEMA_ADVISORY_LOCK_ID = 872334902;
@@ -118,12 +124,15 @@ export function createPostgresRefreshLockStore(
   const sql = neon(connectionString);
   let lastCleanupAt = 0;
 
-  const run = async <T>(op: string, fn: () => Promise<T>): Promise<T> =>
-    withTimeout(
-      ensureRefreshLockSchema(connectionString).then(fn),
-      POSTGRES_OP_TIMEOUT_MS,
-      op,
+  const run = async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
+    await withTimeout(
+      ensureRefreshLockSchema(connectionString),
+      SCHEMA_SETUP_TIMEOUT_MS,
+      'schema setup',
     );
+
+    return withTimeout(fn(), POSTGRES_OP_TIMEOUT_MS, op);
+  };
 
   const cleanupExpired = () => {
     const now = Date.now();

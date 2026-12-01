@@ -131,6 +131,32 @@ describe('Postgres refresh lock store', () => {
     expect(hashed).toHaveLength(2);
   });
 
+  it('acquires on a new instance whose schema setup outlasts one lock call', async () => {
+    vi.resetModules();
+    const fresh = await import('../oauth/refresh-lock-store');
+    const sql = neon(url);
+
+    // Another instance holds the schema advisory lock for 2 s, longer than
+    // the 1.5 s a single lock call may take.
+    const holder = sql.transaction([
+      sql`SELECT pg_advisory_xact_lock(872334902)`,
+      sql`SELECT pg_sleep(2)`,
+    ]);
+
+    await sleep(300);
+
+    const started = Date.now();
+
+    const acquired = await fresh
+      .createPostgresRefreshLockStore(url)
+      .tryAcquire(token(), 'owner-a', 6000);
+
+    expect(acquired).toBe(true);
+    expect(Date.now() - started).toBeGreaterThan(1500);
+
+    await holder;
+  });
+
   it('runs schema setup concurrently from several instances', async () => {
     const graphs = await Promise.all(
       [0, 1, 2].map(async () => {
