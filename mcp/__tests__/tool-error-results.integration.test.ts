@@ -354,6 +354,15 @@ const CASES = {
     name: 'run_sql',
     arguments: { project_id: PROJECT.sql, sql: 'select 1 /* endpoint down */' },
   },
+  'database_name the branch does not list': {
+    query: '',
+    name: 'run_sql',
+    arguments: {
+      project_id: PROJECT.sql,
+      database_name: 'postgres',
+      sql: 'select 1',
+    },
+  },
   // `BRANCH` lacks fields the spec marks required, such as `current_state`.
   'Neon API result breaks the output schema': {
     query: '',
