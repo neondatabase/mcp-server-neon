@@ -10021,7 +10021,7 @@
   {
     "name": "create_auth_user",
     "title": "Create new auth user",
-    "description": "Creates a Neon Auth user on a branch who can sign in right away.",
+    "description": "Creates a Neon Auth user on a branch. The user has no password.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
