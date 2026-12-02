@@ -312,7 +312,7 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonApiError: internal server error\nHTTP status: 500\nRequest ID: req-500\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC"
+              "text": "NeonApiError: internal server error\nHTTP status: 500\nRequest ID: req-500\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC\n\nThe Neon API failed on its side while running describe_project. describe_project only reads, so call it again in a moment. If it keeps failing, call list_incidents to see whether Neon has an open incident."
             }
           ],
           "isError": true,
@@ -342,7 +342,67 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonApiError: Neon API request failed with status 524.\nHTTP status: 524\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC"
+              "text": "NeonApiError: Neon API request failed with status 524.\nHTTP status: 524\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC\n\nThe Neon API failed on its side while running describe_project. describe_project only reads, so call it again in a moment. If it keeps failing, call list_incidents to see whether Neon has an open incident."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonApiError"
+    }
+  },
+  "Neon API 502 on a tool that changes resources": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-bad-gateway"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonApiError: Neon API request failed with status 502.\nHTTP status: 502\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC\n\nThe Neon API failed on its side while running create_branch. create_branch may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again. If it keeps failing, call list_incidents to see whether Neon has an open incident."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonApiError"
+    }
+  },
+  "Neon API 503 on a tool that changes resources": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-unavailable"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonApiError: service unavailable\nHTTP status: 503\nRequest ID: req-503\n\nThe Neon API failed on its side while running create_branch. A 503 means the Neon API made no change, so call create_branch again in a moment. If it keeps failing, call list_incidents to see whether Neon has an open incident."
             }
           ],
           "isError": true,

@@ -27,6 +27,8 @@ const PROJECT = {
   forbidden: 'proj-forbidden',
   serverError: 'proj-server-error',
   edgeTimeout: 'proj-edge-timeout',
+  badGateway: 'proj-bad-gateway',
+  unavailable: 'proj-unavailable',
   network: 'proj-network',
   reset: 'proj-reset',
   sql: 'proj-sql',
@@ -126,6 +128,14 @@ const FAILING_PROJECTS = new Map<
       headers: { 'cf-ray': CF_RAY, 'x-neon-ret-request-id': 'req-500' },
     },
   ],
+  [
+    PROJECT.unavailable,
+    {
+      status: 503,
+      body: { message: 'service unavailable' },
+      headers: { 'x-neon-ret-request-id': 'req-503' },
+    },
+  ],
   // A 4xx, so the case shows the completion wrapper turning a client-level
   // cleanup failure into a server failure.
   [PROJECT.tuning, { status: 404, body: { message: 'branch not found' } }],
@@ -172,6 +182,13 @@ const answerApi = (req: IncomingMessage, res: ServerResponse) => {
   if (projectId === PROJECT.edgeTimeout) {
     res.writeHead(524, { 'content-type': 'text/html', 'cf-ray': CF_RAY });
     res.end('<html><body>A timeout occurred</body></html>');
+
+    return;
+  }
+
+  if (projectId === PROJECT.badGateway) {
+    res.writeHead(502, { 'content-type': 'text/html', 'cf-ray': CF_RAY });
+    res.end('<html><body>Bad gateway</body></html>');
 
     return;
   }
@@ -387,6 +404,16 @@ const CASES = {
     query: '',
     name: 'describe_project',
     arguments: { project_id: PROJECT.edgeTimeout },
+  },
+  'Neon API 502 on a tool that changes resources': {
+    query: '',
+    name: 'create_branch',
+    arguments: { project_id: PROJECT.badGateway },
+  },
+  'Neon API 503 on a tool that changes resources': {
+    query: '',
+    name: 'create_branch',
+    arguments: { project_id: PROJECT.unavailable },
   },
   'network failure': {
     query: '',
