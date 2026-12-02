@@ -94,11 +94,13 @@ const storedTokenAuthInfo = Effect.fnUntraced(function* (
   const info = yield* oauthAuthInfo(token, req);
 
   if (Option.isSome(info) && isOpaqueToken(info.value.extra?.apiKey ?? '')) {
-    yield* Effect.logError(
-      'Opaque OAuth token record has no upstream access token',
-    ).pipe(Effect.annotateLogs({ clientId: token.client.id }));
+    const fault = 'Opaque OAuth token record has no upstream access token';
 
-    return Option.none<AuthenticatedAuthInfo>();
+    yield* Effect.logError(fault).pipe(
+      Effect.annotateLogs({ clientId: token.client.id }),
+    );
+
+    return yield* brokeVerifying('Invalid token', new Error(fault));
   }
 
   return info;
