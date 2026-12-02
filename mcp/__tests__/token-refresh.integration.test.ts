@@ -309,6 +309,11 @@ const upstreamRequestLogged = (client: Client) =>
       clientId === client.id,
   )?.upstreamRequest;
 
+const messagesFor = (client: Client) =>
+  logged.flatMap(({ message, clientId }) =>
+    clientId === client.id ? [message] : [],
+  );
+
 const sentBytes = (refreshToken: string) =>
   requestsFor(refreshToken).reduce(
     (total, { body }) => total + Buffer.byteLength(body),
@@ -731,13 +736,13 @@ describe.concurrent('Token refresh flow', () => {
       await expect(markedTransient(old.refreshToken)).resolves.toBe(false);
     });
 
-    describe('upstream call timeout (slow Hydra cap)', () => {
+    describe('slow upstream (4.5 s response cutoff, 25 s exchange cap)', () => {
       // Hydra holds connections open during 5xx bursts (bimodal: <200ms or
-      // 4-37s). Capping the upstream call at 4.5s forces the slow mode into
-      // the 5xx path before waiters exhaust their lock-poll budget: the lock
-      // release writes the transient marker and waiters bail fast as
-      // transient_upstream_5xx (excluded from SLO) instead of cascading into
-      // transient_lock_timeout (counts BAD).
+      // 4-37s). Answering at 4.5s puts the slow mode on the 5xx path before
+      // waiters exhaust their lock-poll budget: the lock release writes the
+      // transient marker and waiters bail fast as transient_upstream_5xx
+      // (excluded from SLO) instead of cascading into transient_lock_timeout
+      // (counts BAD). The exchange itself runs on.
       const timedOut = async () => {
         const client = await registeredClient();
         const old = await seededPair({ client });
@@ -751,7 +756,7 @@ describe.concurrent('Token refresh flow', () => {
         return { client, old, response };
       };
 
-      it('exchange that exceeds 4.5s is cancelled and surfaces as transient_upstream_5xx', async () => {
+      it('exchange still running at 4.5s answers transient_upstream_5xx', async () => {
         const { client, old, response } = await timedOut();
 
         expect(response.status).toBe(503);
@@ -785,6 +790,254 @@ describe.concurrent('Token refresh flow', () => {
         ).resolves.toStrictEqual(Option.none());
       }, 15_000);
 
+      it('serves the retry the pair from an exchange that finished after the 503', async () => {
+        // Hydra can commit a rotation after the client was answered; a
+        // retry with the rotated token would then cliff the chain.
+        const client = await registeredClient();
+        const old = await seededPair({ client });
+        const pair = issued();
+        const hydraAnswers = Promise.withResolvers<undefined>();
+
+        answers.set(old.refreshToken, async () => {
+          await hydraAnswers.promise;
+
+          return rotated(pair);
+        });
+
+        const first = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(first.status).toBe(503);
+
+        const early = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(early.status).toBe(503);
+        expect(requestsFor(old.refreshToken)).toHaveLength(1);
+
+        hydraAnswers.resolve(undefined);
+
+        const served = await vi.waitFor(
+          async () => {
+            const retry = await app.handler(
+              refreshRequest(client, old.refreshToken),
+            );
+
+            expect(retry.status).toBe(200);
+
+            return TokenPair.parse(await retry.json());
+          },
+          { timeout: 5000, interval: 200 },
+        );
+
+        expect(served.access_token).toMatch(/^nmcp_at_/u);
+        expect(served.refresh_token).toMatch(/^nmcp_rt_/u);
+        expect(sloLine(client)).toMatch(
+          /outcome=success .*reason=cache_replay_after_error/u,
+        );
+        expect(requestsFor(old.refreshToken)).toHaveLength(1);
+        expect(hydra.closedUnanswered).not.toContain(old.refreshToken);
+        // The retry can be served from the result cache before the rotation
+        // has persisted the pair and logged.
+        await vi.waitFor(() => {
+          expect(messagesFor(client)).toContain(
+            'Stored an upstream refresh that finished after the 503',
+          );
+        });
+        await expect(accessTokenOf(served.access_token)).resolves.toMatchObject(
+          Option.some({ upstreamAccessToken: pair.access_token }),
+        );
+        await expect(
+          refreshTokenOf(served.refresh_token),
+        ).resolves.toMatchObject(
+          Option.some({ upstreamRefreshToken: pair.refresh_token }),
+        );
+      }, 15_000);
+
+      it('keeps retries away from Hydra when the client disconnects before 4.5s', async () => {
+        const client = await registeredClient();
+        const old = await seededPair({ client });
+        const hydraAnswers = Promise.withResolvers<undefined>();
+
+        answers.set(old.refreshToken, async () => {
+          await hydraAnswers.promise;
+
+          return rotated();
+        });
+
+        const disconnect = new AbortController();
+        const request = refreshRequest(client, old.refreshToken);
+
+        const first = app.handler(
+          new Request(request, { signal: disconnect.signal }),
+        );
+
+        await vi.waitFor(
+          () => {
+            expect(requestsFor(old.refreshToken)).toHaveLength(1);
+          },
+          { timeout: 4000 },
+        );
+        disconnect.abort();
+        await Promise.allSettled([first]);
+
+        const retry = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(retry.status).toBe(503);
+        expect(requestsFor(old.refreshToken)).toHaveLength(1);
+
+        hydraAnswers.resolve(undefined);
+
+        await vi.waitFor(
+          async () => {
+            const served = await app.handler(
+              refreshRequest(client, old.refreshToken),
+            );
+
+            expect(served.status).toBe(200);
+          },
+          { timeout: 5000, interval: 200 },
+        );
+        expect(requestsFor(old.refreshToken)).toHaveLength(1);
+      }, 20_000);
+
+      it('drops the late pair when the token is revoked during the exchange', async () => {
+        const client = await registeredClient();
+        const old = await seededPair({ client });
+        const pair = issued();
+        const hydraAnswers = Promise.withResolvers<undefined>();
+
+        answers.set(old.refreshToken, async () => {
+          await hydraAnswers.promise;
+
+          return rotated(pair);
+        });
+
+        const first = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(first.status).toBe(503);
+
+        const revoked = await app.handler(
+          new Request('http://localhost/api/revoke', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              token: old.refreshToken,
+              token_type_hint: 'refresh_token',
+              client_id: client.id,
+              client_secret: client.secret,
+            }).toString(),
+          }),
+        );
+
+        expect(revoked.status).toBe(200);
+
+        hydraAnswers.resolve(undefined);
+
+        await vi.waitFor(() => {
+          expect(messagesFor(client)).toContain(
+            'Upstream refresh failed after the 503',
+          );
+        });
+        expect(sloLine(client)).toMatch(
+          /outcome=correct_invalid_grant .*reason=after_cutoff/u,
+        );
+        expect(messagesFor(client)).toContain(
+          'Session revoked during the upstream exchange; dropping the new pair',
+        );
+        await expect(
+          onRotations((rotations) =>
+            rotations.ownedResult({ refreshToken: old.refreshToken, client }),
+          ),
+        ).resolves.toStrictEqual(Option.none());
+      }, 15_000);
+
+      it('drops the late pair when the access token is revoked during the exchange', async () => {
+        const client = await registeredClient();
+        const old = await seededPair({ client });
+        const pair = issued();
+        const hydraAnswers = Promise.withResolvers<undefined>();
+
+        answers.set(old.refreshToken, async () => {
+          await hydraAnswers.promise;
+
+          return rotated(pair);
+        });
+
+        const first = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(first.status).toBe(503);
+
+        const revoked = await app.handler(
+          new Request('http://localhost/api/revoke', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              token: old.accessToken,
+              token_type_hint: 'access_token',
+              client_id: client.id,
+              client_secret: client.secret,
+            }).toString(),
+          }),
+        );
+
+        expect(revoked.status).toBe(200);
+
+        hydraAnswers.resolve(undefined);
+
+        await vi.waitFor(() => {
+          expect(messagesFor(client)).toContain(
+            'Upstream refresh failed after the 503',
+          );
+        });
+        expect(sloLine(client)).toMatch(
+          /outcome=correct_invalid_grant .*reason=after_cutoff/u,
+        );
+        expect(messagesFor(client)).toContain(
+          'Session revoked during the upstream exchange; dropping the new pair',
+        );
+        await expect(
+          onRotations((rotations) =>
+            rotations.ownedResult({ refreshToken: old.refreshToken, client }),
+          ),
+        ).resolves.toStrictEqual(Option.none());
+      }, 15_000);
+
+      it('logs a late upstream rejection in its SLO bucket', async () => {
+        const client = await registeredClient();
+        const old = await seededPair({ client });
+        const hydraAnswers = Promise.withResolvers<undefined>();
+
+        answers.set(old.refreshToken, async () => {
+          await hydraAnswers.promise;
+
+          return rejection(401, { error: 'token_inactive' });
+        });
+
+        const first = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(first.status).toBe(503);
+        expect(sloLine(client)).toMatch(/outcome=transient_upstream_5xx\b/u);
+
+        hydraAnswers.resolve(undefined);
+
+        await vi.waitFor(() => {
+          expect(sloLine(client)).toMatch(
+            /outcome=cliff_upstream .*reason=after_cutoff upstreamOauthError=token_inactive/u,
+          );
+        });
+      }, 15_000);
+
       it('exchange that completes inside the 4.5s budget is unaffected', async () => {
         const client = await registeredClient();
         const old = await seededPair({ client });
@@ -797,13 +1050,22 @@ describe.concurrent('Token refresh flow', () => {
         expect(sloLine(client)).toMatch(/outcome=success\b/u);
       });
 
-      it('aborts the in-flight upstream request on timeout (cancels the socket)', async () => {
-        const { old } = await timedOut();
+      it('aborts the upstream request after 25s (cancels the socket)', async () => {
+        const { client, old } = await timedOut();
 
-        await vi.waitFor(() => {
-          expect(hydra.closedUnanswered).toContain(old.refreshToken);
-        });
-      }, 15_000);
+        expect(hydra.closedUnanswered).not.toContain(old.refreshToken);
+
+        await vi.waitFor(
+          () => {
+            expect(hydra.closedUnanswered).toContain(old.refreshToken);
+            expect(messagesFor(client)).toContain(
+              'Upstream refresh failed after the 503',
+            );
+          },
+          { timeout: 25_000, interval: 200 },
+        );
+        expect(requestsFor(old.refreshToken)).toHaveLength(1);
+      }, 40_000);
     });
   });
 
@@ -1138,53 +1400,6 @@ describe.concurrent('Token refresh flow', () => {
       expect(sloLine(client)).toMatch(/outcome=transient_upstream_network\b/u);
     });
 
-    it('persist failure after upstream success degrades to 200 via cache + SLO captures persist-failure', async () => {
-      const client = await registeredClient();
-      const old = await seededPair({ client });
-      const pair = issued();
-
-      answers.set(old.refreshToken, async () => rotated(pair));
-
-      // Every persist attempt fails; the success cache was written before.
-      const response = await appWith(
-        storeWith(() => ({
-          saveTokenPair: () =>
-            Effect.fail(
-              OAuthStoreUnavailable.make({
-                operation: 'saveToken',
-                cause: new Error('postgres down'),
-              }),
-            ),
-        })),
-      ).handler(refreshRequest(client, old.refreshToken));
-
-      // The client gets the rotated pair from the cross-instance cache.
-      expect(response.status).toBe(200);
-
-      const served = TokenPair.parse(await response.json());
-
-      await expect(
-        onRotations((rotations) =>
-          rotations.ownedResult({ refreshToken: old.refreshToken, client }),
-        ),
-      ).resolves.toMatchObject(
-        Option.some({
-          accessToken: served.access_token,
-          refreshToken: served.refresh_token,
-        }),
-      );
-      await expect(accessTokenOf(served.access_token)).resolves.toStrictEqual(
-        Option.none(),
-      );
-      // A bad SLO outcome despite the 200, so Postgres degradation shows.
-      expect(sloLine(client)).toMatch(/outcome=transient_persist_failure\b/u);
-      expect(sloLine(client)).toMatch(/reason=recovered_via_cache/u);
-      // The persist failure is the server's, so Sentry gets it once.
-      await vi.waitFor(() => {
-        expect(reported).toStrictEqual(['RefreshFailed']);
-      });
-    });
-
     it('persist retry — succeeds on attempt 2 emits outcome=success', async () => {
       const client = await registeredClient();
       const old = await seededPair({ client });
@@ -1226,6 +1441,98 @@ describe.concurrent('Token refresh flow', () => {
       expect(response.status).toBe(400);
       expect(sloLine(client)).toMatch(/outcome=bad_request\b/u);
     });
+  });
+
+  // These count every Sentry event, so nothing else runs.
+  describe('persist failures reach Sentry', { concurrent: false }, () => {
+    beforeEach(() => {
+      reported.length = 0;
+    });
+
+    const failingPersist = () =>
+      appWith(
+        storeWith(() => ({
+          saveTokenPair: () =>
+            Effect.fail(
+              OAuthStoreUnavailable.make({
+                operation: 'saveToken',
+                cause: new Error('postgres down'),
+              }),
+            ),
+        })),
+      );
+
+    it('persist failure after upstream success degrades to 200 via cache + SLO captures persist-failure', async () => {
+      const client = await registeredClient();
+      const old = await seededPair({ client });
+      const pair = issued();
+
+      answers.set(old.refreshToken, async () => rotated(pair));
+
+      // Every persist attempt fails; the success cache was written before.
+      const response = await failingPersist().handler(
+        refreshRequest(client, old.refreshToken),
+      );
+
+      // The client gets the rotated pair from the cross-instance cache.
+      expect(response.status).toBe(200);
+
+      const served = TokenPair.parse(await response.json());
+
+      await expect(
+        onRotations((rotations) =>
+          rotations.ownedResult({ refreshToken: old.refreshToken, client }),
+        ),
+      ).resolves.toMatchObject(
+        Option.some({
+          accessToken: served.access_token,
+          refreshToken: served.refresh_token,
+        }),
+      );
+      await expect(accessTokenOf(served.access_token)).resolves.toStrictEqual(
+        Option.none(),
+      );
+      // A bad SLO outcome despite the 200, so Postgres degradation shows.
+      expect(sloLine(client)).toMatch(/outcome=transient_persist_failure\b/u);
+      expect(sloLine(client)).toMatch(/reason=recovered_via_cache/u);
+      // The persist failure is the server's, so Sentry gets it once.
+      await vi.waitFor(() => {
+        expect(reported).toStrictEqual(['RefreshFailed']);
+      });
+    });
+
+    it('reports a persist failure after the 503 to Sentry', async () => {
+      const client = await registeredClient();
+      const old = await seededPair({ client });
+      const hydraAnswers = Promise.withResolvers<undefined>();
+
+      answers.set(old.refreshToken, async () => {
+        await hydraAnswers.promise;
+
+        return rotated();
+      });
+
+      const first = await failingPersist().handler(
+        refreshRequest(client, old.refreshToken),
+      );
+
+      expect(first.status).toBe(503);
+
+      hydraAnswers.resolve(undefined);
+
+      await vi.waitFor(
+        () => {
+          expect(reported).toStrictEqual(['RefreshFailed']);
+          expect(messagesFor(client)).toContain(
+            'Upstream refresh failed after the 503',
+          );
+        },
+        { timeout: 5000, interval: 200 },
+      );
+      expect(sloLine(client)).toMatch(
+        /outcome=transient_persist_failure .*reason=after_cutoff/u,
+      );
+    }, 15_000);
   });
 
   // These count every fallback warning and Sentry event, so nothing else runs.

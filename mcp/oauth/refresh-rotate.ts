@@ -1,8 +1,9 @@
-import { Clock, Effect, Predicate } from 'effect';
+import { Clock, Effect, Option, Predicate } from 'effect';
 import type { Token } from 'oauth2-server';
 import { holdsUpstreamRefreshToken, upstreamRefreshTokenOf } from './kv-store';
+import { OAuthStore } from './oauth-store';
 import { mintOpaqueAccessToken, mintOpaqueRefreshToken } from './opaque-tokens';
-import { RefreshFailed } from './refresh-failed';
+import { RefreshFailed, invalidRefreshGrant } from './refresh-failed';
 import { cacheResult, cleanUp, persistPair } from './refresh-persist';
 import type { IssuedPair } from './refresh-persist';
 import { toMilliseconds, toSeconds } from './refresh-token-result';
@@ -138,6 +139,42 @@ const scopeType = (scope: string | string[] | undefined) => {
   return Array.isArray(scope) ? 'object' : 'string';
 };
 
+// The owner can revoke the refresh token, or the access token without which
+// the next refresh fails, while Hydra holds the exchange open; storing the new
+// pair then would bring the revoked session back. A store that can't answer
+// keeps the pair, since dropping it signs the user out.
+const revokedDuringExchange = Effect.fnUntraced(function* (rotation: Rotation) {
+  const store = yield* OAuthStore;
+
+  const revoked = yield* Effect.all(
+    [
+      store.findRefreshToken({ refreshToken: rotation.refreshToken }),
+      store.findAccessToken({ accessToken: rotation.record.accessToken }),
+    ],
+    { concurrency: 'unbounded' },
+  ).pipe(
+    Effect.map(
+      ([refreshRecord, accessRecord]) =>
+        Option.isNone(refreshRecord) || Option.isNone(accessRecord),
+    ),
+    Effect.catchTag('OAuthStoreUnavailable', ({ cause }) =>
+      Effect.logWarning(
+        'Could not recheck the session after the upstream exchange',
+      ).pipe(Effect.annotateLogs({ err: cause }), Effect.as(false)),
+    ),
+  );
+
+  if (!revoked) {
+    return;
+  }
+
+  yield* Effect.logInfo(
+    'Session revoked during the upstream exchange; dropping the new pair',
+  ).pipe(Effect.annotateLogs({ clientId: rotation.client.id }));
+
+  return yield* invalidRefreshGrant();
+});
+
 /**
  * Sends the stored upstream refresh token upstream and stores the pair
  * upstream issued under a new opaque pair. Callers run it uninterruptibly:
@@ -146,6 +183,9 @@ const scopeType = (scope: string | string[] | undefined) => {
  */
 export const rotateUpstream = Effect.fnUntraced(function* (rotation: Rotation) {
   const tokens = yield* exchange(rotation);
+
+  yield* revokedDuringExchange(rotation);
+
   const pair = yield* issuedPair({ rotation, tokens });
 
   yield* cacheResult({ rotation, pair });
