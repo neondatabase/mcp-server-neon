@@ -1,7 +1,7 @@
 import { Option, Schema } from 'effect';
 import type { GrantContext } from '../utils/grant-context';
 import { grantSecrets } from '../utils/secrets';
-import { parseDate, parseGrantContext } from './auth-transaction';
+import { parseGrantContext } from './auth-transaction';
 import type { QueryRow } from './auth-transaction-rows';
 import type { ProjectChoice } from './auth-transaction';
 import { confirmationApproval } from './consent-approval';
@@ -17,12 +17,9 @@ export type StoredApproval = {
   readonly redirectUri: string;
   readonly accountId: string;
   readonly mode: ConsentMode;
-  readonly resourceGrant: GrantContext;
-  readonly resourceReadOnlyHard: boolean;
   readonly approvedGrant: GrantContext;
   readonly approvedScopes: readonly string[];
   readonly projectChoice: ProjectChoice;
-  readonly expiresAt: Date;
 };
 
 /** What a returning request asks for, as consent would see it. */
@@ -101,12 +98,10 @@ const coveredEditable = (
 export const coveredBy = (input: {
   readonly approval: StoredApproval;
   readonly request: ApprovalRequest;
-  readonly now: number;
 }): Option.Option<CoveredApproval> => {
   const { approval, request } = input;
 
   if (
-    approval.expiresAt.getTime() <= input.now ||
     approval.redirectUri !== request.redirectUri ||
     approval.mode !== request.mode
   ) {
@@ -123,22 +118,17 @@ const ApprovalRow = Schema.Struct({
   redirect_uri: Schema.String,
   account_id: Schema.String,
   consent_mode: Schema.Literals(['confirmation', 'editable']),
-  resource_grant: Schema.Unknown,
-  resource_read_only_hard: Schema.Boolean,
   approved_grant: Schema.Unknown,
   approved_scopes: Schema.Array(Schema.String),
   project_choice: Schema.Literals(['fixed', 'choose']),
-  expires_at: Schema.Unknown,
 });
 
 const toApproval = (
   row: typeof ApprovalRow.Type,
 ): Option.Option<StoredApproval> => {
-  const resourceGrant = parseGrantContext(row.resource_grant);
   const approvedGrant = parseGrantContext(row.approved_grant);
-  const expiresAt = parseDate(row.expires_at);
 
-  if (!resourceGrant || !approvedGrant || !expiresAt) {
+  if (!approvedGrant) {
     return Option.none();
   }
 
@@ -147,12 +137,9 @@ const toApproval = (
     redirectUri: row.redirect_uri,
     accountId: row.account_id,
     mode: row.consent_mode,
-    resourceGrant,
-    resourceReadOnlyHard: row.resource_read_only_hard,
     approvedGrant,
     approvedScopes: row.approved_scopes,
     projectChoice: row.project_choice,
-    expiresAt,
   });
 };
 

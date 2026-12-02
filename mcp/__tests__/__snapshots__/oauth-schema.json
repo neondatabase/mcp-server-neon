@@ -262,18 +262,6 @@
         "default": null
       },
       {
-        "name": "resource_grant",
-        "type": "jsonb",
-        "notNull": true,
-        "default": null
-      },
-      {
-        "name": "resource_read_only_hard",
-        "type": "boolean",
-        "notNull": true,
-        "default": null
-      },
-      {
         "name": "approved_grant",
         "type": "jsonb",
         "notNull": true,

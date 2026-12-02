@@ -1,4 +1,4 @@
-import { Clock, Effect, Option } from 'effect';
+import { Effect, Option } from 'effect';
 import {
   consentModeFromResource,
   resourceReadOnlyHardCeiling,
@@ -16,10 +16,10 @@ const asksForConsent = (prompt: string | null) =>
 /** The stored approval for this browser and client, unless consent is asked for. */
 const storedApproval = Effect.fnUntraced(function* (clientId: string) {
   const browser = yield* oauthBrowserRequest;
-  const browserKey = browser.approvalsKey;
+  const browserSecret = browser.approvalsSecret;
 
   if (
-    browserKey === undefined ||
+    browserSecret === undefined ||
     asksForConsent(browser.url.searchParams.get('prompt'))
   ) {
     return Option.none();
@@ -27,7 +27,7 @@ const storedApproval = Effect.fnUntraced(function* (clientId: string) {
 
   const approvals = yield* StoredApprovals;
 
-  return yield* approvals.find({ browserKey, clientId });
+  return yield* approvals.find({ browserSecret, clientId });
 });
 
 /** What this browser approved for the client, if it covers the request. */
@@ -39,7 +39,6 @@ export const coveredRequest = Effect.fnUntraced(function* (input: {
   const found = yield* storedApproval(request.clientId);
   const mode = consentModeFromResource(request.resource);
   const resourceReadOnlyHard = resourceReadOnlyHardCeiling(request.resource);
-  const now = yield* Clock.currentTimeMillis;
 
   return found.pipe(
     Option.flatMap((approval) =>
@@ -52,7 +51,6 @@ export const coveredRequest = Effect.fnUntraced(function* (input: {
           resourceGrant,
           resourceReadOnlyHard,
         },
-        now,
       }).pipe(
         Option.map((covered) => ({
           covered,

@@ -7,14 +7,12 @@ import { retryPgConnect } from './pg-connect-retry';
 import { approvalFromRow } from './stored-approval';
 import type { StoredApproval } from './stored-approval';
 
-type Lookup = { readonly browserKey: string; readonly clientId: string };
+type Lookup = { readonly browserSecret: string; readonly clientId: string };
 
-type NewApproval = Omit<StoredApproval, 'expiresAt'>;
-
-const find = async ({ browserKey, clientId }: Lookup) => {
+const find = async ({ browserSecret, clientId }: Lookup) => {
   const rows = await sqlFor(oauthDatabaseUrl())`
     SELECT * FROM mcpauth.consent_approvals
-    WHERE browser_hash = ${hashBrowserSecret(browserKey)}
+    WHERE browser_hash = ${hashBrowserSecret(browserSecret)}
       AND client_id = ${clientId}
       AND expires_at > now()
   `;
@@ -23,8 +21,8 @@ const find = async ({ browserKey, clientId }: Lookup) => {
 };
 
 const save = async (input: {
-  readonly browserKey: string;
-  readonly approval: NewApproval;
+  readonly browserSecret: string;
+  readonly approval: StoredApproval;
 }) => {
   const { approval } = input;
   const sql = sqlFor(oauthDatabaseUrl());
@@ -34,14 +32,11 @@ const save = async (input: {
   await sql`
     INSERT INTO mcpauth.consent_approvals (
       browser_hash, client_id, redirect_uri, account_id, consent_mode,
-      resource_grant, resource_read_only_hard, approved_grant, approved_scopes,
-      project_choice, expires_at
+      approved_grant, approved_scopes, project_choice, expires_at
     )
     VALUES (
-      ${hashBrowserSecret(input.browserKey)}, ${approval.clientId},
+      ${hashBrowserSecret(input.browserSecret)}, ${approval.clientId},
       ${approval.redirectUri}, ${approval.accountId}, ${approval.mode},
-      ${JSON.stringify(approval.resourceGrant)},
-      ${approval.resourceReadOnlyHard},
       ${JSON.stringify(approval.approvedGrant)},
       ${JSON.stringify(approval.approvedScopes)}, ${approval.projectChoice},
       ${expiresAt.toISOString()}
@@ -50,8 +45,6 @@ const save = async (input: {
       redirect_uri = excluded.redirect_uri,
       account_id = excluded.account_id,
       consent_mode = excluded.consent_mode,
-      resource_grant = excluded.resource_grant,
-      resource_read_only_hard = excluded.resource_read_only_hard,
       approved_grant = excluded.approved_grant,
       approved_scopes = excluded.approved_scopes,
       project_choice = excluded.project_choice,
@@ -60,14 +53,15 @@ const save = async (input: {
   `;
 };
 
-const removeForBrowser = async ({ browserKey, clientId }: Lookup) => {
+const removeForBrowser = async ({ browserSecret, clientId }: Lookup) => {
   await sqlFor(oauthDatabaseUrl())`
     DELETE FROM mcpauth.consent_approvals
-    WHERE browser_hash = ${hashBrowserSecret(browserKey)}
+    WHERE browser_hash = ${hashBrowserSecret(browserSecret)}
       AND client_id = ${clientId}
   `;
 };
 
+/** Every browser's approval of the client for this Neon account. */
 export const removeForAccount = async (input: {
   readonly clientId: string;
   readonly accountId: string;
@@ -91,7 +85,7 @@ const stored = <A>(operation: string, run: () => Promise<A>) =>
 /**
  * Consent decisions per browser and client, so a returning client that asks
  * for nothing more skips the consent screen. The browser is the cookie's
- * binding key; the decision stays server-side.
+ * secret; the decision stays server-side.
  */
 export class StoredApprovals extends Context.Service<
   StoredApprovals,
@@ -101,17 +95,12 @@ export class StoredApprovals extends Context.Service<
     ) => Effect.Effect<Option.Option<StoredApproval>, OAuthStoreUnavailable>;
     /** Replaces the browser's approval for the client, valid for 30 days. */
     readonly save: (input: {
-      readonly browserKey: string;
-      readonly approval: NewApproval;
+      readonly browserSecret: string;
+      readonly approval: StoredApproval;
     }) => Effect.Effect<void, OAuthStoreUnavailable>;
     readonly removeForBrowser: (
       lookup: Lookup,
     ) => Effect.Effect<void, OAuthStoreUnavailable>;
-    /** Every browser's approval of the client for this Neon account. */
-    readonly removeForAccount: (input: {
-      readonly clientId: string;
-      readonly accountId: string;
-    }) => Effect.Effect<void, OAuthStoreUnavailable>;
   }
 >()(
   '@neondatabase/mcp-server-neon/mcp/oauth/stored-approvals/StoredApprovals',
@@ -119,15 +108,11 @@ export class StoredApprovals extends Context.Service<
     make: Effect.succeed({
       find: (lookup: Lookup) => stored('find', async () => find(lookup)),
       save: (input: {
-        readonly browserKey: string;
-        readonly approval: NewApproval;
+        readonly browserSecret: string;
+        readonly approval: StoredApproval;
       }) => stored('save', async () => save(input)),
       removeForBrowser: (lookup: Lookup) =>
         stored('removeForBrowser', async () => removeForBrowser(lookup)),
-      removeForAccount: (input: {
-        readonly clientId: string;
-        readonly accountId: string;
-      }) => stored('removeForAccount', async () => removeForAccount(input)),
     }),
   },
 ) {

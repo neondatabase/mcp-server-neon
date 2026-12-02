@@ -267,18 +267,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "resource_grant": {
-          "name": "resource_grant",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resource_read_only_hard": {
-          "name": "resource_read_only_hard",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
         "approved_grant": {
           "name": "approved_grant",
           "type": "jsonb",

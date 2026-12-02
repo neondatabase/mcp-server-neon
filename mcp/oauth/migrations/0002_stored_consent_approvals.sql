@@ -4,8 +4,6 @@ CREATE TABLE "mcpauth"."consent_approvals" (
 	"redirect_uri" text NOT NULL,
 	"account_id" text NOT NULL,
 	"consent_mode" text NOT NULL,
-	"resource_grant" jsonb NOT NULL,
-	"resource_read_only_hard" boolean NOT NULL,
 	"approved_grant" jsonb NOT NULL,
 	"approved_scopes" jsonb NOT NULL,
 	"project_choice" text NOT NULL,

@@ -4,19 +4,14 @@ import { coveredBy } from '../oauth/stored-approval';
 import type { ApprovalRequest, StoredApproval } from '../oauth/stored-approval';
 import type { GrantContext } from '../utils/grant-context';
 
-const NOW = Date.UTC(2026, 11, 2);
-
 const EDITABLE: StoredApproval = {
   clientId: 'client-1',
   redirectUri: 'http://127.0.0.1:1/callback',
   accountId: 'user-1',
   mode: 'editable',
-  resourceGrant: { projectId: null, scopes: null },
-  resourceReadOnlyHard: false,
   approvedGrant: { projectId: null, scopes: ['querying'], roleName: 'app' },
   approvedScopes: ['read', 'write'],
   projectChoice: 'choose',
-  expiresAt: new Date(NOW + 1000),
 };
 
 const REQUEST: ApprovalRequest = {
@@ -34,7 +29,6 @@ const covered = (
   coveredBy({
     approval: { ...EDITABLE, ...approval },
     request: { ...REQUEST, ...request },
-    now: NOW,
   });
 
 describe('coveredBy', () => {
@@ -66,7 +60,6 @@ describe('coveredBy', () => {
       { redirectUri: 'http://127.0.0.1:2/callback' },
     ],
     ['another consent mode', {}, { mode: 'confirmation' as const }],
-    ['an expired approval', { expiresAt: new Date(NOW) }, {}],
   ] satisfies [string, Partial<StoredApproval>, Partial<ApprovalRequest>][])(
     'covers nothing for %s',
     (_, approval, request) => {

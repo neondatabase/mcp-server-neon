@@ -88,8 +88,6 @@ export const consentApprovals = mcpauth.table(
     redirectUri: text('redirect_uri').notNull(),
     accountId: text('account_id').notNull(),
     consentMode: text('consent_mode').notNull(),
-    resourceGrant: jsonb('resource_grant').notNull(),
-    resourceReadOnlyHard: boolean('resource_read_only_hard').notNull(),
     approvedGrant: jsonb('approved_grant').notNull(),
     approvedScopes: jsonb('approved_scopes').notNull(),
     projectChoice: text('project_choice').notNull(),

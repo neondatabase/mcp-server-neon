@@ -152,7 +152,7 @@ function parseMode(value: unknown): ConsentMode | undefined {
   return undefined;
 }
 
-export function parseDate(value: unknown): Date | undefined {
+function parseDate(value: unknown): Date | undefined {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value;
   }

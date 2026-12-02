@@ -124,21 +124,13 @@ export const STORED_APPROVAL_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const approvalsCookieName = (secure: boolean): string =>
   `${secure ? '__Host-' : ''}${APPROVALS_COOKIE}`;
 
-/** The approvals binding key, by the same rule as a transaction's. */
-export const approvalsKeyFromCookies = (cookies: {
-  get: (name: string) => { value: string } | undefined;
-}): string | undefined => {
-  const prefixed = cookies.get(approvalsCookieName(true))?.value;
+// Only the name for the request's scheme counts, so over https a cookie that
+// a sibling subdomain set without `__Host-` is never read.
+export const approvalsSecretFromCookies = (
+  cookies: { get: (name: string) => { value: string } | undefined },
+  secure: boolean,
+): string | undefined => {
+  const value = cookies.get(approvalsCookieName(secure))?.value;
 
-  if (isBrowserSecret(prefixed)) {
-    return browserBindingKey(prefixed, true);
-  }
-
-  const unprefixed = cookies.get(approvalsCookieName(false))?.value;
-
-  return isBrowserSecret(unprefixed) ? unprefixed : undefined;
+  return isBrowserSecret(value) ? value : undefined;
 };
-
-/** The raw secret a binding key was made from, for setting the cookie again. */
-export const approvalsSecretOf = (key: string): string =>
-  key.startsWith('__Host-:') ? key.slice('__Host-:'.length) : key;
