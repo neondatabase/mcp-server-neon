@@ -1304,7 +1304,7 @@ describe('OAuth connection lifecycle', () => {
         cookie: approvals,
       });
 
-      expect(callback.status).toBe(303);
+      expect(callback.status).toBe(302);
       expect(locationOf(callback).searchParams.get('prompt')).toBe('consent');
     }, 60_000);
 

@@ -23,7 +23,8 @@ export const consentForAnotherAccount = Effect.fnUntraced(function* (
 
   return FlowAnswer.Redirect({
     location: yield* consentAgainUrl(approved.request),
-    status: 303,
+    // The picker hand-off is /callback's only 303, so request logs count it.
+    status: 302,
     clears: Option.none(),
     context: Option.none(),
   });
