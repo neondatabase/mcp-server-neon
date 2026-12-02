@@ -2,7 +2,7 @@
 
 # [NEXT]
 
-A tool call that fails with `NeonNetworkError` (no response from the Neon API, for example after a connection timeout or reset) now ends its error text with the tool's name and the next step. A read-only tool's result says the Neon MCP server already retried it and to call it again in a moment. Any other tool's result says the call may have taken effect, so the Neon MCP server did not run it again, and to check with the matching `list_`, `get_`, or `describe_` tool before calling it again.
+A tool call that fails with `NeonNetworkError` (no response from the Neon API, for example after a connection timeout or reset) now ends its error text with the tool's name and the next step. A read-only tool's result says the Neon MCP server already retried it and to call it again in a moment. Any other tool's result says the call may have taken effect, so the Neon MCP server did not run it again, and to check with the matching `list_`, `get_`, or `describe_` tool before calling it again. `complete_query_tuning` reports such failures as its own error and gets no such sentence.
 
 `run_sql` and `run_sql_transaction` return `date` and `timestamp` (without time zone) values, and arrays of them, as the text Postgres sends, such as `"2026-11-25"` and `"2026-11-25 10:00:00.123456"`. Before, they were ISO strings built in the server's time zone, such as `"2026-11-25T00:00:00.000Z"`. `timestamptz` values are unchanged. `inspect_database` reports a role that cannot log in with the driver's `NeonDbError` instead of as an `InspectDiagnosticError`. The `create_auth_user` description says the created user has no password. Requires `@neon/tools` 2.21.4 and `@neon/sdk` 7.19.1.
 
