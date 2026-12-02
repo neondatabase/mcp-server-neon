@@ -915,6 +915,7 @@ describe('transport dynamic tool composition', () => {
       {
         tools: { listChanged: false },
         resources: { listChanged: false },
+        extensions: { 'io.modelcontextprotocol/skills': {} },
       },
     );
   });
@@ -956,6 +957,7 @@ describe('transport dynamic tool composition', () => {
       expect(client.getServerCapabilities()).toStrictEqual({
         tools: { listChanged: false },
         resources: { listChanged: false },
+        extensions: { 'io.modelcontextprotocol/skills': {} },
       });
     } finally {
       await client.close();

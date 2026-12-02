@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { SKILL_ROOTS } from './mcp/skills/roots';
 
 const nextConfig: NextConfig = {
   // NextRequest rewrites the first 127.x.x.x, [::1], or localhost anywhere in
@@ -7,6 +8,12 @@ const nextConfig: NextConfig = {
   // `redirect_uri` exactly as the client sent it (RFC 6749 §4.1.3).
   // `request.nextUrl` is rewritten either way; don't read it for query values.
   skipProxyUrlNormalize: true,
+
+  // The MCP route reads the skill files with `fs`, which the file trace does
+  // not follow. Keys are picomatch globs, so the brackets are escaped.
+  outputFileTracingIncludes: {
+    '/api/\\[transport\\]': SKILL_ROOTS.map((root) => `${root}/**/*`),
+  },
 
   // Serverless deployment on Vercel - do not use 'export' mode
   // API routes require dynamic server-side rendering

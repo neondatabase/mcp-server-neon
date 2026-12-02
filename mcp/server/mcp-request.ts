@@ -42,8 +42,11 @@ export const requestClientName = (
     : undefined;
 };
 
+/** Registers what one request's server serves, before it connects. */
+export type ServerSetup = (server: McpServer) => void;
+
 type McpHandlerSetup = {
-  readonly initialize: (server: McpServer) => void;
+  readonly initialize: ServerSetup;
   readonly capabilities: ServerOptions['capabilities'];
   readonly instructions?: string;
   readonly onEvent: NonNullable<McpHandlerOptions['onEvent']>;

@@ -487,6 +487,20 @@ Notes:
 - **`get_realtime_secret`**: The shared secret the application backend issues Realtime tokens with. Not available in read-only mode.
 - **`rotate_realtime_secret`**: Replaces the shared secret and waits until the change is applied. Not idempotent. Call `get_realtime_secret` afterwards for the new value.
 
+### Agent skills
+
+The server serves Neon's [agent skills](https://github.com/neondatabase/agent-skills/tree/main/skills) and [`postgres-best-practices`](https://github.com/neondatabase/postgres-skills) under the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (`io.modelcontextprotocol/skills`, [SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension)), so a client that supports it loads them from the connection without installing them. Every file of a skill is a resource:
+
+```text
+skill://neon/SKILL.md
+skill://neon-postgres/references/branching.md
+skill://postgres-best-practices/SKILL.md
+```
+
+- `skills/list` returns every skill with its frontmatter and a manifest of its files (SHA-256 digest and size); `skills/get` returns one by its `SKILL.md` URI.
+- `resources/read` reads any file. `resources/list` lists each `SKILL.md`, so clients without the extension can still read them.
+- Skills follow the `docs` category: every connection whose grant includes `docs` gets them, including read-only and project-scoped ones and the no-login `?category=docs` endpoint. A connection without `docs`, such as `?category=querying`, gets none and does not declare the extension.
+
 ### Migrations
 
 Migrations are a way to manage changes to your database schema over time. With the Neon MCP server, LLMs are empowered to do migrations safely with separate "Start" (`prepare_database_migration`) and "Commit" (`complete_database_migration`) commands.

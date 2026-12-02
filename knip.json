@@ -10,6 +10,8 @@
     ".agents/**"
   ],
   "ignoreDependencies": [
+    "@neon/skills",
+    "postgres-skills",
     "tailwindcss",
     "postcss",
     "tsx",

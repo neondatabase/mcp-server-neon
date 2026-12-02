@@ -14,13 +14,17 @@ import { newClientIdentity, toolListContext } from './authenticated-session';
 import type { ServerState } from './authenticated-session';
 import { authenticatedToolCall } from './authenticated-tool-call';
 import { mcpHandler } from './mcp-request';
-import type { McpRequestHandler } from './mcp-request';
+import type { McpRequestHandler, ServerSetup } from './mcp-request';
 import { registerTools } from './register-tools';
 import { createSdkErrorReporter } from './sdk-errors';
 
-/** The MCP server for one request from an authenticated caller. */
+/**
+ * The MCP server for one request from an authenticated caller. It serves
+ * skills when the grant includes the docs category.
+ */
 export const createAuthenticatedMcpHandler = (
   authInfo: AuthenticatedAuthInfo,
+  serveSkills: ServerSetup,
 ): McpRequestHandler => {
   const { grant, readOnly } = toolListContext(authInfo);
   const client = newClientIdentity();
@@ -46,6 +50,12 @@ export const createAuthenticatedMcpHandler = (
         getAvailableTools(grant, readOnly),
         authenticatedToolCall({ authInfo, client, state }),
       );
+
+      // Skills are documentation: a grant gets them when it lists the docs
+      // tools.
+      if (grant.scopes === null || grant.scopes.includes('docs')) {
+        serveSkills(server);
+      }
     },
     capabilities: { tools: NO_LIST_CHANGED, resources: NO_LIST_CHANGED },
     instructions: formatAccessControlInstructions(grant, readOnly),
