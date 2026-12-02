@@ -7,5 +7,5 @@
  */
 export const SKILL_ROOTS = [
   'node_modules/@neon/skills/skills',
-  'node_modules/postgres-skills/skills',
+  'node_modules/@neon/skills/vendor/github.com/neondatabase/postgres-skills/skills',
 ] as const;

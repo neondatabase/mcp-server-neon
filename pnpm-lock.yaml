@@ -27,8 +27,8 @@ importers:
         specifier: 7.20.0
         version: 7.20.0
       '@neon/skills':
-        specifier: 3.0.10
-        version: 3.0.10
+        specifier: 3.1.0
+        version: 3.1.0
       '@neon/tools':
         specifier: 2.21.5
         version: 2.21.5(@neon/effect@0.5.14(effect@4.1.4))(effect@4.1.4)
@@ -77,9 +77,6 @@ importers:
       pg:
         specifier: 8.14.0
         version: 8.14.0
-      postgres-skills:
-        specifier: github:neondatabase/postgres-skills
-        version: https://codeload.github.com/neondatabase/postgres-skills/tar.gz/02cbe6d880f35ad2fbbbff3cec42fa12057e011c
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -955,8 +952,8 @@ packages:
     resolution: {integrity: sha512-AoBOKEHguL+MYkMT4DFX6I0z8KQRO/j8z7A6fiBIeZSBMciH3HBgc78BX+8N3pH/qGYVSnBlX3ZHdm4SsRS2Fg==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/skills@3.0.10':
-    resolution: {integrity: sha512-0HMzt/53qFO+yxoBYJITu2CeOBYyHa0/r3yMNIKbBC59K4FikzcpdmgM8JJIXBLuA5w+vbKA/pH7Rrw8WY6iHw==}
+  '@neon/skills@3.1.0':
+    resolution: {integrity: sha512-sNErxHZfpuJFKjk10xjSi9V5HCdI6CsKNS8lez9B3f5BvIugQGMqdH/G5B1/WAPgPgGMD6cJ21FEgWQd0VHNcA==}
 
   '@neon/tools@2.21.5':
     resolution: {integrity: sha512-7O28yiGmBIqK2c1YuTAZtG6kKG3Jez+9fzDUJKYIaqiirNzZRKFYcghKTmTuR0ns5fEXsuMzJM72HgMnHAGEfg==}
@@ -2622,10 +2619,6 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres-skills@https://codeload.github.com/neondatabase/postgres-skills/tar.gz/02cbe6d880f35ad2fbbbff3cec42fa12057e011c:
-    resolution: {tarball: https://codeload.github.com/neondatabase/postgres-skills/tar.gz/02cbe6d880f35ad2fbbbff3cec42fa12057e011c}
-    version: 1.0.0
-
   prettier@3.8.1:
     resolution: {integrity: sha512-UOnG6LftzbdaHZcKoPFtOcCKztrQ57WkHDeRD9t/PTQtmT0NHSeWWepj6pS0z/N7+08BHFDQVUrfmfMRcZwbMg==}
     engines: {node: '>=14'}
@@ -3507,7 +3500,7 @@ snapshots:
 
   '@neon/sdk@7.20.0': {}
 
-  '@neon/skills@3.0.10': {}
+  '@neon/skills@3.1.0': {}
 
   '@neon/tools@2.21.5(@neon/effect@0.5.14(effect@4.1.4))(effect@4.1.4)':
     dependencies:
@@ -4893,8 +4886,6 @@ snapshots:
   postgres-interval@1.2.0:
     dependencies:
       xtend: 4.0.2
-
-  postgres-skills@https://codeload.github.com/neondatabase/postgres-skills/tar.gz/02cbe6d880f35ad2fbbbff3cec42fa12057e011c: {}
 
   prettier@3.8.1: {}
 
