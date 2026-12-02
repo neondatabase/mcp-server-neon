@@ -49,7 +49,7 @@ const numbered = (prefix: string, count: number): Project[] =>
   }));
 
 /** The accounts a test can sign in as, by `e2e_user` cookie value. */
-export const FIXTURE_ACCOUNTS = {
+const FIXTURE_ACCOUNTS = {
   default: {
     email: 'ada@example.com',
     organizations: [
