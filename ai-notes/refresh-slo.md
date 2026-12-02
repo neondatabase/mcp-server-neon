@@ -91,6 +91,14 @@ Aggregate the per-bucket JSONL into:
 
 The denominator query (`outcome=success`) is also subject to the cap — sample a known time slice (e.g. a 5-min window via `--since`/`--until`) to estimate the rate-per-minute, then project to the full window. Recent good-event rate has been ~22 events/min.
 
+### Refreshes that finish after the 503
+
+A refresh still waiting on Hydra after 4.5 s is answered `transient_upstream_5xx`, and the exchange keeps running for up to 25 s (`mcp/oauth/refresh-cutoff.ts`). When it succeeds, the client's retry is served the stored pair and logs `outcome=success reason=cache_replay_after_error`. When it fails, it logs one more line in the bucket it ended in, with `reason=after_cutoff`:
+
+```
+[SLO] refresh outcome=cliff_upstream elapsedMs=9120 clientId=EADFzgU3 reason=after_cutoff upstreamOauthError=token_inactive
+```
+
 ### Replays after the grace period
 
 A rotated refresh token returns the pair its rotation issued for 5 minutes (`REFRESH_REPLAY_GRACE_MS` in `mcp/oauth/refresh-result.ts`), and after that for as long as the refresh token in that pair is unused and the cached row exists (7 days). The served `expires_in` is never negative: clients built on oauth2-rs, such as Codex, reject a negative value and never store the pair. Each late serve logs `Served a late replay of a live rotation` at warn, so it reaches Sentry Logs, with `clientId`, `replayAgeMs`, and `clientApplication`.
