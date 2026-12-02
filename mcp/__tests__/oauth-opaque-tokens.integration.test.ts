@@ -41,6 +41,8 @@ type HydraStandIn = {
   /** Every refresh token the token endpoint received. */
   readonly received: string[];
   rotate: boolean;
+  /** Returns the same refresh token when not rotating, instead of none. */
+  echo: boolean;
   readonly live: Set<string>;
 };
 
@@ -50,7 +52,12 @@ type NeonApiStandIn = {
   readonly accessTokens: Set<string>;
 };
 
-const hydra: HydraStandIn = { received: [], rotate: true, live: new Set() };
+const hydra: HydraStandIn = {
+  received: [],
+  rotate: true,
+  echo: false,
+  live: new Set(),
+};
 
 const neonApi: NeonApiStandIn = { bearers: [], accessTokens: new Set() };
 
@@ -98,6 +105,8 @@ const refreshUpstream = (refreshToken: string, res: ServerResponse) => {
   if (hydra.rotate) {
     hydra.live.delete(refreshToken);
     issued.refresh_token = issueUpstreamRefreshToken();
+  } else if (hydra.echo) {
+    issued.refresh_token = refreshToken;
   }
 
   json(res, 200, issued);
@@ -420,6 +429,7 @@ describe('opaque MCP OAuth tokens', () => {
   beforeEach(() => {
     hydra.received.length = 0;
     hydra.rotate = true;
+    hydra.echo = false;
     neonApi.bearers.length = 0;
   });
 
@@ -577,6 +587,20 @@ describe('opaque MCP OAuth tokens', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('keeps the refresh token when upstream returns the same one', async () => {
+      hydra.rotate = false;
+      hydra.echo = true;
+      const { pair, upstream } = await signIn();
+
+      const next = await refreshed(pair.refresh_token);
+
+      expect(next.refresh_token).toBe(pair.refresh_token);
+      expect(hydra.received).toStrictEqual([upstream.refreshToken]);
+      await expect(
+        model.getRefreshToken(pair.refresh_token),
+      ).resolves.toMatchObject({ upstreamRefreshToken: upstream.refreshToken });
     });
   });
 

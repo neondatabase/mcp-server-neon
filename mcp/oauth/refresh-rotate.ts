@@ -57,16 +57,19 @@ const invalidExpiry = (input: {
     ),
   );
 
-// When upstream keeps its refresh token, the client keeps its own, so every
-// copy of it (one per window, or a client that ignores the returned token)
-// stays usable.
+// When upstream keeps its refresh token, by omitting it or returning the same
+// one, the client keeps its own, so every copy of it (one per window, or a
+// client that ignores the returned token) stays usable.
 const clientRefreshToken = Effect.fnUntraced(function* (input: {
   readonly rotation: Rotation;
   readonly tokens: UpstreamTokens;
 }) {
   const { rotation, tokens } = input;
 
-  if (tokens.refresh_token === undefined) {
+  if (
+    tokens.refresh_token === undefined ||
+    tokens.refresh_token === upstreamRefreshTokenOf(rotation.record)
+  ) {
     return rotation.record.refreshToken;
   }
 
@@ -79,9 +82,6 @@ const clientRefreshToken = Effect.fnUntraced(function* (input: {
   return yield* Effect.sync(mintOpaqueRefreshToken);
 });
 
-// We commit to the upstream pair regardless of what happens during
-// persistence: the next phase makes our storage agree with what we tell the
-// client.
 const issuedPair = Effect.fnUntraced(function* (input: {
   readonly rotation: Rotation;
   readonly tokens: UpstreamTokens;

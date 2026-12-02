@@ -566,8 +566,6 @@ describe('OAuth connection lifecycle', () => {
 
     const pair = TokenPair.parse(await exchanged.json());
 
-    // The client holds tokens only this server accepts; the upstream pair
-    // stays in the store.
     expect(pair.access_token).toMatch(/^nmcp_at_/u);
     expect(pair.refresh_token).toMatch(/^nmcp_rt_/u);
     expect(pair.scope).toBe('read write');
