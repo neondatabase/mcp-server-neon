@@ -27,6 +27,7 @@ Object.assign(process.env, {
 
 const { POST, GET, HEAD } = await import('../../app/api/[transport]/route');
 const { logger } = await import('../utils/logger');
+const { mintOpaqueAccessToken } = await import('../oauth/opaque-tokens');
 
 const logged: string[] = [];
 
@@ -85,6 +86,15 @@ describe('OAuth bearer on the API-key path while the token store is down', () =>
       error: 'Token store unavailable',
       code: 'token_store_unavailable',
     });
+  });
+
+  it('answers 503 for an opaque token without asking the Neon API', async () => {
+    const bearer = mintOpaqueAccessToken();
+
+    const { res } = await listTools(bearer);
+
+    expectTokenStoreUnavailable(res);
+    expect(neon.requestedWith(bearer)).toStrictEqual([]);
   });
 
   it('answers 503 even when resolving the account would fail', async () => {
