@@ -58,9 +58,11 @@ const logLateRotation = Effect.fnUntraced(function* (input: {
   const annotations = { clientId: input.clientId, elapsedMs };
 
   if (Exit.isSuccess(input.exit)) {
-    return yield* Effect.logInfo(
+    yield* Effect.logInfo(
       'Stored an upstream refresh that finished after the 503',
     ).pipe(Effect.annotateLogs(annotations));
+
+    return yield* flushSentry;
   }
 
   // The client already has its 503, so nothing else reports this failure.
@@ -70,13 +72,9 @@ const logLateRotation = Effect.fnUntraced(function* (input: {
   ).pipe(Effect.annotateLogs(annotations));
   yield* lateFailureSlo({ ...input, cause: input.exit.cause });
   yield* ErrorReporter.report(input.exit.cause);
+  yield* flushSentry;
 });
 
-/**
- * Runs the rotation on its own fiber, which outlives this request: Hydra can
- * commit a rotation after the client was answered, and the pair the finished
- * rotation stores is what answers the client's retry.
- */
 const detachedRotation = Effect.fnUntraced(function* (rotation: Rotation) {
   const startedAt = yield* Clock.currentTimeMillis;
 
@@ -85,7 +83,6 @@ const detachedRotation = Effect.fnUntraced(function* (rotation: Rotation) {
       Effect.onExit((exit) =>
         logLateRotation({ exit, startedAt, clientId: rotation.client.id }),
       ),
-      Effect.ensuring(flushSentry),
     ),
   );
 
