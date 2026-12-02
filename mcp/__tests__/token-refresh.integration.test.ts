@@ -832,10 +832,8 @@ describe.concurrent('Token refresh flow', () => {
           { timeout: 5000, interval: 200 },
         );
 
-        expect(served).toMatchObject({
-          access_token: pair.access_token,
-          refresh_token: pair.refresh_token,
-        });
+        expect(served.access_token).toMatch(/^nmcp_at_/u);
+        expect(served.refresh_token).toMatch(/^nmcp_rt_/u);
         expect(sloLine(client)).toMatch(
           /outcome=success .*reason=cache_replay_after_error/u,
         );
@@ -848,6 +846,14 @@ describe.concurrent('Token refresh flow', () => {
             'Stored an upstream refresh that finished after the 503',
           );
         });
+        await expect(accessTokenOf(served.access_token)).resolves.toMatchObject(
+          Option.some({ upstreamAccessToken: pair.access_token }),
+        );
+        await expect(
+          refreshTokenOf(served.refresh_token),
+        ).resolves.toMatchObject(
+          Option.some({ upstreamRefreshToken: pair.refresh_token }),
+        );
       }, 15_000);
 
       it('keeps retries away from Hydra when the client disconnects before 4.5s', async () => {
@@ -942,8 +948,8 @@ describe.concurrent('Token refresh flow', () => {
         expect(sloLine(client)).toMatch(
           /outcome=correct_invalid_grant .*reason=after_cutoff/u,
         );
-        await expect(accessTokenOf(pair.access_token)).resolves.toStrictEqual(
-          Option.none(),
+        expect(messagesFor(client)).toContain(
+          'Refresh token revoked during the upstream exchange; dropping the new pair',
         );
         await expect(
           onRotations((rotations) =>
