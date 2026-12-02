@@ -32,22 +32,22 @@ const docsToolProperties = (
 
 const runDocsTool = (
   {
-    toolName,
+    tool,
     args,
     traceId,
   }: {
-    readonly toolName: string;
+    readonly tool: Parameters<ToolCall>[0]['tool'];
     readonly args: unknown;
     readonly traceId: string;
   },
   agent: IdentifiedClient,
   userAgent: string | undefined,
 ) => {
-  const handler = NEON_HANDLERS[toolName];
-  const properties = docsToolProperties(toolName, agent, traceId);
+  const handler = NEON_HANDLERS[tool.name];
+  const properties = docsToolProperties(tool.name, agent, traceId);
 
-  assert(handler !== undefined, `Handler for tool ${toolName} not found`);
-  assert(Predicate.isObject(args), `${toolName} arguments were not validated`);
+  assert(handler !== undefined, `Handler for tool ${tool.name} not found`);
+  assert(Predicate.isObject(args), `${tool.name} arguments were not validated`);
 
   return renderToolCall(
     handler(
@@ -58,7 +58,7 @@ const runDocsTool = (
         userAgent,
       },
     ),
-    { properties, traceId, agent },
+    { properties, traceId, agent, tool },
   );
 };
 
@@ -91,7 +91,7 @@ export const docsToolCall =
       });
 
       const outcome = yield* Effect.suspend(() =>
-        runDocsTool({ toolName: tool.name, args, traceId }, agent, userAgent),
+        runDocsTool({ tool, args, traceId }, agent, userAgent),
       );
 
       // Info, so it stays out of Sentry: the tool span records the failure.

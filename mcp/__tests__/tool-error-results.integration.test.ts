@@ -114,6 +114,7 @@ const FAILING_PROJECTS = new Map<
         code: 'FEATURE_NOT_AVAILABLE',
         message: 'This feature is not available on your plan',
         reason: 'plan_limit',
+        request_id: 'req-403',
       },
     },
   ],
@@ -396,6 +397,11 @@ const CASES = {
     query: '',
     name: 'describe_project',
     arguments: { project_id: PROJECT.reset },
+  },
+  'network failure on a tool that changes resources': {
+    query: '',
+    name: 'create_branch',
+    arguments: { project_id: PROJECT.network },
   },
   'Postgres rejects the statement': {
     query: '',
