@@ -1,9 +1,10 @@
 import { neon } from '@neondatabase/serverless';
-import {
-  parseAuthTransaction,
-  type ApprovedAuthTransaction,
-  type AuthTransaction,
-  type PendingAuthTransaction,
+import { APPROVED_STATUS, parseAuthTransaction } from './auth-transaction';
+import type {
+  ApprovedAuthTransaction,
+  AuthTransaction,
+  PendingAuthTransaction,
+  ProjectChoice,
 } from './auth-transaction';
 import {
   AUTH_TRANSACTION_TTL_MS,
@@ -33,11 +34,11 @@ type CreatedPendingTransaction = {
   browserSecret: string;
 };
 
-function sqlFor(connectionString: string) {
+export function sqlFor(connectionString: string) {
   return neon(connectionString);
 }
 
-function oauthDatabaseUrl(): string {
+export function oauthDatabaseUrl(): string {
   const url = process.env.OAUTH_DATABASE_URL;
   if (!url) {
     throw new Error('OAUTH_DATABASE_URL is required for OAuth transactions');
@@ -49,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function transactionFromRow(row: unknown): AuthTransaction | undefined {
+export function transactionFromRow(row: unknown): AuthTransaction | undefined {
   if (!isRecord(row)) {
     return undefined;
   }
@@ -66,6 +67,7 @@ function transactionFromRow(row: unknown): AuthTransaction | undefined {
     resourceReadOnlyHard: row.resource_read_only_hard,
     approvedGrant: row.approved_grant,
     approvedScopes: row.approved_scopes,
+    sealedSignIn: row.sign_in,
   });
 }
 
@@ -152,11 +154,13 @@ export function createAuthTransactionStore(connectionString: string) {
       browserSecret,
       approvedGrant,
       approvedScopes,
+      projectChoice = 'fixed',
     }: {
       id: string;
       browserSecret: string;
       approvedGrant: GrantContext;
       approvedScopes: string[];
+      projectChoice?: ProjectChoice;
     }): Promise<ApprovedAuthTransaction | undefined> => {
       if (!isAuthTransactionId(id)) {
         return undefined;
@@ -167,7 +171,7 @@ export function createAuthTransactionStore(connectionString: string) {
           WITH updated AS (
             UPDATE mcpauth.auth_transactions
             SET
-              status = 'approved',
+              status = ${APPROVED_STATUS[projectChoice]},
               approved_grant = ${JSON.stringify(approvedGrant)},
               approved_scopes = ${JSON.stringify(approvedScopes)}
             WHERE id = ${id}
@@ -182,7 +186,7 @@ export function createAuthTransactionStore(connectionString: string) {
           WHERE NOT EXISTS (SELECT 1 FROM updated)
             AND id = ${id}
             AND browser_secret_hash = ${hash}
-            AND status = 'approved'
+            AND status = ${APPROVED_STATUS[projectChoice]}
             AND expires_at > now()
             AND approved_grant = ${JSON.stringify(approvedGrant)}::jsonb
             AND approved_scopes = ${JSON.stringify(approvedScopes)}::jsonb
@@ -208,7 +212,7 @@ export function createAuthTransactionStore(connectionString: string) {
           DELETE FROM mcpauth.auth_transactions
           WHERE id = ${id}
             AND browser_secret_hash = ${hash}
-            AND status = 'approved'
+            AND status IN (${APPROVED_STATUS.fixed}, ${APPROVED_STATUS.choose})
             AND expires_at > now()
           RETURNING *
         `;

@@ -18,7 +18,7 @@ import { hostOf, isPresent, oauthError } from './callback-answers';
  * client sees the failure on its own side instead of leaving the user on our
  * /callback page.
  */
-const clientErrorRedirect = (input: {
+export const clientErrorRedirect = (input: {
   readonly request: DownstreamAuthRequest;
   readonly error: string;
   readonly description: string | null;

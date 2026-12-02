@@ -106,6 +106,12 @@
         "type": "timestamp with time zone",
         "notNull": true,
         "default": "now()"
+      },
+      {
+        "name": "sign_in",
+        "type": "text",
+        "notNull": false,
+        "default": null
       }
     ],
     "constraints": [
@@ -119,7 +125,7 @@
       },
       {
         "name": "auth_transactions_status_check",
-        "def": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text])))"
+        "def": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'approved_choose_project'::text, 'choosing_project'::text])))"
       }
     ],
     "indexes": [

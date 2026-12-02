@@ -172,6 +172,7 @@ describe('parseConsentPost', () => {
       selection: {
         grant: { projectId: null, scopes: null },
         grantWrite: false,
+        projectChoice: 'fixed',
       },
     });
   });
@@ -196,7 +197,7 @@ describe('parseConsentPost', () => {
     });
   });
 
-  it('accepts one project and a category subset with writes', () => {
+  it('accepts a typed project ID from a form rendered before the picker as fixed', () => {
     const parsed = parseConsentPost({
       form: form([
         ['action', 'approve'],
@@ -220,6 +221,7 @@ describe('parseConsentPost', () => {
           scopes: ['querying', 'schema'],
         },
         grantWrite: true,
+        projectChoice: 'fixed',
       },
     });
   });
@@ -248,6 +250,7 @@ describe('parseConsentPost', () => {
       selection: {
         grant: { projectId: null, scopes: ['querying'], ...stored },
         grantWrite: true,
+        projectChoice: 'fixed',
       },
     });
   });
@@ -295,23 +298,31 @@ describe('parseConsentPost', () => {
     });
   });
 
-  it('re-renders a missing project ID as a field error', () => {
-    const parsed = parseConsentPost({
-      form: form([
-        ['action', 'approve'],
-        ['projectMode', 'one'],
-        ['projectId', '   '],
-        ['scopes', 'read'],
-      ]),
-      mode: 'editable',
-      ceiling: editableCeiling(['read', 'write']),
-    });
-    expect(parsed.action).toBe('invalid');
-    if (parsed.action !== 'invalid' || parsed.error.kind !== 'field') {
-      throw new Error('expected field error');
-    }
-    expect(parsed.error.field).toBe('projectId');
-  });
+  it.each([[[]], [[['projectId', '   ']]]] satisfies [[string, string][]][])(
+    'leaves One project without an ID to the picker after sign-in (%j)',
+    (projectId) => {
+      const parsed = parseConsentPost({
+        form: form([
+          ['action', 'approve'],
+          ['projectMode', 'one'],
+          ...projectId,
+          ['category', 'querying'],
+          ['scopes', 'read'],
+        ]),
+        mode: 'editable',
+        ceiling: editableCeiling(['read', 'write']),
+      });
+      expect(parsed).toStrictEqual({
+        action: 'approve',
+        confirmation: false,
+        selection: {
+          grant: { projectId: null, scopes: ['querying'] },
+          grantWrite: false,
+          projectChoice: 'choose',
+        },
+      });
+    },
+  );
 
   it('pins a trimmed Postgres role from the editable form', () => {
     const parsed = parseConsentPost({
@@ -336,6 +347,7 @@ describe('parseConsentPost', () => {
           roleName: 'app_reader',
         },
         grantWrite: false,
+        projectChoice: 'fixed',
       },
     });
   });
@@ -382,7 +394,6 @@ describe('parseConsentPost', () => {
         field: 'roleName',
         selection: {
           projectMode: 'one',
-          projectId: 'proj-example',
           roleName: 'app-reader',
           categories: ['querying'],
           grantWrite: true,
@@ -449,6 +460,7 @@ describe('parseConsentPost', () => {
       selection: {
         grant: { projectId: null, scopes: [] },
         grantWrite: false,
+        projectChoice: 'fixed',
       },
     });
   });

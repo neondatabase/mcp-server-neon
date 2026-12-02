@@ -121,7 +121,6 @@ const renderSecretsPreview = (secrets: NeonSecretsMode) =>
     grant: DEFAULT_GRANT,
     formState: {
       projectMode: 'all',
-      projectId: '',
       roleName: '',
       categories: ['branches', 'realtime'],
       writeChecked: true,
@@ -362,7 +361,7 @@ describe('renderConsentHtml', () => {
     expect(html).toContain('name="projectMode"');
     expect(html).not.toContain('Next, sign in to Neon');
     expect(html).toContain('<h2>Choose access</h2>');
-    expect(html).toContain('class="project-id" hidden');
+    expect(html).not.toContain('name="projectId"');
     expect(html).toContain('name="category"');
     expect(html).toContain('data-category-select-all');
     expect(html).toContain('data-category-clear-all');
@@ -398,7 +397,7 @@ describe('renderConsentHtml', () => {
     expect(html).not.toContain('history.replaceState');
   });
 
-  it('disables the project ID field when All projects is selected', () => {
+  it('hides the sign-in note while All projects is selected', () => {
     const html = renderConsentHtml({
       client,
       identity: { kind: 'registered' },
@@ -409,14 +408,12 @@ describe('renderConsentHtml', () => {
       showWriteControl: true,
       grant: DEFAULT_GRANT,
     });
-    const input = html.match(
-      /<input\b[^>]*name="projectId"[^>]*>|<input\b[\s\S]*?name="projectId"[\s\S]*?>/,
-    );
-    expect(input?.[0]).toContain('disabled');
-    expect(html).toMatch(/data-project-id-help[^>]*hidden/);
+
+    expect(html).toMatch(/data-project-choice-note hidden>/);
+    expect(html).toContain('You choose the project after you sign in to Neon.');
   });
 
-  it('enables the project ID field for One project', () => {
+  it('shows the sign-in note and a project-scoped preview for One project', () => {
     const html = renderConsentHtml({
       client,
       identity: { kind: 'registered' },
@@ -428,18 +425,18 @@ describe('renderConsentHtml', () => {
       grant: DEFAULT_GRANT,
       formState: {
         projectMode: 'one',
-        projectId: 'proj-123',
         roleName: '',
-        categories: [],
+        categories: ['projects'],
         writeChecked: true,
         secrets: 'setup',
       },
     });
-    const input = html.match(
-      /<input\b[^>]*name="projectId"[^>]*>|<input\b[\s\S]*?name="projectId"[\s\S]*?>/,
-    );
-    expect(input?.[0]).toBeDefined();
-    expect(input?.[0]).not.toContain('disabled');
+    const tools = html.match(/data-tool-content>(?<tools>[\s\S]*?)<\/section>/u)
+      ?.groups?.tools;
+
+    expect(html).toMatch(/data-project-choice-note>/);
+    expect(html).not.toContain('name="projectId"');
+    expect(tools).not.toContain('List projects');
   });
 
   it('omits Read and write when the OAuth ceiling is read-only', () => {
@@ -457,40 +454,6 @@ describe('renderConsentHtml', () => {
     expect(html).toContain('Read only');
     expect(html).not.toContain('class="scope-checkbox"');
     expect(html).toContain('name="scopes" value="read"');
-  });
-
-  it('shows a project ID field error', () => {
-    const html = renderConsentHtml({
-      client,
-      identity: { kind: 'registered' },
-      redirectUri: 'http://127.0.0.1:1/callback',
-      state: 'abc',
-      mode: 'editable',
-      writeChecked: false,
-      showWriteControl: true,
-      grant: DEFAULT_GRANT,
-      fieldError: {
-        field: 'projectId',
-        message: 'Enter the project ID this connection should use.',
-      },
-      formState: {
-        projectMode: 'one',
-        projectId: '',
-        roleName: '',
-        categories: ['querying', 'schema'],
-        writeChecked: false,
-        secrets: 'setup',
-      },
-    });
-
-    expect(html).toContain('Enter the project ID this connection should use.');
-    expect(html).toContain(
-      '<input type="hidden" name="scopes" value="read" disabled />',
-    );
-    expect(html).toContain('aria-invalid="true"');
-    expect(html).toContain('autofocus');
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('data-category-summary>2/13 selected · ');
   });
 
   it('renders an empty optional Postgres role field on editable consent', () => {
@@ -546,7 +509,6 @@ describe('renderConsentHtml', () => {
       fieldError: { field: 'roleName', message: 'Enter one Postgres role.' },
       formState: {
         projectMode: 'all',
-        projectId: '',
         roleName: '"><script>x</script>',
         categories: ['querying'],
         writeChecked: false,
@@ -577,7 +539,6 @@ describe('renderConsentHtml', () => {
         grant: DEFAULT_GRANT,
         formState: {
           projectMode: 'all',
-          projectId: '',
           roleName,
           categories: ['querying', 'branches'],
           writeChecked: true,

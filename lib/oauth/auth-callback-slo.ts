@@ -26,6 +26,12 @@ import type { DownstreamAuthRequest } from '../../mcp/oauth/downstream-auth-requ
  *                                or expired (ttl.auth_code, 10m default).
  *                                Mirrors the refresh SLO's same-named
  *                                bucket; system worked as designed.
+ *  - `correct_project_inaccessible`
+ *                                The resource URL's `projectId` names a
+ *                                project the signed-in account cannot open
+ *                                (Neon 403/404). The user's configuration
+ *                                is wrong and the client is told with
+ *                                `invalid_target`; system worked as designed.
  *  - `correct_chatgpt_invalid_request`
  *                                Hydra `invalid_request` on a flow whose
  *                                downstream `redirect_uri` is hosted at
@@ -82,6 +88,7 @@ type AuthCallbackOutcome =
   | 'correct_consent_expired'
   | 'correct_csrf_mismatch'
   | 'correct_invalid_grant'
+  | 'correct_project_inaccessible'
   | 'correct_chatgpt_invalid_request'
   | 'upstream_unmapped_error'
   | 'upstream_5xx'

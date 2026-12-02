@@ -101,7 +101,7 @@ export const codeExchange = Effect.fnUntraced(function* (input: {
     return restartAnswer();
   }
 
-  const { client, approved } = consumed.value;
+  const { client, approved, browserSecret } = consumed.value;
   const { clientId } = approved.request;
   const browser = yield* oauthBrowserRequest;
   const currentUrl = withHttps(browser.url);
@@ -126,6 +126,7 @@ export const codeExchange = Effect.fnUntraced(function* (input: {
   return yield* issueAuthorizationCode({
     startedAt,
     state,
+    browserSecret,
     client: client.value,
     approved,
     tokens,

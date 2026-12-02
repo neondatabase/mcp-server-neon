@@ -107,7 +107,7 @@ const redirectPage = (answer: FlowAnswer, location: string) => {
     return Effect.succeed(renderFlowAnswer(answer));
   }
 
-  const error = answer.context.value.relayedError;
+  const { relayedError: error, message } = answer.context.value;
   const temporary = error !== undefined && TEMPORARY_ERRORS.has(error);
 
   return completionPage({
@@ -115,7 +115,7 @@ const redirectPage = (answer: FlowAnswer, location: string) => {
     status: 200,
     props: {
       outcome: error === undefined ? 'success' : failureOutcome(error),
-      message: temporary ? SERVER_FAILURE_MESSAGE : undefined,
+      message: message ?? (temporary ? SERVER_FAILURE_MESSAGE : undefined),
       returnUrl: appRedirect.href,
     },
   });

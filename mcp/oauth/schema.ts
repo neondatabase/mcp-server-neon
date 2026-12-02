@@ -54,6 +54,9 @@ export const authTransactions = mcpauth.table(
     resourceReadOnlyHard: boolean('resource_read_only_hard').notNull(),
     approvedGrant: jsonb('approved_grant'),
     approvedScopes: jsonb('approved_scopes'),
+    // The upstream sign-in of a `choosing_project` transaction, sealed with
+    // the browser binding.
+    signIn: text('sign_in'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -61,7 +64,7 @@ export const authTransactions = mcpauth.table(
   (table) => [
     check(
       'auth_transactions_status_check',
-      sql`${table.status} IN ('pending', 'approved')`,
+      sql`${table.status} IN ('pending', 'approved', 'approved_choose_project', 'choosing_project')`,
     ),
     check(
       'auth_transactions_consent_mode_check',

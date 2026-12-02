@@ -1,10 +1,8 @@
-import { createNeonClient, raw } from '@neon/sdk';
+import { raw } from '@neon/sdk';
 import type { AuthDetailsResponse } from '@neon/sdk';
-import { make, toNeonEffectError } from '@neon/effect';
 import type { NeonEffectError } from '@neon/effect';
-import { Context, Effect, Layer, Predicate, Redacted, Result } from 'effect';
-import { NEON_API_HOST } from '../constants';
-import { fetchAsMcpServer } from '../neon-client';
+import { Context, Effect, Layer, Predicate, Result } from 'effect';
+import type { Option, Redacted } from 'effect';
 import {
   isProjectScopedKeyRejection,
   orgAccount,
@@ -14,7 +12,10 @@ import {
   userAccount,
 } from './account';
 import type { NeonAccount } from './account';
+import { effectClient, rawCall } from './neon-api-call';
 import { NoDefaultOrganization } from './no-default-organization';
+import { project, projects } from './neon-projects';
+import type { ListedProject, ProjectGroup } from './neon-projects';
 
 type Credentials = { readonly apiKey: Redacted.Redacted };
 
@@ -24,38 +25,6 @@ type OrganizationQuery = Credentials & {
 };
 
 type AccountsError = NeonEffectError | NoDefaultOrganization;
-
-const clientConfig = (apiKey: Redacted.Redacted) => ({
-  apiKey: Redacted.value(apiKey),
-  baseUrl: NEON_API_HOST,
-  fetch: fetchAsMcpServer,
-});
-
-// Throws on an invalid key, inside the Effect that calls it, as a defect.
-const effectClient = (apiKey: Redacted.Redacted) => {
-  const config = clientConfig(apiKey);
-
-  return make(config);
-};
-
-// `@neon/effect` drops the SDK's raw client, and auth details and the org read
-// have only raw calls; these go through `toNeonEffectError` like its methods.
-const rawCall = <A>(
-  apiKey: Redacted.Redacted,
-  call: (
-    client: ReturnType<typeof createNeonClient>['client'],
-    signal: AbortSignal,
-  ) => Promise<A>,
-) =>
-  Effect.tryPromise({
-    try: async (signal) =>
-      call(
-        createNeonClient({ ...clientConfig(apiKey), throwOnError: true })
-          .client,
-        signal,
-      ),
-    catch: toNeonEffectError,
-  });
 
 /** A key Neon rejects (4xx) or a call the SDK refuses is the caller's mistake. */
 export const isNeonCallerMistake = (error: NeonEffectError): boolean =>
@@ -191,9 +160,26 @@ export class NeonAccounts extends Context.Service<
       { readonly id: string },
       NeonEffectError | NoDefaultOrganization
     >;
+    /**
+     * The projects the account can pick, grouped by organization, then the
+     * ones shared with it; groups without projects are left out.
+     */
+    readonly projects: (
+      input: Credentials & { readonly search?: string },
+    ) => Effect.Effect<readonly ProjectGroup[], NeonEffectError>;
+    /** The project, or none when the account cannot access it (403 or 404). */
+    readonly project: (
+      input: Credentials & { readonly projectId: string },
+    ) => Effect.Effect<Option.Option<ListedProject>, NeonEffectError>;
   }
 >()('@neondatabase/mcp-server-neon/mcp/server/neon-accounts/NeonAccounts', {
-  make: Effect.succeed({ authDetails, account, organization }),
+  make: Effect.succeed({
+    authDetails,
+    account,
+    organization,
+    projects,
+    project,
+  }),
 }) {
   static readonly layer = Layer.effect(this, this.make);
 }

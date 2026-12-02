@@ -777,13 +777,13 @@ describe('/api/authorize route integration', () => {
     const html = await response.text();
     expect(html).toContain('Enter one Postgres role name');
     expect(html).toContain('value="app-reader"');
-    expect(html).toContain('value="proj-kept"');
+    expect(html).toMatch(/name="projectMode" value="one" checked/u);
     expect(await authTransactions.getById(state)).toMatchObject({
       status: 'pending',
     });
   });
 
-  it('keeps the entered role when the project ID is missing', async () => {
+  it('approves One project without an ID for the picker after sign-in, keeping the role', async () => {
     const getResponse = await app.handler(buildAuthorizeRequest());
     const state = extractState(await getResponse.text());
     const response = await postAuthorize({
@@ -792,15 +792,16 @@ describe('/api/authorize route integration', () => {
       fields: [
         ['action', 'approve'],
         ['projectMode', 'one'],
-        ['projectId', ''],
         ['roleName', 'app_reader'],
         ['scopes', 'read'],
       ],
     });
-    expect(response.status).toBe(200);
-    const html = await response.text();
-    expect(html).toContain('Enter the project ID this connection should use.');
-    expect(html).toContain('value="app_reader"');
+    expect(response.status).toBe(303);
+    expect(await authTransactions.getById(state)).toMatchObject({
+      status: 'approved',
+      projectChoice: 'choose',
+      approvedGrant: { projectId: null, scopes: [], roleName: 'app_reader' },
+    });
   });
 
   it('ignores a leftover project ID when All projects is selected', async () => {
@@ -1154,29 +1155,6 @@ describe('/api/authorize route integration', () => {
     expect(secondStored.approvedGrant.projectId).toBe('proj-two');
   });
 
-  it('re-renders a missing project ID with a field error', async () => {
-    const getResponse = await app.handler(buildAuthorizeRequest());
-    const state = extractState(await getResponse.text());
-    const response = await postAuthorize({
-      state,
-      cookie: cookieHeader(getResponse),
-      fields: [
-        ['action', 'approve'],
-        ['projectMode', 'one'],
-        ['projectId', ''],
-        ['scopes', 'read'],
-      ],
-    });
-    expect(response.status).toBe(200);
-    const html = await response.text();
-    expect(html).toContain('Enter the project ID this connection should use.');
-    expect(response.headers.get('X-Frame-Options')).toBe('DENY');
-    expect(await authTransactions.getById(state)).toMatchObject({
-      status: 'pending',
-    });
-    expect(response.headers.getSetCookie()).toEqual([]);
-  });
-
   it('redirects an alternate host to SERVER_HOST before creating a transaction', async () => {
     const params = new URLSearchParams({
       response_type: 'code',
@@ -1220,20 +1198,21 @@ describe('/api/authorize route integration', () => {
     expect(await authTransactions.getById(state)).toBeUndefined();
   });
 
-  it('cancels after a project ID field error', async () => {
+  it('cancels after a Postgres role field error', async () => {
     const getResponse = await app.handler(buildAuthorizeRequest());
     const state = extractState(await getResponse.text());
     const cookie = cookieHeader(getResponse);
-    await postAuthorize({
+    const rejected = await postAuthorize({
       state,
       cookie,
       fields: [
         ['action', 'approve'],
         ['projectMode', 'one'],
-        ['projectId', ''],
+        ['roleName', 'app-reader'],
         ['scopes', 'read'],
       ],
     });
+    expect(rejected.status).toBe(200);
     const response = await postAuthorize({
       state,
       cookie,

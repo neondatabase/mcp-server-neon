@@ -9,6 +9,7 @@ import { init } from '@sentry/node';
 import { Effect, Layer, Option, Predicate } from 'effect';
 import { HttpRouter } from 'effect/http';
 import he from 'he';
+import { z } from 'zod';
 import type { AuthorizationCode } from 'oauth2-server';
 import type {
   TokenEndpointResponse,
@@ -69,6 +70,7 @@ await vi.hoisted(async () => {
       '/api/v2/users/me',
       { id: 'user-1', name: 'User', last_name: '', email: 'user@example.com' },
     ],
+    ['/api/v2/projects/proj-123', { project: { id: 'proj-123', name: 'App' } }],
   ]);
 
   const api = createServer((req, res) => {
@@ -395,6 +397,68 @@ describe('/callback route integration', () => {
 
     expect(savedToken).toMatch(/"mcp_access_token":"nmcp_at_[\w-]{43}"/u);
     expect(savedToken).toMatch(/"mcp_refresh_token":"nmcp_rt_[\w-]{43}"/u);
+  });
+
+  it('answers invalid_target for a fixed project the signed-in account cannot open', async () => {
+    const seeded = await seedApproved({
+      request: {
+        ...REQUEST,
+        resource: 'https://mcp.neon.tech/mcp?projectId=proj-missing',
+      },
+      approvedGrant: { projectId: 'proj-missing', scopes: null },
+    });
+
+    const response = await app.handler(buildRequest(seeded.id, seeded.cookie));
+
+    expect(response.status).toBe(307);
+    expect(
+      Object.fromEntries(
+        new URL(z.string().parse(response.headers.get('location')))
+          .searchParams,
+      ),
+    ).toStrictEqual({
+      error: 'invalid_target',
+      error_description:
+        'The project in the connection URL is not available to the Neon account you signed in with.',
+      state: 'client-state',
+      iss: SERVER_HOST,
+    });
+    expect(app.savedCodes).toStrictEqual([]);
+    await expect(authTransactions.getById(seeded.id)).resolves.toBeUndefined();
+    expect(findSloLine('correct_project_inaccessible')).toBeDefined();
+  });
+
+  it('hands a One project approval to the project picker and keeps the browser binding', async () => {
+    const seeded = await seedApproved({
+      approvedGrant: { projectId: null, scopes: ['querying'] },
+      projectChoice: 'choose',
+    });
+
+    const response = await app.handler(buildRequest(seeded.id, seeded.cookie));
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(
+      `${SERVER_HOST}/api/authorize/project?state=${seeded.id}`,
+    );
+    expect(response.headers.getSetCookie()).toStrictEqual([]);
+    expect(app.savedCodes).toStrictEqual([]);
+    await expect(authTransactions.getById(seeded.id)).resolves.toMatchObject({
+      status: 'choosing_project',
+      approvedGrant: { projectId: null, scopes: ['querying'] },
+    });
+    expect(findSloLine()).toBeUndefined();
+
+    const sealed = await neon(z.string().parse(process.env.OAUTH_DATABASE_URL))`
+      SELECT sign_in FROM mcpauth.auth_transactions WHERE id = ${seeded.id}
+    `;
+
+    expect(JSON.stringify(sealed)).not.toContain('upstream-access');
+    expect(JSON.stringify(sealed)).not.toContain('upstream-refresh');
+
+    const replayed = await app.handler(buildRequest(seeded.id, seeded.cookie));
+
+    expect(replayed.status).toBe(400);
+    expect(app.exchanges).toHaveLength(1);
   });
 
   it('keeps the approved transaction when the client metadata document is unreadable, so the callback can be retried', async () => {

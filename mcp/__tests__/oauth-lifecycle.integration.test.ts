@@ -213,20 +213,51 @@ const answerHydra = (request: IncomingMessage, response: ServerResponse) => {
 
 const hydra = createHttpsServer(await selfSignedCertificate(), answerHydra);
 
+const ORG_PROJECT = { id: 'lifecycle-app-12345678', name: 'Lifecycle App' };
+const SHARED_PROJECT = { id: 'shared-db-87654321', name: 'Shared DB' };
+
 const NEON_ANSWERS = new Map<string, Json>([
   ['/api/v2/auth', { auth_method: 'oauth', account_id: USER.id }],
   ['/api/v2/users/me', USER],
   ['/api/v2/users/me/organizations', { organizations: [ORGANIZATION] }],
+  [`/api/v2/projects/${ORG_PROJECT.id}`, { project: ORG_PROJECT }],
+  [`/api/v2/projects/${SHARED_PROJECT.id}`, { project: SHARED_PROJECT }],
 ]);
 
-/** The bearer of every Neon API request, in order. */
+const matching = (projects: Json[], search: string | null) =>
+  projects.filter(
+    (project) => search === null || JSON.stringify(project).includes(search),
+  );
+
+// The project lists the picker reads, filtered like Neon's `search`.
+const projectList = (url: URL): Json | undefined => {
+  const search = url.searchParams.get('search');
+
+  if (url.pathname === '/api/v2/projects/shared') {
+    return { projects: matching([SHARED_PROJECT], search) };
+  }
+
+  if (
+    url.pathname === '/api/v2/projects' &&
+    url.searchParams.get('org_id') === ORGANIZATION.id
+  ) {
+    return { projects: matching([ORG_PROJECT], search) };
+  }
+
+  return undefined;
+};
+
+/** The bearer and URL of every Neon API request, in order. */
 const neonBearers: string[] = [];
+const neonRequests: URL[] = [];
 
 const neonApi = createHttpServer((request, response) => {
   const bearer = request.headers.authorization?.replace(/^Bearer /u, '') ?? '';
-  const answer = NEON_ANSWERS.get(request.url?.split('?')[0] ?? '');
+  const url = new URL(request.url ?? '/', 'http://neon.test');
+  const answer = NEON_ANSWERS.get(url.pathname) ?? projectList(url);
 
   neonBearers.push(bearer);
+  neonRequests.push(url);
 
   if (!upstream.liveAccessTokens.has(bearer)) {
     json(response, 401, { message: 'authentication required' });
@@ -356,7 +387,7 @@ const register = async () => {
   return Registration.parse(await response.json());
 };
 
-const authorize = async (clientId: string) => {
+const authorize = async (clientId: string, resource = `${SERVER_HOST}/mcp`) => {
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,
@@ -365,7 +396,7 @@ const authorize = async (clientId: string) => {
     state: CLIENT_STATE,
     code_challenge: CODE_CHALLENGE,
     code_challenge_method: 'S256',
-    resource: `${SERVER_HOST}/mcp`,
+    resource,
   });
 
   return app.handler(
@@ -417,6 +448,79 @@ const listOrganizations = async (accessToken: string) => {
   const organizations: unknown = JSON.parse(result.content[0].text);
 
   return organizations;
+};
+
+const transactionIdOf = async (consent: Response) =>
+  z
+    .string()
+    .parse(
+      /<input type="hidden" name="state" value="(?<id>[0-9a-f]{32})"/u.exec(
+        await consent.text(),
+      )?.groups?.id,
+    );
+
+/** Consent, upstream sign-in, and /callback for one authorization. */
+const signIn = async (input: {
+  readonly resource?: string;
+  readonly fields: [string, string][];
+}) => {
+  const client = await register();
+  const consent = await authorize(client.client_id, input.resource);
+  const transactionId = await transactionIdOf(consent);
+  const cookie = cookiesOf(consent);
+
+  const approval = await formPost(
+    '/api/authorize',
+    [['state', transactionId], ['action', 'approve'], ...input.fields],
+    cookie,
+  );
+
+  expect(approval.status).toBe(303);
+
+  const upstreamLogin = await fetch(locationOf(approval), {
+    redirect: 'manual',
+  });
+
+  const callback = await app.handler(
+    new Request(locationOf(upstreamLogin), { headers: { cookie } }),
+  );
+
+  return { client, transactionId, cookie, callback };
+};
+
+const picker = async (input: {
+  readonly transactionId: string;
+  readonly cookie?: string;
+  readonly search?: string;
+}) => {
+  const query = new URLSearchParams({ state: input.transactionId });
+
+  if (input.search !== undefined) {
+    query.set('search', input.search);
+  }
+
+  return app.handler(
+    new Request(`${SERVER_HOST}/api/authorize/project?${query.toString()}`, {
+      headers: input.cookie === undefined ? {} : { cookie: input.cookie },
+    }),
+  );
+};
+
+const PROJECT_SCOPED_FIELDS: [string, string][] = [
+  ['projectMode', 'one'],
+  ['category', 'querying'],
+  ['category', 'projects'],
+  ['scopes', 'read'],
+  ['scopes', 'write'],
+];
+
+const listedToolNames = async (accessToken: string) => {
+  const listed = await mcpRequest(accessToken, { method: 'tools/list' });
+
+  return z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(await rpcResultOf(listed))
+    .tools.map(({ name }) => name);
 };
 
 describe('OAuth connection lifecycle', () => {
@@ -680,5 +784,206 @@ describe('OAuth connection lifecycle', () => {
     expect(afterRevoke.headers.get('www-authenticate')).toContain(
       'error="invalid_token"',
     );
+  }, 60_000);
+
+  it('picks one project after the upstream sign-in, then exchanges, scopes tools, and refreshes', async () => {
+    const { client, transactionId, cookie, callback } = await signIn({
+      fields: PROJECT_SCOPED_FIELDS,
+    });
+
+    expect(callback.status).toBe(303);
+    expect(callback.headers.get('location')).toBe(
+      `${SERVER_HOST}/api/authorize/project?state=${transactionId}`,
+    );
+    expect(callback.headers.getSetCookie()).toStrictEqual([]);
+
+    const upstreamSignIn = UpstreamSignIn.parse(upstream.tokenAnswers.at(-1));
+    const listed = await picker({ transactionId, cookie });
+    const page = await listed.text();
+
+    expect(listed.status).toBe(200);
+    expect(listed.headers.get('x-frame-options')).toBe('DENY');
+    expect(page).toContain('Choose a project for Lifecycle Test');
+    expect(page).toContain(`Signed in to Neon as <strong>${USER.email}`);
+    expect(page).toContain(`<legend>${ORGANIZATION.name}</legend>`);
+    expect(page).toContain('<legend>Shared with you</legend>');
+    expect(page).toContain(`value="${ORG_PROJECT.id}"`);
+    expect(page).toContain(`value="${SHARED_PROJECT.id}"`);
+    expect(page).not.toContain(upstreamSignIn.access_token);
+    expect(page).not.toContain(upstreamSignIn.refresh_token);
+
+    neonRequests.length = 0;
+
+    const searchedPage = await picker({
+      transactionId,
+      cookie,
+      search: 'Shared',
+    });
+
+    const searched = await searchedPage.text();
+
+    expect(searched).toContain(`value="${SHARED_PROJECT.id}"`);
+    expect(searched).not.toContain(`value="${ORG_PROJECT.id}"`);
+    expect(
+      neonRequests
+        .values()
+        .filter(({ pathname }) => pathname.startsWith('/api/v2/projects'))
+        .map(({ searchParams }) => searchParams.get('search'))
+        .toArray(),
+    ).toStrictEqual(['Shared', 'Shared']);
+
+    await expect(picker({ transactionId })).resolves.toHaveProperty(
+      'status',
+      400,
+    );
+
+    const outOfReach = await formPost(
+      '/api/authorize/project',
+      [
+        ['state', transactionId],
+        ['action', 'approve'],
+        ['projectId', 'elsewhere-00000000'],
+      ],
+      cookie,
+    );
+
+    expect(outOfReach.status).toBe(400);
+    await expect(outOfReach.text()).resolves.toContain(
+      `Project elsewhere-00000000 is not available to ${USER.email}.`,
+    );
+    await expect(
+      authTransactions.getById(transactionId),
+    ).resolves.toMatchObject({ status: 'choosing_project' });
+
+    const chosen = await formPost(
+      '/api/authorize/project',
+      [
+        ['state', transactionId],
+        ['action', 'approve'],
+        ['projectId', ORG_PROJECT.id],
+      ],
+      cookie,
+    );
+
+    expect(chosen.status).toBe(303);
+
+    const clientRedirect = locationOf(chosen);
+
+    expect(clientRedirect.origin + clientRedirect.pathname).toBe(
+      CLIENT_REDIRECT_URI,
+    );
+    expect(clientRedirect.searchParams.get('state')).toBe(CLIENT_STATE);
+    expect(clientRedirect.searchParams.get('iss')).toBe(SERVER_HOST);
+    expect(chosen.headers.getSetCookie()).toContain(
+      `__Host-neon_mcp_at_${transactionId}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`,
+    );
+    await expect(
+      authTransactions.getById(transactionId),
+    ).resolves.toBeUndefined();
+
+    const exchanged = await formPost('/api/token', {
+      grant_type: 'authorization_code',
+      code: z.string().parse(clientRedirect.searchParams.get('code')),
+      redirect_uri: CLIENT_REDIRECT_URI,
+      client_id: client.client_id,
+      client_secret: client.client_secret,
+      code_verifier: CODE_VERIFIER,
+    });
+
+    expect(exchanged.status).toBe(200);
+
+    const pair = TokenPair.parse(await exchanged.json());
+
+    const scopedGrant = {
+      projectId: ORG_PROJECT.id,
+      scopes: ['querying', 'projects'],
+    };
+
+    expect(pair.scope).toBe('read write');
+    await expect(
+      model.getAccessToken(pair.access_token),
+    ).resolves.toMatchObject({
+      upstreamAccessToken: upstreamSignIn.access_token,
+      grant: scopedGrant,
+    });
+
+    const tools = await listedToolNames(pair.access_token);
+
+    expect(tools).toContain('run_sql');
+    expect(tools).not.toContain('list_projects');
+
+    const refreshed = await formPost('/api/token', {
+      grant_type: 'refresh_token',
+      refresh_token: pair.refresh_token,
+      client_id: client.client_id,
+      client_secret: client.client_secret,
+    });
+
+    const rotated = TokenPair.parse(await refreshed.json());
+
+    await expect(
+      model.getAccessToken(rotated.access_token),
+    ).resolves.toMatchObject({ grant: scopedGrant });
+  }, 60_000);
+
+  it('cancels on the project picker', async () => {
+    const { transactionId, cookie } = await signIn({
+      fields: PROJECT_SCOPED_FIELDS,
+    });
+
+    const cancelled = await formPost(
+      '/api/authorize/project',
+      [
+        ['state', transactionId],
+        ['action', 'cancel'],
+      ],
+      cookie,
+    );
+
+    expect(cancelled.status).toBe(303);
+    expect(
+      Object.fromEntries(locationOf(cancelled).searchParams),
+    ).toStrictEqual({
+      error: 'access_denied',
+      state: CLIENT_STATE,
+      iss: SERVER_HOST,
+    });
+    await expect(
+      authTransactions.getById(transactionId),
+    ).resolves.toBeUndefined();
+  }, 60_000);
+
+  it('checks a projectId from the connection URL against the signed-in account', async () => {
+    const reachable = await signIn({
+      resource: `${SERVER_HOST}/mcp?projectId=${ORG_PROJECT.id}`,
+      fields: [],
+    });
+
+    expect(reachable.callback.status).toBe(307);
+    await expect(
+      model.getAuthorizationCode(
+        z
+          .string()
+          .parse(locationOf(reachable.callback).searchParams.get('code')),
+      ),
+    ).resolves.toMatchObject({
+      grant: { projectId: ORG_PROJECT.id, scopes: null },
+    });
+
+    const unreachable = await signIn({
+      resource: `${SERVER_HOST}/mcp?projectId=typo-00000000`,
+      fields: [],
+    });
+
+    const redirect = locationOf(unreachable.callback);
+
+    expect(unreachable.callback.status).toBe(307);
+    expect(redirect.origin + redirect.pathname).toBe(CLIENT_REDIRECT_URI);
+    expect(redirect.searchParams.get('error')).toBe('invalid_target');
+    expect(redirect.searchParams.get('code')).toBeNull();
+    expect(redirect.searchParams.get('state')).toBe(CLIENT_STATE);
+    await expect(
+      authTransactions.getById(unreachable.transactionId),
+    ).resolves.toBeUndefined();
   }, 60_000);
 });

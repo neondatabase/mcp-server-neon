@@ -15,6 +15,8 @@ export type CompletionContext = {
    * redirect: the client chose its redirect_uri, query string included.
    */
   readonly relayedError?: string;
+  /** What the completion page says went wrong. Written by the flow, never from the request. */
+  readonly message?: string;
   /** Failed before the one-time transaction was used up, so a reload can retry. */
   readonly retryable?: boolean;
 };

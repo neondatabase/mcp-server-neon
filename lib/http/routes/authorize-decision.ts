@@ -55,7 +55,6 @@ export const invalidSubmission = Effect.fnUntraced(function* (input: {
     fieldError: { field: error.field, message: error.message },
     formState: {
       projectMode: selection.projectMode,
-      projectId: selection.projectId,
       roleName: selection.roleName,
       categories: selection.categories,
       writeChecked: selection.grantWrite,
@@ -69,6 +68,26 @@ type Approval = Extract<
   { action: 'approve' }
 >;
 
+/** The grant, OAuth scopes, and project choice the user approved. */
+const approvedOf = (pending: PendingAuthTransaction, approval: Approval) =>
+  approval.confirmation
+    ? {
+        ...confirmationApproval({
+          resourceGrant: pending.resourceGrant,
+          requestScopes: pending.request.scope,
+          resourceReadOnlyHard: pending.resourceReadOnlyHard,
+        }),
+        projectChoice: 'fixed' as const,
+      }
+    : {
+        grant: approval.selection.grant,
+        scopes: issuedOauthScopes({
+          requestedScopes: pending.request.scope,
+          grantWrite: approval.selection.grantWrite,
+        }),
+        projectChoice: approval.selection.projectChoice,
+      };
+
 /** Records the approved grant and sends the browser to upstream login. */
 export const approve = Effect.fnUntraced(function* (input: {
   readonly pending: PendingAuthTransaction;
@@ -77,19 +96,11 @@ export const approve = Effect.fnUntraced(function* (input: {
 }) {
   const { pending, approval, browserSecret } = input;
 
-  const { grant: approvedGrant, scopes: approvedScopes } = approval.confirmation
-    ? confirmationApproval({
-        resourceGrant: pending.resourceGrant,
-        requestScopes: pending.request.scope,
-        resourceReadOnlyHard: pending.resourceReadOnlyHard,
-      })
-    : {
-        grant: approval.selection.grant,
-        scopes: issuedOauthScopes({
-          requestedScopes: pending.request.scope,
-          grantWrite: approval.selection.grantWrite,
-        }),
-      };
+  const {
+    grant: approvedGrant,
+    scopes: approvedScopes,
+    projectChoice,
+  } = approvedOf(pending, approval);
 
   const transactions = yield* AuthTransactions;
 
@@ -98,6 +109,7 @@ export const approve = Effect.fnUntraced(function* (input: {
     browserSecret,
     approvedGrant,
     approvedScopes,
+    projectChoice,
   });
 
   if (Option.isNone(approved)) {

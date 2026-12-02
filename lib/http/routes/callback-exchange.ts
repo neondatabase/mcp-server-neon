@@ -82,7 +82,7 @@ export const consumeApprovedTransaction = Effect.fnUntraced(function* (input: {
     return Option.none();
   }
 
-  return Option.some({ client, approved: approved.value });
+  return Option.some({ client, approved: approved.value, browserSecret });
 });
 
 /** Logs and classifies a failed exchange, then fails the step. */
