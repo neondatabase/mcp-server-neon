@@ -1111,12 +1111,10 @@
     "unicorn(prefer-event-target)": 1
   },
   "mcp/oauth/model.ts": {
-    "anti-slop(no-runtime-typeof)": 1,
     "anti-slop(require-readable-spacing)": 9,
     "effecttsgo(unnecessary-arrow-block)": 10,
     "eslint(arrow-body-style)": 10,
     "eslint(curly)": 1,
-    "typescript(consistent-type-imports)": 1,
     "typescript(prefer-readonly)": 2,
     "typescript(promise-function-async)": 2
   },

@@ -24,8 +24,12 @@ const { SERVER_HOST } = await import('../../lib/config');
 
 const { model } = await import('../oauth/model');
 
-const { getAuthorizationCodes, getClients, getRefreshTokens, getTokens } =
-  await import('../oauth/kv-store');
+const { withHashedSecret } = await import('../../lib/oauth/client-credentials');
+
+const { getClients } = await import('../oauth/kv-store');
+
+const { getAuthorizationCodes, getRefreshTokens, getTokens } =
+  await import('../oauth/secret-tables');
 
 // The pair from RFC 7636 Appendix B, so the challenge is not computed by the
 // code under test.
@@ -155,9 +159,9 @@ const tokensOf = (code: Issued) => ({
 
 // The rows exactly as stored, expiry included.
 const rows = async ({ code, accessToken, refreshToken }: Issued) => ({
-  code: await getAuthorizationCodes().get(code, { raw: true }),
-  token: await getTokens().get(accessToken, { raw: true }),
-  refreshToken: await getRefreshTokens().get(refreshToken, { raw: true }),
+  code: await getAuthorizationCodes().getEntry(code),
+  token: await getTokens().getEntry(accessToken),
+  refreshToken: await getRefreshTokens().getEntry(refreshToken),
 });
 
 const persisted = async (code: Issued) => ({
@@ -172,7 +176,8 @@ const grantOf = (code: Issued) => ({
     accessToken: code.accessToken,
     refreshToken: code.refreshToken,
     expires_at: code.accessTokenExpiresAt,
-    client,
+    // The client as the store holds it, which redemption copies onto the token.
+    client: withHashedSecret(client),
     user,
     scope: 'read write',
     grant,

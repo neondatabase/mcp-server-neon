@@ -14,6 +14,7 @@
     "start": "next start",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate-oauth-db.ts",
+    "db:move-legacy-rows": "tsx --env-file-if-exists=.env.local scripts/move-legacy-oauth-rows.ts",
     "lint": "tsx scripts/lint-ratchet.ts",
     "lint:shrink": "tsx scripts/lint-ratchet.ts --shrink",
     "lint:adopt": "tsx scripts/lint-ratchet.ts --adopt",
@@ -35,6 +36,7 @@
   },
   "dependencies": {
     "@effect/opentelemetry": "4.1.4",
+    "@keyv/serialize": "1.1.1",
     "@modelcontextprotocol/sdk": "1.25.3",
     "@modelcontextprotocol/server": "2.0.0",
     "@neon/effect": "0.5.12",

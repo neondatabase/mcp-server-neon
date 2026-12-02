@@ -54,7 +54,7 @@ const { POST } = await import('../../app/api/[transport]/route');
 
 const { SERVER_HOST } = await import('../../lib/config');
 
-const { getApiKeys } = await import('../oauth/kv-store');
+const { getApiKeys } = await import('../oauth/secret-tables');
 
 // What `waitUntil` from @vercel/functions hands the platform, collected so the
 // test can wait for the work that outlives the response.
@@ -122,7 +122,6 @@ describe('API-key cache', () => {
     await Promise.all(keepalives);
 
     await expect(getApiKeys().get(API_KEY)).resolves.toStrictEqual({
-      apiKey: API_KEY,
       authMethod: 'api_key_user',
       account: {
         id: ACCOUNT_ID,

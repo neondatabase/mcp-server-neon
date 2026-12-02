@@ -10,7 +10,7 @@ import {
 } from 'effect';
 import { Analytics } from '../analytics/analytics-service';
 import { runAfterResponse } from '../../lib/effect/runtime';
-import { getApiKeys } from '../oauth/kv-store';
+import { getApiKeys } from '../oauth/secret-tables';
 import type { ApiKeyRecord } from '../oauth/kv-store';
 import { isNeonCallerMistake, NeonAccounts } from '../server/neon-accounts';
 import { ApiKeyVerificationUnavailable } from './api-key-unavailable';
@@ -41,10 +41,9 @@ const cachedApiKey = (accessToken: string) =>
 
 // The response does not wait for the write; `waitUntil` keeps the function
 // alive until it settles.
-const cacheApiKey = (record: ApiKeyRecord) =>
+const cacheApiKey = (apiKey: string, record: ApiKeyRecord) =>
   Effect.tryPromise({
-    try: async () =>
-      getApiKeys().set(record.apiKey, record, API_KEY_CACHE_TTL_MS),
+    try: async () => getApiKeys().set(apiKey, record, API_KEY_CACHE_TTL_MS),
     catch: (cause) => ApiKeyCacheFailed.make({ cause }),
   }).pipe(
     Effect.catch(({ cause }) =>
@@ -80,14 +79,10 @@ const verification = Effect.fnUntraced(function* (accessToken: string) {
     params: { context: { authMethod: auth.auth_method } },
   });
 
-  const record: ApiKeyRecord = {
-    apiKey: accessToken,
-    authMethod: auth.auth_method,
-    account,
-  };
+  const record: ApiKeyRecord = { authMethod: auth.auth_method, account };
 
   yield* Effect.sync(() => {
-    runAfterResponse(cacheApiKey(record));
+    runAfterResponse(cacheApiKey(accessToken, record));
   });
   yield* Effect.logInfo('API key cache miss, verified and cached').pipe(
     Effect.annotateLogs({ accountId: account.id }),

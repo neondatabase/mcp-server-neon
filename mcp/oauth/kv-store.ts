@@ -1,12 +1,11 @@
 import { EventEmitter } from 'node:events';
 import pg from 'pg';
 import { logger } from '../utils/logger';
-import type { AuthorizationCode, Client, Token } from 'oauth2-server';
+import type { Client } from 'oauth2-server';
 import Keyv from 'keyv';
 import { AuthContext } from '../types/auth';
 import { AuthDetailsResponse } from '../neon-client';
 import { KvStoreWriteError } from './kv-store-write-error';
-import { assert } from '../../lib/assert';
 
 const SCHEMA = 'mcpauth';
 
@@ -99,6 +98,13 @@ export class PostgresStore extends EventEmitter {
     return (rowCount ?? 0) > 0;
   }
 
+  async query<Row extends pg.QueryResultRow>(
+    text: string,
+    values: unknown[],
+  ): Promise<pg.QueryResult<Row>> {
+    return getPool().query<Row>(text, values);
+  }
+
   async clear(): Promise<void> {
     await getPool().query(
       `DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`,
@@ -117,8 +123,6 @@ export class PostgresStore extends EventEmitter {
 type KvTable<T> = {
   readonly get: Keyv<T>['get'];
   readonly set: (key: string, value: T, ttl?: number) => Promise<void>;
-  /** Writes `value` with an absolute expiry, where `set` derives it from the clock. */
-  readonly setUntil: (key: string, value: T, expires: number) => Promise<void>;
   readonly delete: (key: string) => Promise<boolean>;
 };
 
@@ -143,17 +147,6 @@ const strictTable = <T>(
       }
     } finally {
       inst.off('error', capture);
-    }
-  },
-  setUntil: async (key, value, expires) => {
-    const { serialize } = inst;
-    assert(serialize, `${table} has no serializer`);
-    const row = await serialize({ value, expires });
-
-    try {
-      await store.set(inst._getKeyPrefix(key), row);
-    } catch (error) {
-      throw new KvStoreWriteError('set', table, { cause: error });
     }
   },
   delete: async (key) => {
@@ -183,23 +176,12 @@ const createLazyKeyv = <T>(table: string, errorLabel: string) => {
 };
 
 export const getClients = createLazyKeyv<Client>('clients', 'Clients');
-export const getTokens = createLazyKeyv<Token>('tokens', 'Tokens');
 
 export type RefreshToken = {
   refreshToken: string;
   refreshTokenExpiresAt?: Date | undefined;
   accessToken: string;
 };
-
-export const getRefreshTokens = createLazyKeyv<RefreshToken>(
-  'refresh_tokens',
-  'Refresh tokens',
-);
-
-export const getAuthorizationCodes = createLazyKeyv<AuthorizationCode>(
-  'authorization_codes',
-  'Authorization codes',
-);
 
 export type ClientRegisterHeadersRecord = {
   headers: Record<string, string>;
@@ -222,11 +204,6 @@ export type RefreshResult = {
   scope?: string | string[];
 };
 
-export const getRefreshResults = createLazyKeyv<RefreshResult>(
-  'refresh_results',
-  'Refresh results (cached refresh token exchange outcome)',
-);
-
 /**
  * Cached upstream rejection for a refresh token. Lets us short-circuit retry
  * storms (clients have been observed firing 100–500 retries in sub-second
@@ -241,15 +218,7 @@ export type RefreshFailure = {
   oauthErrorDescription?: string;
 };
 
-export const getRefreshFailures = createLazyKeyv<RefreshFailure>(
-  'refresh_failures',
-  'Refresh failures (cached dead refresh token rejections)',
-);
-
 export type ApiKeyRecord = {
-  apiKey: string;
   authMethod: AuthDetailsResponse['auth_method'];
   account: AuthContext['extra']['account'];
 };
-
-export const getApiKeys = createLazyKeyv<ApiKeyRecord>('api_keys', 'API keys');

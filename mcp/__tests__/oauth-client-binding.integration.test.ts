@@ -65,7 +65,7 @@ const other: TestClient = { id: `other-${randomUUID()}`, secret: 'other' };
 let tokenRoute: typeof import('../../app/api/token/route');
 let revokeRoute: typeof import('../../app/api/revoke/route');
 let model: typeof import('../oauth/model').model;
-let getRefreshResults: typeof import('../oauth/kv-store').getRefreshResults;
+let getRefreshResults: typeof import('../oauth/secret-tables').getRefreshResults;
 
 beforeAll(async () => {
   const databaseUrl = await ensureTestOauthDatabase();
@@ -75,7 +75,8 @@ beforeAll(async () => {
     stores.createPostgresRefreshLockStore(databaseUrl),
   );
   model = (await import('../oauth/model')).model;
-  getRefreshResults = (await import('../oauth/kv-store')).getRefreshResults;
+  getRefreshResults = (await import('../oauth/secret-tables'))
+    .getRefreshResults;
   tokenRoute = await import('../../app/api/token/route');
   revokeRoute = await import('../../app/api/revoke/route');
   for (const client of [owner, other]) {
@@ -236,7 +237,7 @@ describe('refresh token client binding', () => {
       await model.saveRefreshResult(key, row);
     }
     const expiry = async (key: string) =>
-      (await getRefreshResults().get(key, { raw: true }))?.expires;
+      (await getRefreshResults().getEntry(key))?.expires;
     const expiries = [await expiry(first), await expiry(secondToken)];
 
     expectRejected(await refresh(other, first));
@@ -733,7 +734,7 @@ describe('refresh token replay grace period', () => {
       7 * DAY_MS,
     );
 
-    const before = await getRefreshResults().get(first, { raw: true });
+    const before = await getRefreshResults().getEntry(first);
 
     advance(DAY_MS);
 
@@ -751,7 +752,7 @@ describe('refresh token replay grace period', () => {
       clock.mockRestore();
     }
 
-    const after = await getRefreshResults().get(first, { raw: true });
+    const after = await getRefreshResults().getEntry(first);
 
     expect(after?.value?.clientId).toBe(owner.id);
     expect(after?.expires).toBe(before?.expires);
