@@ -5,6 +5,11 @@ import { tagRequestMissingProtocolVersionHeader } from '../sentry/session';
 
 const PROTOCOL_VERSION_HEADER = 'mcp-protocol-version';
 
+// The one modern revision @modelcontextprotocol/server serves. It answers a
+// body naming any other version with -32022 whether or not the header is set,
+// and a body can name a version `Headers.set` throws on.
+const SERVED_VERSION = '2026-07-28';
+
 // The MCP handler answers an unparseable body with its own 400.
 const jsonBody = (req: Request) =>
   Effect.promise(async (): Promise<Option.Option<unknown>> => {
@@ -17,17 +22,17 @@ const jsonBody = (req: Request) =>
     }
   });
 
-/** The protocol version a 2026-07-28 request names in its `_meta` envelope. */
-const claimedVersion = (outcome: InboundClassificationOutcome) =>
-  outcome.kind === 'modern' && outcome.messageKind === 'request'
-    ? Option.fromUndefinedOr(outcome.classification.revision)
-    : Option.none<string>();
+const namesServedVersion = (outcome: InboundClassificationOutcome) =>
+  outcome.kind === 'modern' &&
+  outcome.messageKind === 'request' &&
+  outcome.classification.revision === SERVED_VERSION;
 
 /**
  * Sets `MCP-Protocol-Version` from the body on a 2026-07-28 request that
  * omits it. SEP-2243 requires the header on every such request and
  * @modelcontextprotocol/server rejects one without it, but some clients
- * don't send it. A request whose body names no version is passed on as is.
+ * don't send it. A request whose body names another version, or none, is
+ * passed on as is.
  */
 export const withProtocolVersionHeader = Effect.fnUntraced(function* <E, R>(
   req: Request,
@@ -36,15 +41,14 @@ export const withProtocolVersionHeader = Effect.fnUntraced(function* <E, R>(
   if (req.method === 'POST' && !req.headers.has(PROTOCOL_VERSION_HEADER)) {
     const body = yield* jsonBody(req);
 
-    const version = body.pipe(
-      Option.map((parsed) =>
+    const fill = Option.exists(body, (parsed) =>
+      namesServedVersion(
         classifyInboundRequest({ httpMethod: req.method, body: parsed }),
       ),
-      Option.flatMap(claimedVersion),
     );
 
-    if (Option.isSome(version)) {
-      req.headers.set(PROTOCOL_VERSION_HEADER, version.value);
+    if (fill) {
+      req.headers.set(PROTOCOL_VERSION_HEADER, SERVED_VERSION);
       yield* tagRequestMissingProtocolVersionHeader;
     }
   }

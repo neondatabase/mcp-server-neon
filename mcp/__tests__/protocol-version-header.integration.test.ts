@@ -206,6 +206,20 @@ describe('MCP-Protocol-Version and batches through the route', () => {
         headers: {},
         code: -32_020,
       },
+      {
+        reason: 'a version that cannot be a header value',
+        body: {
+          ...modernToolsList,
+          params: {
+            _meta: {
+              ...MODERN_META,
+              'io.modelcontextprotocol/protocolVersion': '2026\n07-28',
+            },
+          },
+        },
+        headers: { 'Mcp-Method': 'tools/list' },
+        code: -32_022,
+      },
     ])('is rejected for $reason', async ({ body, headers, code }) => {
       const res = await post(body, headers);
 
