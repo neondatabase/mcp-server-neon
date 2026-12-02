@@ -372,7 +372,7 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonNetworkError: Network error: no response received from the Neon API (UND_ERR_SOCKET)."
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (UND_ERR_SOCKET).\n\ndescribe_project got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment."
             }
           ],
           "isError": true,
@@ -402,7 +402,37 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonNetworkError: Network error: no response received from the Neon API (ECONNRESET)."
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (ECONNRESET).\n\ndescribe_project got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonNetworkError"
+    }
+  },
+  "network failure on a tool that changes resources": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-network"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (UND_ERR_SOCKET).\n\ncreate_branch got no response and may have taken effect, so the Neon MCP server did not run it again. Check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again."
             }
           ],
           "isError": true,
