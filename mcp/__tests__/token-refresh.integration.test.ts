@@ -1064,6 +1064,7 @@ describe.concurrent('Token refresh flow', () => {
           },
           { timeout: 25_000, interval: 200 },
         );
+        expect(requestsFor(old.refreshToken)).toHaveLength(1);
       }, 40_000);
     });
   });
