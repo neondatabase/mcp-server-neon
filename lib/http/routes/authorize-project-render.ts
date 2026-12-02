@@ -22,7 +22,6 @@ export const renderPicker = Effect.fnUntraced(function* (input: {
   readonly bound: BoundChoosing;
   readonly search: string;
   readonly fieldError?: string;
-  readonly selectedProjectId?: string;
 }) {
   const { bound, search, fieldError } = input;
   const store = yield* OAuthStore;
@@ -49,7 +48,6 @@ export const renderPicker = Effect.fnUntraced(function* (input: {
       search,
       listing: listed,
       fieldError,
-      selectedProjectId: input.selectedProjectId,
     },
     statusOf({ failed: listed.kind === 'failed', fieldError }),
   );

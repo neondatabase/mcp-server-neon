@@ -24,7 +24,6 @@ export type ProjectPickerProps = {
   /** The active search, empty when there is none. */
   readonly search: string;
   readonly listing: ProjectListing;
-  readonly selectedProjectId?: string;
   readonly fieldError?: string;
 };
 
@@ -56,24 +55,21 @@ const renderSearch = (props: ProjectPickerProps): string => {
 const renderGroup = (input: {
   readonly group: ProjectGroup;
   readonly index: number;
-  readonly props: ProjectPickerProps;
   readonly describedBy: string;
 }): string => {
-  const { group, index, props, describedBy } = input;
+  const { group, index, describedBy } = input;
 
   const options = group.projects
-    .map((project) => {
-      const checked = project.id === props.selectedProjectId ? ' checked' : '';
-
-      return `
+    .map(
+      (project) => `
           <label class="project-option">
-            <input type="radio" name="projectId" value="${he.escape(project.id)}" required${checked}${describedBy} />
+            <input type="radio" name="projectId" value="${he.escape(project.id)}" required${describedBy} />
             <span class="project-text">
               <span class="project-name">${he.escape(project.name)}</span>
               <span class="project-id">${he.escape(project.id)}</span>
             </span>
-          </label>`;
-    })
+          </label>`,
+    )
     .join('');
 
   const truncated = group.truncated
@@ -116,7 +112,7 @@ const renderList = (props: ProjectPickerProps): string => {
       : ' aria-describedby="project-error" aria-invalid="true"';
 
   return `${error}${groups
-    .map((group, index) => renderGroup({ group, index, props, describedBy }))
+    .map((group, index) => renderGroup({ group, index, describedBy }))
     .join('')}`;
 };
 

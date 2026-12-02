@@ -1,5 +1,6 @@
 import { Clock, Effect, Option } from 'effect';
 import { emitAuthCallbackSlo } from '../../oauth/auth-callback-slo';
+import { OAuthServerFault } from '../../oauth/oauth-server-fault';
 import { oauthErrorResponse } from '../oauth-error-response';
 import { restartResponse } from './authorize-consent';
 import { consentForm, readFormField } from './authorize-form';
@@ -41,7 +42,14 @@ const decision = Effect.fnUntraced(function* (startedAt: number) {
 export const pickerPost = Effect.gen(function* () {
   const startedAt = yield* Clock.currentTimeMillis;
 
+  // A defect, such as a sign-in that does not unseal, ends the flow like any
+  // other server failure, so it writes the SLO line too.
   return yield* decision(startedAt).pipe(
+    Effect.catchDefect((cause) =>
+      Effect.fail(
+        OAuthServerFault.make({ endpoint: 'authorize.project', cause }),
+      ),
+    ),
     Effect.tapError(() =>
       emitAuthCallbackSlo({
         outcome: 'internal_error',

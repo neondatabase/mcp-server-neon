@@ -25,7 +25,6 @@ const get = pickerGet.pipe(
 
 const post = pickerPost.pipe(
   Effect.catchTags({ ClientMetadataUnavailable: clientOutage }),
-  Effect.catchDefect(serverFault),
   Effect.withSpan('OAuthAuthorize.chooseProject'),
 );
 

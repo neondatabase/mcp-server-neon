@@ -111,10 +111,13 @@ export const projects = Effect.fn('NeonAccounts.projects')(function* (
   );
 });
 
-const isNoAccess = (error: NeonEffectError): boolean =>
-  'status' in error && (error.status === 403 || error.status === 404);
+// Neon answers 400 for a value that cannot be a project ID, such as a project
+// name, before it looks anything up.
+const isOutOfReach = (error: NeonEffectError): boolean =>
+  'status' in error &&
+  (error.status === 400 || error.status === 403 || error.status === 404);
 
-/** The project, or none when the account cannot access it (403 or 404). */
+/** The project, or none when the ID is malformed or out of reach (400, 403, 404). */
 export const project = (input: {
   readonly apiKey: Redacted.Redacted;
   readonly projectId: string;
@@ -131,7 +134,7 @@ export const project = (input: {
       ({ project: found }): Option.Option<ListedProject> =>
         Option.some({ id: found.id, name: found.name }),
     ),
-    Effect.catchIf(isNoAccess, (error) =>
+    Effect.catchIf(isOutOfReach, (error) =>
       Effect.annotateCurrentSpan('error.type', error._tag).pipe(
         Effect.as(Option.none<ListedProject>()),
       ),

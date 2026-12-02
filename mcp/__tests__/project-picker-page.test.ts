@@ -123,12 +123,12 @@ describe('renderProjectPickerHtml', () => {
 
   it('marks the choice invalid with the error', () => {
     const html = renderProjectPickerHtml(
-      props({ fieldError: 'Choose a project.', selectedProjectId: 'proj-0' }),
+      props({ fieldError: 'Choose a project.' }),
     );
 
     expect(html).toContain('id="project-error" role="alert">Choose a project.');
     expect(html).toContain(
-      'value="proj-0" required checked aria-describedby="project-error" aria-invalid="true"',
+      'value="proj-0" required aria-describedby="project-error" aria-invalid="true"',
     );
   });
 });

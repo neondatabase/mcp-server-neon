@@ -13,6 +13,7 @@ import { createServer as createHttpServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { text } from 'node:stream/consumers';
+import { neon } from '@neondatabase/serverless';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -247,6 +248,14 @@ const projectList = (url: URL): Json | undefined => {
   return undefined;
 };
 
+// Neon checks a project ID's shape before any lookup and answers 400.
+const malformedProjectId = (url: URL) => {
+  const id = /^\/api\/v2\/projects\/(?<id>[^/]+)$/u.exec(url.pathname)?.groups
+    ?.id;
+
+  return id !== undefined && !/^[a-z0-9-]{1,60}$/u.test(decodeURIComponent(id));
+};
+
 /** The bearer and URL of every Neon API request, in order. */
 const neonBearers: string[] = [];
 const neonRequests: URL[] = [];
@@ -261,6 +270,8 @@ const neonApi = createHttpServer((request, response) => {
 
   if (!upstream.liveAccessTokens.has(bearer)) {
     json(response, 401, { message: 'authentication required' });
+  } else if (malformedProjectId(url)) {
+    json(response, 400, { message: 'invalid input' });
   } else if (answer === undefined) {
     json(response, 404, { message: `no answer for ${request.url ?? ''}` });
   } else {
@@ -288,6 +299,13 @@ const { app } = await import('../../lib/http/app');
 const { mcpApp } = await import('../../lib/http/mcp-app');
 const { model } = await import('../oauth/model');
 const { authTransactions } = await import('../oauth/auth-transaction-store');
+const { logger } = await import('../utils/logger');
+
+const logged: string[] = [];
+
+logger.on('data', (info: { message: string }) => {
+  logged.push(info.message);
+});
 
 const CLIENT_REDIRECT_URI = 'http://127.0.0.1:55667/callback';
 const CLIENT_STATE = `client-state-${crypto.randomUUID()}`;
@@ -985,5 +1003,83 @@ describe('OAuth connection lifecycle', () => {
     await expect(
       authTransactions.getById(unreachable.transactionId),
     ).resolves.toBeUndefined();
+
+    const projectName = await signIn({
+      resource: `${SERVER_HOST}/mcp?projectId=${encodeURIComponent(ORG_PROJECT.name)}`,
+      fields: [],
+    });
+
+    expect(projectName.callback.status).toBe(307);
+    expect(locationOf(projectName.callback).searchParams.get('error')).toBe(
+      'invalid_target',
+    );
+  }, 60_000);
+
+  it('restarts when Neon rejects the stored sign-in', async () => {
+    const { transactionId, cookie } = await signIn({
+      fields: PROJECT_SCOPED_FIELDS,
+    });
+
+    upstream.liveAccessTokens.delete(
+      UpstreamSignIn.parse(upstream.tokenAnswers.at(-1)).access_token,
+    );
+
+    const listed = await picker({ transactionId, cookie });
+
+    expect(listed.status).toBe(400);
+    await expect(listed.json()).resolves.toMatchObject({
+      error: 'invalid_request',
+    });
+
+    const approved = await formPost(
+      '/api/authorize/project',
+      [
+        ['state', transactionId],
+        ['action', 'approve'],
+        ['projectId', ORG_PROJECT.id],
+      ],
+      cookie,
+    );
+
+    expect(approved.status).toBe(400);
+  }, 60_000);
+
+  it('fails loudly on a sign-in that does not unseal with its binding', async () => {
+    const first = await signIn({ fields: PROJECT_SCOPED_FIELDS });
+    const second = await signIn({ fields: PROJECT_SCOPED_FIELDS });
+    const sql = neon(z.string().parse(process.env.OAUTH_DATABASE_URL));
+
+    await sql`
+      UPDATE mcpauth.auth_transactions
+      SET sign_in = (
+        SELECT sign_in FROM mcpauth.auth_transactions WHERE id = ${second.transactionId}
+      )
+      WHERE id = ${first.transactionId}
+    `;
+
+    const listed = await picker(first);
+
+    expect(listed.status).toBe(500);
+
+    logged.length = 0;
+
+    const approved = await formPost(
+      '/api/authorize/project',
+      [
+        ['state', first.transactionId],
+        ['action', 'approve'],
+        ['projectId', ORG_PROJECT.id],
+      ],
+      first.cookie,
+    );
+
+    expect(approved.status).toBe(500);
+    expect(
+      logged.filter((line) => line.startsWith('[SLO] auth-callback')),
+    ).toStrictEqual([
+      expect.stringMatching(
+        /^\[SLO\] auth-callback outcome=internal_error .*reason=project_picker/u,
+      ),
+    ]);
   }, 60_000);
 });

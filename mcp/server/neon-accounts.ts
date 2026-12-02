@@ -167,7 +167,7 @@ export class NeonAccounts extends Context.Service<
     readonly projects: (
       input: Credentials & { readonly search?: string },
     ) => Effect.Effect<readonly ProjectGroup[], NeonEffectError>;
-    /** The project, or none when the account cannot access it (403 or 404). */
+    /** The project, or none when the ID is malformed or out of reach (400, 403, 404). */
     readonly project: (
       input: Credentials & { readonly projectId: string },
     ) => Effect.Effect<Option.Option<ListedProject>, NeonEffectError>;

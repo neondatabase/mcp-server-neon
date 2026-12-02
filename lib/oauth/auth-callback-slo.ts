@@ -29,7 +29,7 @@ import type { DownstreamAuthRequest } from '../../mcp/oauth/downstream-auth-requ
  *  - `correct_project_inaccessible`
  *                                The resource URL's `projectId` names a
  *                                project the signed-in account cannot open
- *                                (Neon 403/404). The user's configuration
+ *                                (Neon 400/403/404). The user's configuration
  *                                is wrong and the client is told with
  *                                `invalid_target`; system worked as designed.
  *  - `correct_chatgpt_invalid_request`
