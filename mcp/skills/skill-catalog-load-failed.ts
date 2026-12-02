@@ -5,6 +5,12 @@ export class SkillCatalogLoadFailed extends Schema.TaggedError<
   SkillCatalogLoadFailed,
   { readonly brand: unique symbol }
 >()('SkillCatalogLoadFailed', {
-  errorName: Schema.String,
-  errorMessage: Schema.String,
-}) {}
+  cause: Schema.Unknown,
+}) {
+  override get message(): string {
+    const reason =
+      this.cause instanceof Error ? this.cause.message : String(this.cause);
+
+    return `The skill catalog could not be loaded: ${reason}`;
+  }
+}
