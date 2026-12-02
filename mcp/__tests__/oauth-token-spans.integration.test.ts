@@ -155,6 +155,12 @@ const TokenPair = z.object({
   expires_in: z.number(),
 });
 
+const CachedPair = z.object({
+  clientId: z.string(),
+  accessToken: z.string(),
+  refreshToken: z.string(),
+});
+
 const items = async (type: string) => {
   await flush(5000);
 
@@ -269,12 +275,16 @@ describe('POST /api/token spans and Sentry events', () => {
   it('rotates a refresh token with ok spans and the resolved client on the route span', async () => {
     const refreshToken = await seedRefreshToken();
     const eventsBefore = await errorEventCount();
+    const answer = rotated();
+
+    upstream.answer = async () => answer;
 
     const { response, name } = await refresh(refreshToken);
 
     expect(response.status).toBe(200);
 
     const pair = TokenPair.parse(await response.json());
+    const upstreamPair = TokenPair.parse({ ...answer.body, expires_in: 3600 });
 
     expect(upstream.received).toStrictEqual([refreshToken]);
     expect(upstream.clients).toStrictEqual([UPSTREAM_CLIENT]);
@@ -283,7 +293,7 @@ describe('POST /api/token spans and Sentry events', () => {
     ).resolves.toStrictEqual({
       refreshToken: pair.refresh_token,
       accessToken: pair.access_token,
-      upstreamRefreshToken: pair.refresh_token,
+      upstreamRefreshToken: upstreamPair.refresh_token,
     });
     await expect(model.getRefreshToken(refreshToken)).resolves.toBeUndefined();
 
@@ -440,27 +450,31 @@ describe('POST /api/token spans and Sentry events', () => {
     release.resolve(undefined);
     await pending;
 
-    const issued = TokenPair.parse({
+    const upstreamPair = TokenPair.parse({
       ...answer.body,
       expires_in: 3600,
     });
 
     await vi.waitFor(
       async () => {
+        const cached = CachedPair.parse(
+          await model.getRefreshResult(refreshToken),
+        );
+
         await expect(
-          model.getRefreshToken(issued.refresh_token),
+          model.getRefreshToken(cached.refreshToken),
         ).resolves.toStrictEqual({
-          refreshToken: issued.refresh_token,
-          accessToken: issued.access_token,
-          upstreamRefreshToken: issued.refresh_token,
+          refreshToken: cached.refreshToken,
+          accessToken: cached.accessToken,
+          upstreamRefreshToken: upstreamPair.refresh_token,
         });
       },
       { timeout: 10_000 },
     );
-    await expect(model.getRefreshResult(refreshToken)).resolves.toMatchObject({
-      clientId: client.id,
-      refreshToken: issued.refresh_token,
-    });
+
+    const issued = CachedPair.parse(await model.getRefreshResult(refreshToken));
+
+    expect(issued.clientId).toBe(client.id);
     await expect(model.getRefreshToken(refreshToken)).resolves.toBeUndefined();
 
     // The client that never saw the answer retries with the old token and
@@ -468,7 +482,7 @@ describe('POST /api/token spans and Sentry events', () => {
     const retry = await refresh(refreshToken);
     const replayed = TokenPair.parse(await retry.response.json());
 
-    expect(replayed.refresh_token).toBe(issued.refresh_token);
+    expect(replayed.refresh_token).toBe(issued.refreshToken);
     expect(upstream.received).toStrictEqual([refreshToken]);
   }, 30_000);
 });

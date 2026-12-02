@@ -388,6 +388,13 @@ describe('/callback route integration', () => {
         },
       }),
     );
+
+    const savedToken = JSON.stringify(
+      Option.getOrUndefined(await storedCode(response))?.token,
+    );
+
+    expect(savedToken).toMatch(/"mcp_access_token":"nmcp_at_[\w-]{43}"/u);
+    expect(savedToken).toMatch(/"mcp_refresh_token":"nmcp_rt_[\w-]{43}"/u);
   });
 
   it('keeps the approved transaction when the client metadata document is unreadable, so the callback can be retried', async () => {

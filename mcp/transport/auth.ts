@@ -140,9 +140,9 @@ const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
     return Option.none();
   }
 
-  // Our access tokens are Neon OAuth tokens, so they also pass the API-key
-  // check. Their grant and scope live only in the token store; building them
-  // from the URL here would drop what the user chose at consent.
+  // A Neon OAuth token, such as one issued before MCP tokens were opaque, passes
+  // the API-key check. Its grant lives only in the token store; a URL grant
+  // here would drop what the user chose at consent.
   if (apiKeyRecord === 'oauth') {
     const tokenLookupFailed = Result.isFailure(lookup);
 

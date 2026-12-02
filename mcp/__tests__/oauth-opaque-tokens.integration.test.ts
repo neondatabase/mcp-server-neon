@@ -1,10 +1,9 @@
 /**
- * Opaque MCP tokens (`nmcp_at_`, `nmcp_rt_`) keyed to stored upstream Neon
- * OAuth tokens work on this server, which still issues the upstream pair, so
- * tokens a later build issued survive a rollback to this one. Runs
- * /api/token, /api/revoke, and POST /mcp against the real OAuth Postgres
- * database, real openid-client exchanges with a local HTTPS stand-in for
- * Hydra, and a local Neon API that accepts only the access tokens that
+ * MCP clients receive opaque tokens from /api/token while the upstream Neon
+ * OAuth pair stays in the token store, and tokens issued before that keep
+ * working. Runs /api/token, /api/revoke, and POST /mcp against the real OAuth
+ * Postgres database, real openid-client exchanges with a local HTTPS stand-in
+ * for Hydra, and a local Neon API that accepts only the access tokens that
  * stand-in issued.
  */
 import { once } from 'node:events';
@@ -42,6 +41,8 @@ type HydraStandIn = {
   /** Every refresh token the token endpoint received. */
   readonly received: string[];
   rotate: boolean;
+  /** Returns the same refresh token when not rotating, instead of none. */
+  echo: boolean;
   readonly live: Set<string>;
 };
 
@@ -51,7 +52,12 @@ type NeonApiStandIn = {
   readonly accessTokens: Set<string>;
 };
 
-const hydra: HydraStandIn = { received: [], rotate: true, live: new Set() };
+const hydra: HydraStandIn = {
+  received: [],
+  rotate: true,
+  echo: false,
+  live: new Set(),
+};
 
 const neonApi: NeonApiStandIn = { bearers: [], accessTokens: new Set() };
 
@@ -99,6 +105,8 @@ const refreshUpstream = (refreshToken: string, res: ServerResponse) => {
   if (hydra.rotate) {
     hydra.live.delete(refreshToken);
     issued.refresh_token = issueUpstreamRefreshToken();
+  } else if (hydra.echo) {
+    issued.refresh_token = refreshToken;
   }
 
   json(res, 200, issued);
@@ -188,6 +196,15 @@ const { mintOpaqueAccessToken, mintOpaqueRefreshToken } =
 const { app } = await import('../../lib/http/app');
 const mcpRoute = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
+const { logger } = await import('../utils/logger');
+
+const MOVED_LOG = 'Moved an upstream refresh token onto opaque tokens';
+
+const logged: string[] = [];
+
+logger.on('data', (info: { readonly message: string }) => {
+  logged.push(info.message);
+});
 
 const client = {
   id: `opaque-tokens-${crypto.randomUUID()}`,
@@ -257,6 +274,13 @@ const saveCode = async (mcpPair: CodeTokens) => {
   return { authorizationCode, upstream, mcpPair };
 };
 
+/** An authorization code as /callback saves it: the upstream and opaque pair. */
+const seedCode = async () =>
+  saveCode({
+    mcp_access_token: mintOpaqueAccessToken(),
+    mcp_refresh_token: mintOpaqueRefreshToken(),
+  });
+
 const redeem = async (authorizationCode: string) =>
   form('/api/token', {
     grant_type: 'authorization_code',
@@ -264,42 +288,17 @@ const redeem = async (authorizationCode: string) =>
     redirect_uri: 'http://localhost/callback',
   });
 
-const redeemed = async (authorizationCode: string): Promise<TokenPair> => {
+/** Signs in: redeems a fresh code for an opaque pair. */
+const signIn = async () => {
+  const { authorizationCode, upstream, mcpPair } = await seedCode();
   const response = await redeem(authorizationCode);
 
   expect(response.status).toBe(200);
 
-  return TokenPair.parse(await response.json());
+  return { pair: TokenPair.parse(await response.json()), upstream, mcpPair };
 };
 
-/**
- * A pair as a build that issues opaque tokens saves it: opaque keys, with the
- * upstream pair in the records.
- */
-const seedOpaque = async () => {
-  const upstream = issueUpstreamPair();
-  const accessToken = mintOpaqueAccessToken();
-  const refreshToken = mintOpaqueRefreshToken();
-
-  await model.saveToken({
-    accessToken,
-    refreshToken,
-    upstreamAccessToken: upstream.accessToken,
-    expires_at: Date.now() + 3_600_000,
-    client: { id: client.id, grants: [] },
-    user: USER,
-    scope: 'read write',
-  });
-  await model.saveRefreshToken({
-    refreshToken,
-    accessToken,
-    upstreamRefreshToken: upstream.refreshToken,
-  });
-
-  return { accessToken, refreshToken, upstream };
-};
-
-/** A token pair as the token route saved it before the upstream fields. */
+/** A token pair as the token route saved it before tokens were opaque. */
 const seedLegacy = async () => {
   const upstream = issueUpstreamPair();
 
@@ -314,6 +313,31 @@ const seedLegacy = async () => {
   await model.saveRefreshToken({
     refreshToken: upstream.refreshToken,
     accessToken: upstream.accessToken,
+  });
+
+  return upstream;
+};
+
+/**
+ * A token pair as the build before this one saved it: keyed by the upstream
+ * pair it issued, with the upstream fields.
+ */
+const seedFromAcceptingBuild = async () => {
+  const upstream = issueUpstreamPair();
+
+  await model.saveToken({
+    accessToken: upstream.accessToken,
+    refreshToken: upstream.refreshToken,
+    upstreamAccessToken: upstream.accessToken,
+    expires_at: Date.now() + 3_600_000,
+    client: { id: client.id, grants: [] },
+    user: USER,
+    scope: 'read write',
+  });
+  await model.saveRefreshToken({
+    refreshToken: upstream.refreshToken,
+    accessToken: upstream.accessToken,
+    upstreamRefreshToken: upstream.refreshToken,
   });
 
   return upstream;
@@ -354,6 +378,16 @@ const storedToken = async (accessToken: string) => {
   }
 
   return stored;
+};
+
+const storedCode = async (authorizationCode: string) => {
+  const code = await model.getAuthorizationCode(authorizationCode);
+
+  if (code === undefined) {
+    throw new Error('The authorization code is not stored');
+  }
+
+  return code;
 };
 
 const describeProject = async (bearer: string) => {
@@ -404,7 +438,9 @@ describe('opaque MCP OAuth tokens', () => {
   beforeEach(() => {
     hydra.received.length = 0;
     hydra.rotate = true;
+    hydra.echo = false;
     neonApi.bearers.length = 0;
+    logged.length = 0;
   });
 
   afterAll(async () => {
@@ -417,49 +453,76 @@ describe('opaque MCP OAuth tokens', () => {
   });
 
   describe('authorization_code grant', () => {
-    it('issues the upstream pair and stores it as the upstream tokens', async () => {
-      const { authorizationCode, upstream } = await saveCode({});
-      const pair = await redeemed(authorizationCode);
+    it('issues tokens that differ from the upstream pair, which stays stored', async () => {
+      const { pair, upstream, mcpPair } = await signIn();
 
       expect([pair.access_token, pair.refresh_token]).toStrictEqual([
-        upstream.accessToken,
-        upstream.refreshToken,
+        mcpPair.mcp_access_token,
+        mcpPair.mcp_refresh_token,
       ]);
+
+      expect(pair.access_token).toMatch(/^nmcp_at_[\w-]{43}$/u);
+      expect(pair.refresh_token).toMatch(/^nmcp_rt_[\w-]{43}$/u);
+      expect(JSON.stringify(pair)).not.toContain(upstream.accessToken);
+      expect(JSON.stringify(pair)).not.toContain(upstream.refreshToken);
+      expect(pair.expires_in).toBeGreaterThan(3590);
+      expect(pair.expires_in).toBeLessThanOrEqual(3600);
+
       await expect(storedToken(pair.access_token)).resolves.toMatchObject({
+        accessToken: pair.access_token,
+        refreshToken: pair.refresh_token,
         upstreamAccessToken: upstream.accessToken,
       });
       await expect(
         model.getRefreshToken(pair.refresh_token),
       ).resolves.toStrictEqual({
-        refreshToken: upstream.refreshToken,
-        accessToken: upstream.accessToken,
+        refreshToken: pair.refresh_token,
+        accessToken: pair.access_token,
         upstreamRefreshToken: upstream.refreshToken,
       });
     });
 
-    it('issues the upstream pair for a code saved with an opaque pair', async () => {
-      const { authorizationCode, upstream } = await saveCode({
-        mcp_access_token: mintOpaqueAccessToken(),
-        mcp_refresh_token: mintOpaqueRefreshToken(),
-      });
+    it('gives two redemptions that both read the code before either consumed it the same pair', async () => {
+      const { authorizationCode } = await seedCode();
+      const code = await storedCode(authorizationCode);
+      const first = await redeem(authorizationCode);
 
-      const pair = await redeemed(authorizationCode);
+      await model.saveAuthorizationCode(code);
 
-      expect([pair.access_token, pair.refresh_token]).toStrictEqual([
-        upstream.accessToken,
-        upstream.refreshToken,
-      ]);
+      const second = await redeem(authorizationCode);
+
+      expect([first.status, second.status]).toStrictEqual([200, 200]);
+
+      const pairs = [
+        TokenPair.parse(await first.json()),
+        TokenPair.parse(await second.json()),
+      ].map(({ access_token, refresh_token }) => [access_token, refresh_token]);
+
+      expect(pairs[1]).toStrictEqual(pairs[0]);
     });
-  });
 
-  describe('an opaque access token', () => {
+    it('redeems a code saved before /callback minted opaque tokens', async () => {
+      const { authorizationCode, upstream } = await saveCode({});
+      const response = await redeem(authorizationCode);
+
+      expect(response.status).toBe(200);
+
+      const pair = TokenPair.parse(await response.json());
+
+      expect(pair.access_token).toMatch(/^nmcp_at_/u);
+      expect(pair.refresh_token).toMatch(/^nmcp_rt_/u);
+      await expect(storedToken(pair.access_token)).resolves.toMatchObject({
+        upstreamAccessToken: upstream.accessToken,
+      });
+    });
+
     it('calls the Neon API with the upstream access token, never the opaque one', async () => {
-      const { accessToken, upstream } = await seedOpaque();
+      const { pair, upstream } = await signIn();
 
-      await expectToolCallSucceeds(accessToken);
+      await expectToolCallSucceeds(pair.access_token);
 
       expect(neonApi.bearers).toContain(upstream.accessToken);
-      expect(neonApi.bearers).not.toContain(accessToken);
+      expect(neonApi.bearers).not.toContain(pair.access_token);
     });
 
     it('answers an unknown opaque bearer with invalid_token without asking the Neon API', async () => {
@@ -468,64 +531,68 @@ describe('opaque MCP OAuth tokens', () => {
       expect(neonApi.bearers).toStrictEqual([]);
     });
 
-    it('keeps an opaque refresh token sent as the bearer away from the Neon API', async () => {
-      const { refreshToken } = await seedOpaque();
+    it('keeps a refresh token sent as the bearer away from the Neon API', async () => {
+      const { pair } = await signIn();
 
-      await expectInvalidToken(refreshToken);
+      await expectInvalidToken(pair.refresh_token);
 
       expect(neonApi.bearers).toStrictEqual([]);
     });
 
-    it('answers invalid_token once it expires', async () => {
-      const { accessToken } = await seedOpaque();
+    it('answers invalid_token once the opaque access token expires', async () => {
+      const { pair } = await signIn();
 
       await model.saveToken({
-        ...(await storedToken(accessToken)),
+        ...(await storedToken(pair.access_token)),
         expires_at: Date.now() - 1000,
       });
 
-      await expectInvalidToken(accessToken);
+      await expectInvalidToken(pair.access_token);
       expect(neonApi.bearers).toStrictEqual([]);
     });
   });
 
-  describe('an opaque refresh token', () => {
-    it('refreshes the stored upstream token and issues the upstream pair', async () => {
-      const opaque = await seedOpaque();
+  describe('refresh_token grant', () => {
+    it('refreshes the stored upstream token and returns a new opaque pair', async () => {
+      const { pair, upstream } = await signIn();
 
-      const next = await refreshed(opaque.refreshToken);
+      const next = await refreshed(pair.refresh_token);
 
-      expect(hydra.received).toStrictEqual([opaque.upstream.refreshToken]);
-      expect(next.access_token).toMatch(/^upstream-at-/u);
-      expect(next.refresh_token).toMatch(/^upstream-rt-/u);
+      expect(hydra.received).toStrictEqual([upstream.refreshToken]);
+      expect(next.access_token).toMatch(/^nmcp_at_/u);
+      expect(next.refresh_token).toMatch(/^nmcp_rt_/u);
+      expect(next.access_token).not.toBe(pair.access_token);
+      expect(next.refresh_token).not.toBe(pair.refresh_token);
+      expect(next.expires_in).toBeGreaterThan(3590);
 
-      await expectInvalidToken(opaque.accessToken);
+      await expectInvalidToken(pair.access_token);
+      neonApi.bearers.length = 0;
       await expectToolCallSucceeds(next.access_token);
-      await expect(
-        model.getRefreshToken(opaque.refreshToken),
-      ).resolves.toBeUndefined();
+      expect(neonApi.bearers).not.toContain(upstream.accessToken);
+      expect(neonApi.bearers).not.toContain(next.access_token);
+      expect(logged).not.toContain(MOVED_LOG);
     });
 
-    it('stays with the client when upstream does not rotate its own', async () => {
+    it('keeps the refresh token when upstream does not rotate its own', async () => {
       hydra.rotate = false;
-      const opaque = await seedOpaque();
+      const { pair, upstream } = await signIn();
 
       vi.useFakeTimers({ toFake: ['Date'] });
 
       try {
-        const first = await refreshed(opaque.refreshToken);
+        const first = await refreshed(pair.refresh_token);
 
         // Past the replay grace period, so the same token goes upstream again.
         vi.setSystemTime(Date.now() + REPLAY_GRACE_MS + 60_000);
 
-        const second = await refreshed(opaque.refreshToken);
+        const second = await refreshed(pair.refresh_token);
 
-        expect(first.refresh_token).toBe(opaque.refreshToken);
-        expect(second.refresh_token).toBe(opaque.refreshToken);
-        expect(second.access_token).toMatch(/^upstream-at-/u);
+        expect(first.refresh_token).toBe(pair.refresh_token);
+        expect(second.refresh_token).toBe(pair.refresh_token);
+        expect(second.access_token).not.toBe(first.access_token);
         expect(hydra.received).toStrictEqual([
-          opaque.upstream.refreshToken,
-          opaque.upstream.refreshToken,
+          upstream.refreshToken,
+          upstream.refreshToken,
         ]);
         await expectToolCallSucceeds(second.access_token);
       } finally {
@@ -533,52 +600,18 @@ describe('opaque MCP OAuth tokens', () => {
       }
     });
 
-    it('replays a cached rotation that returned an opaque pair', async () => {
-      const rotated = mintOpaqueRefreshToken();
-      const issued = await seedOpaque();
+    it('keeps the refresh token when upstream returns the same one', async () => {
+      hydra.rotate = false;
+      hydra.echo = true;
+      const { pair, upstream } = await signIn();
 
-      await model.saveRefreshResult(rotated, {
-        clientId: client.id,
-        accessToken: issued.accessToken,
-        refreshToken: issued.refreshToken,
-        expiresAt: Date.now() + 3_600_000,
-        scope: 'read write',
-      });
+      const next = await refreshed(pair.refresh_token);
 
-      const replay = await refreshed(rotated);
-
-      expect([replay.access_token, replay.refresh_token]).toStrictEqual([
-        issued.accessToken,
-        issued.refreshToken,
-      ]);
-      expect(hydra.received).toStrictEqual([]);
-      await expectToolCallSucceeds(replay.access_token);
-
-      await refreshed(replay.refresh_token);
-
-      expect(hydra.received).toStrictEqual([issued.upstream.refreshToken]);
-    });
-
-    it('is revoked with its access token', async () => {
-      const opaque = await seedOpaque();
-
-      await revoke({
-        token: opaque.refreshToken,
-        token_type_hint: 'refresh_token',
-      });
-
-      await expectInvalidGrant(opaque.refreshToken);
-      await expectInvalidToken(opaque.accessToken);
-      expect(hydra.received).toStrictEqual([]);
-    });
-
-    it('leaves the opaque access token revocable on its own', async () => {
-      const { accessToken } = await seedOpaque();
-
-      await revoke({ token: accessToken, token_type_hint: 'access_token' });
-
-      await expect(model.getAccessToken(accessToken)).resolves.toBeUndefined();
-      await expectInvalidToken(accessToken);
+      expect(next.refresh_token).toBe(pair.refresh_token);
+      expect(hydra.received).toStrictEqual([upstream.refreshToken]);
+      await expect(
+        model.getRefreshToken(pair.refresh_token),
+      ).resolves.toMatchObject({ upstreamRefreshToken: upstream.refreshToken });
     });
   });
 
@@ -616,7 +649,7 @@ describe('opaque MCP OAuth tokens', () => {
     });
   });
 
-  describe('tokens saved before the upstream fields', () => {
+  describe('tokens issued before opaque tokens', () => {
     it('keeps an upstream access token working as the bearer', async () => {
       const upstream = await seedLegacy();
 
@@ -625,15 +658,152 @@ describe('opaque MCP OAuth tokens', () => {
       expect(neonApi.bearers).toContain(upstream.accessToken);
     });
 
-    it('refreshes an upstream refresh token into the upstream pair', async () => {
+    it('moves an upstream refresh token onto opaque tokens without signing in again', async () => {
       const upstream = await seedLegacy();
 
       const next = await refreshed(upstream.refreshToken);
 
       expect(hydra.received).toStrictEqual([upstream.refreshToken]);
-      expect(next.access_token).toMatch(/^upstream-at-/u);
-      expect(next.refresh_token).toMatch(/^upstream-rt-/u);
+      expect(next.access_token).toMatch(/^nmcp_at_/u);
+      expect(next.refresh_token).toMatch(/^nmcp_rt_/u);
+      expect(logged.filter((message) => message === MOVED_LOG)).toHaveLength(1);
+      await expectInvalidToken(upstream.accessToken);
       await expectToolCallSucceeds(next.access_token);
+    });
+
+    it('keeps a pair the build before this one issued working, and moves it onto opaque tokens', async () => {
+      const upstream = await seedFromAcceptingBuild();
+
+      await expectToolCallSucceeds(upstream.accessToken);
+
+      const next = await refreshed(upstream.refreshToken);
+
+      expect(hydra.received).toStrictEqual([upstream.refreshToken]);
+      expect(next.access_token).toMatch(/^nmcp_at_/u);
+      expect(next.refresh_token).toMatch(/^nmcp_rt_/u);
+      await expectToolCallSucceeds(next.access_token);
+    });
+
+    it('keeps an upstream refresh token upstream does not rotate, and moves it on once upstream does', async () => {
+      hydra.rotate = false;
+      const upstream = await seedLegacy();
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+
+      try {
+        const kept = await refreshed(upstream.refreshToken);
+
+        expect(kept.refresh_token).toBe(upstream.refreshToken);
+        expect(kept.access_token).toMatch(/^nmcp_at_/u);
+
+        hydra.rotate = true;
+        vi.setSystemTime(Date.now() + REPLAY_GRACE_MS + 60_000);
+
+        const moved = await refreshed(upstream.refreshToken);
+
+        expect(moved.refresh_token).toMatch(/^nmcp_rt_/u);
+        expect(hydra.received).toStrictEqual([
+          upstream.refreshToken,
+          upstream.refreshToken,
+        ]);
+        await expectToolCallSucceeds(moved.access_token);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('replays a cached rotation saved before opaque tokens, and its refresh token moves on', async () => {
+      const rotated = `upstream-rt-${crypto.randomUUID()}`;
+      const issued = await seedLegacy();
+
+      await model.saveRefreshResult(rotated, {
+        clientId: client.id,
+        accessToken: issued.accessToken,
+        refreshToken: issued.refreshToken,
+        expiresAt: Date.now() + 3_600_000,
+        scope: 'read write',
+      });
+
+      const replay = await refreshed(rotated);
+
+      expect([replay.access_token, replay.refresh_token]).toStrictEqual([
+        issued.accessToken,
+        issued.refreshToken,
+      ]);
+      expect(hydra.received).toStrictEqual([]);
+
+      const next = await refreshed(replay.refresh_token);
+
+      expect(hydra.received).toStrictEqual([issued.refreshToken]);
+      expect(next.refresh_token).toMatch(/^nmcp_rt_/u);
+    });
+
+    it('revokes an upstream refresh token with its access token', async () => {
+      const upstream = await seedLegacy();
+
+      await revoke({ token: upstream.refreshToken });
+
+      await expectInvalidGrant(upstream.refreshToken);
+      await expectInvalidToken(upstream.accessToken);
+      expect(hydra.received).toStrictEqual([]);
+    });
+  });
+
+  describe('revocation', () => {
+    it('revokes a refresh token with its access token', async () => {
+      const { pair } = await signIn();
+
+      await revoke({
+        token: pair.refresh_token,
+        token_type_hint: 'refresh_token',
+      });
+
+      await expectInvalidGrant(pair.refresh_token);
+      await expectInvalidToken(pair.access_token);
+      expect(hydra.received).toStrictEqual([]);
+    });
+
+    it('revokes an access token', async () => {
+      const { pair } = await signIn();
+
+      await revoke({
+        token: pair.access_token,
+        token_type_hint: 'access_token',
+      });
+
+      await expect(
+        model.getAccessToken(pair.access_token),
+      ).resolves.toBeUndefined();
+      await expectInvalidToken(pair.access_token);
+    });
+
+    it('revokes a rotated refresh token with the pair its rotation issued', async () => {
+      const { pair } = await signIn();
+      const next = await refreshed(pair.refresh_token);
+
+      await revoke({ token: pair.refresh_token });
+
+      await expectInvalidGrant(pair.refresh_token);
+      await expectInvalidGrant(next.refresh_token);
+      await expectInvalidToken(next.access_token);
+      expect(hydra.received).toHaveLength(1);
+    });
+
+    it('replays a revoked pair inside the grace period as tokens nothing accepts', async () => {
+      const { pair } = await signIn();
+      const next = await refreshed(pair.refresh_token);
+
+      await revoke({ token: next.refresh_token });
+
+      const replayed = await refreshed(pair.refresh_token);
+
+      expect(replayed.access_token).toBe(next.access_token);
+      expect(replayed.refresh_token).toBe(next.refresh_token);
+      await expectInvalidToken(replayed.access_token);
+      await expectInvalidGrant(replayed.refresh_token);
+      expect(
+        neonApi.bearers.filter((bearer) => bearer.startsWith('nmcp_')),
+      ).toStrictEqual([]);
     });
   });
 });
