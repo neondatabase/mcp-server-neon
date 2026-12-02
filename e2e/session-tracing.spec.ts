@@ -9,6 +9,8 @@
  *    and its error event and error log carry the session id
  *  - A 2026-07-28 request is never given a session id, and a client's
  *    `_meta.threadId` lands on the span as `gen_ai.conversation.id`
+ *  - A 2026-07-28 request without `MCP-Protocol-Version` is marked on its
+ *    request span
  *  - Every tool call is traced, without Next.js spans; other requests, 401s
  *    included, only when their trace falls in the sample
  *  - Spans from Effect routes nest under the request's HTTP server span
@@ -153,6 +155,21 @@ const transactionOf = (items: EnvelopeItem[], traceId: string) =>
   items
     .map((item) => Transaction.safeParse(item.payload).data)
     .find((payload) => payload?.contexts.trace.trace_id === traceId);
+
+/** The data of each trace's request span, once every one has arrived. */
+const requestSpanData = (items: EnvelopeItem[], traceIds: string[]) => {
+  const traces = items.map((item) =>
+    record(record(record(item.payload).contexts).trace),
+  );
+
+  const found = traceIds.map((traceId) =>
+    traces.find((trace) => trace.trace_id === traceId),
+  );
+
+  return found.every((trace) => trace !== undefined)
+    ? found.map((trace) => record(trace?.data))
+    : undefined;
+};
 
 const MCP_HEADERS = {
   'Content-Type': 'application/json',
@@ -452,6 +469,63 @@ test.describe('Session tracing', () => {
     expect(transaction.spans.map(({ description }) => description)).toContain(
       'Health.check',
     );
+  });
+
+  test('a 2026-07-28 request without MCP-Protocol-Version is marked on its request span', async ({
+    request,
+  }) => {
+    const missing = newTrace();
+    const sent = newTrace();
+
+    const getDoc = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'get_doc',
+        arguments: { slug: 'docs/reference/glossary' },
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': {
+            name: 'session-tracing-header',
+            version: '1.0.0',
+          },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    };
+
+    const headers = {
+      ...MCP_HEADERS,
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': 'get_doc',
+    };
+
+    const responses = await Promise.all([
+      request.post('/mcp?category=docs', {
+        headers: { ...headers, ...missing.headers },
+        data: getDoc,
+      }),
+      request.post('/mcp?category=docs', {
+        headers: {
+          ...headers,
+          'MCP-Protocol-Version': '2026-07-28',
+          ...sent.headers,
+        },
+        data: getDoc,
+      }),
+    ]);
+
+    expect(responses.map((response) => response.status())).toStrictEqual([
+      200, 200,
+    ]);
+
+    const [missingData, sentData] = await eventually((items) =>
+      requestSpanData(items, [missing.traceId, sent.traceId]),
+    );
+
+    expect(missingData?.['mcp.protocol_version_header.missing']).toBe(true);
+    expect(sentData).not.toHaveProperty('mcp.protocol_version_header.missing');
   });
 
   test('a 2026-07-28 request gets no session id but keeps its conversation id', async ({

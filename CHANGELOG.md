@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+A 2025-era JSON-RPC batch of more than 100 messages is answered `400` with `-32600` (`Invalid Request: Batch must not exceed 100 messages`). Before, every message was served. A 2026-07-28 request without the `MCP-Protocol-Version` header is still served, with the version its `_meta` envelope names. Requires `@modelcontextprotocol/server` 2.4.0.
+
 `run_sql` and `run_sql_transaction` return `date` and `timestamp` (without time zone) values, and arrays of them, as the text Postgres sends, such as `"2026-11-25"` and `"2026-11-25 10:00:00.123456"`. Before, they were ISO strings built in the server's time zone, such as `"2026-11-25T00:00:00.000Z"`. `timestamptz` values are unchanged. `inspect_database` reports a role that cannot log in with the driver's `NeonDbError` instead of as an `InspectDiagnosticError`. The `create_auth_user` description says the created user has no password. Requires `@neon/tools` 2.21.4 and `@neon/sdk` 7.19.1.
 
 The OAuth store keys tokens, authorization codes, refresh caches, and the API key cache by the SHA-256 of the secret, encrypts token and code rows with a key derived from that secret, and stores new client secrets as a hash. Tokens, codes, and clients stored before this keep working as they are stored, so a rollback keeps every session and client that existed before the deploy; an earlier version can't read rows this version wrote, so a rollback signs out users who signed in or refreshed since and refuses clients registered since. `pnpm db:move-legacy-rows` moves the rows still stored under the raw secret; run it against the same `OAUTH_DATABASE_URL` once no earlier version serves traffic and you no longer expect to roll back, because after it a rollback signs out everyone.

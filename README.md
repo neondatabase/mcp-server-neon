@@ -287,8 +287,9 @@ Generated Management API tools that are GET and need no approval, plus `query_lo
 ### Transport compatibility
 
 `https://mcp.neon.tech/mcp` uses stateless Streamable HTTP. It supports the
-MCP 2026-07-28 protocol and a stateless fallback for 2025-era clients. The
-deprecated HTTP+SSE `/sse` and `/message` endpoints return `410 Gone`.
+MCP 2026-07-28 protocol and a stateless fallback for 2025-era clients. A
+2025-era JSON-RPC batch carries at most 100 messages. The deprecated HTTP+SSE
+`/sse` and `/message` endpoints return `410 Gone`.
 
 Connect Streamable HTTP clients to `https://mcp.neon.tech/mcp`. For clients
 that only support local stdio servers, put this in the client config so
