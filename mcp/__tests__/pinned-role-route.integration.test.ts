@@ -118,7 +118,9 @@ const saveOAuthToken = async (scope: string, grant?: GrantContext) => {
       Effect.flatMap((store) =>
         store.saveTokenPair({
           token,
+          upstreamAccessToken: token.accessToken,
           refreshToken: `${token.accessToken}-refresh`,
+          upstreamRefreshToken: `${token.accessToken}-refresh`,
         }),
       ),
       Effect.provide(OAuthStore.layer),

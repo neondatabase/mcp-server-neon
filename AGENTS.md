@@ -197,6 +197,7 @@ infrastructure.
    - Integrates with Neon's OAuth provider (UPSTREAM_OAUTH_HOST)
    - Two client registration paths: Dynamic Client Registration (`/api/register`, client stored in KV; it keeps only the metadata fields in `STORED_METADATA` in `lib/http/routes/register.ts` and, of the request headers, only `x-read-only: true`, and refuses bodies over `MAX_BODY_SIZE` with 413) and Client ID Metadata Documents (an `https://` `client_id` resolved per request by `lib/oauth/client-id-metadata-document.ts`, nothing stored). `model.getClient` routes by the `https://` prefix; registered client IDs are generated server-side and never start with it. A document that declares `private_key_jwt` authenticates with a signed client assertion verified against its JWKS (`lib/oauth/client-assertion.ts`); `lib/oauth/client-credentials.ts` picks the method for token and revoke.
    - Token persistence using Keyv with Postgres backend
+   - Opaque MCP tokens (see below)
    - Cookie-based client approval tracking
 
 5. **Grant Context & Tool Filtering (`mcp/utils/grant-context.ts`, `mcp/tools/grant-filter.ts`)**
@@ -205,6 +206,10 @@ infrastructure.
    - `secrets` (`mcp/utils/secrets.ts`) is stored on the grant like `roleName`: `all` or `none`, absent for the default `setup`. A request's `?secrets=` or `X-Neon-Secrets` can tighten any grant, OAuth included, never loosen it; `mcp/transport/auth.ts` applies that for both auth paths and rejects a malformed value before auth, and `lib/http/routes/list-tools.ts` does the same for the preview. Read-only connections use `none`. `invokeTool` passes the effective mode to `@neon/tools` as `secrets`, and `getFilteredTools` drops the tools `withheldUnderSecrets` names for it. A pinned role uses `none` for `list_postgres_roles` and `get_postgres_role` (`toolSecrets` in `grant-context.ts`).
    - `grant-filter.ts` filters `NEON_TOOLS` by scope category and hides project-agnostic tools in project-scoped mode. Project-aware published schemas keep `project_id` optional across grants; unscoped calls must supply it, while scoped calls can omit it or provide the matching grant ID. Injection precedes the original full handler schema validation.
    - Exposed publicly via `GET /api/list-tools` (stateless preview of tool visibility for a given grant)
+
+### Opaque MCP tokens
+
+`/api/token` still issues the upstream Neon OAuth pair to clients, and each stored record now also holds its upstream token: `upstreamAccessToken` on the token, `upstreamRefreshToken` on the refresh token. The server also accepts opaque tokens (`nmcp_at_` and `nmcp_rt_` plus 256 random bits, `mcp/oauth/opaque-tokens.ts`) keyed to those fields, so a build that issues them can be rolled back to this one without signing anyone out. An MCP request looks up its bearer and calls the Neon API with the stored upstream access token; a refresh sends the stored upstream refresh token upstream. An `nmcp_` bearer never reaches the API-key path: the Neon API has never seen one, so a failed store read answers 503 and a missing record 401. A record without the upstream field (saved before it existed) uses its key as the upstream token (`upstreamRefreshTokenOf` in `mcp/oauth/kv-store.ts`, the `upstreamAccessToken` default in `mcp/transport/oauth-token.ts`).
 
 ### Key Architectural Patterns
 

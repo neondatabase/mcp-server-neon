@@ -1,5 +1,6 @@
 import { Clock, Effect, Predicate } from 'effect';
 import type { Token } from 'oauth2-server';
+import { upstreamRefreshTokenOf } from './kv-store';
 import { RefreshFailed } from './refresh-failed';
 import { cacheResult, cleanUp, persistPair } from './refresh-persist';
 import type { IssuedPair } from './refresh-persist';
@@ -88,6 +89,9 @@ const issuedPair = Effect.fnUntraced(function* (input: {
   const pair: IssuedPair = {
     accessToken: tokens.access_token,
     refreshToken,
+    upstreamAccessToken: tokens.access_token,
+    upstreamRefreshToken:
+      tokens.refresh_token ?? upstreamRefreshTokenOf(rotation.record),
     expiresAt,
     result: {
       access_token: tokens.access_token,

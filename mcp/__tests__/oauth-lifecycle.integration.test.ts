@@ -587,6 +587,7 @@ describe('OAuth connection lifecycle', () => {
     ).resolves.toStrictEqual({
       refreshToken: pair.refresh_token,
       accessToken: pair.access_token,
+      upstreamRefreshToken: pair.refresh_token,
     });
 
     const initialized = await mcpRequest(pair.access_token, {

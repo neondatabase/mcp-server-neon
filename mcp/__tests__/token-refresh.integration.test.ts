@@ -240,11 +240,13 @@ const seededPair = async (input: {
         scope: 'read write',
         grant: input.grant,
       },
+      upstreamAccessToken: accessToken,
       refreshToken,
+      upstreamRefreshToken: refreshToken,
     }),
   );
 
-  return { refreshToken, accessToken };
+  return { refreshToken, accessToken, upstreamRefreshToken: refreshToken };
 };
 
 const tokenRequest = (fields: Record<string, string>) =>
@@ -418,6 +420,7 @@ describe.concurrent('Token refresh flow', () => {
       Option.some({
         refreshToken: pair.refresh_token,
         accessToken: pair.access_token,
+        upstreamRefreshToken: pair.refresh_token,
       }),
     );
     await expect(accessTokenOf(old.accessToken)).resolves.toStrictEqual(
@@ -503,7 +506,11 @@ describe.concurrent('Token refresh flow', () => {
 
     expect(response.status).toBe(200);
     await expect(refreshTokenOf(old.refreshToken)).resolves.toStrictEqual(
-      Option.some({ refreshToken: old.refreshToken, accessToken }),
+      Option.some({
+        refreshToken: old.refreshToken,
+        accessToken,
+        upstreamRefreshToken: old.refreshToken,
+      }),
     );
   });
 
@@ -1175,6 +1182,7 @@ describe.concurrent('Token refresh flow', () => {
         Option.some({
           refreshToken: pair.refresh_token,
           accessToken: pair.access_token,
+          upstreamRefreshToken: pair.refresh_token,
         }),
       );
     });

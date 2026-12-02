@@ -21,6 +21,7 @@ import { fetchAccountDetails } from './api-key';
 import { lookupOAuthToken, oauthAuthInfo } from './oauth-token';
 import type { AuthenticatedAuthInfo } from './oauth-token';
 import type { ApiKeyRecord } from '../oauth/kv-store';
+import { isOpaqueToken } from '../oauth/opaque-tokens';
 import { TokenStoreUnavailable } from './token-store-unavailable';
 
 export { tokenStoreUnavailableResponse } from './token-store-unavailable';
@@ -84,6 +85,27 @@ const rejected = (description: string) =>
 const brokeVerifying = (description: string, cause: unknown) =>
   Effect.fail(McpAuthRejected.make({ description, serverFault: true, cause }));
 
+// Only a record without the upstream field uses its key as the upstream
+// token; an opaque key there means its upstream token was never stored.
+const storedTokenAuthInfo = Effect.fnUntraced(function* (
+  token: Parameters<typeof oauthAuthInfo>[0],
+  req: Request,
+) {
+  const info = yield* oauthAuthInfo(token, req);
+
+  if (Option.isSome(info) && isOpaqueToken(info.value.extra?.apiKey ?? '')) {
+    const fault = 'Opaque OAuth token record has no upstream access token';
+
+    yield* Effect.logError(fault).pipe(
+      Effect.annotateLogs({ clientId: token.client.id }),
+    );
+
+    return yield* brokeVerifying('Invalid token', new Error(fault));
+  }
+
+  return info;
+});
+
 /** Token verification with two paths: stored OAuth tokens, then API keys. */
 const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
   req: Request,
@@ -96,7 +118,14 @@ const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
       Effect.annotateLogs({ clientId: lookup.success.value.client.id }),
     );
 
-    return yield* oauthAuthInfo(lookup.success.value, bearerToken, req);
+    return yield* storedTokenAuthInfo(lookup.success.value, req);
+  }
+
+  // The Neon API has never seen an opaque token; only the store can verify one.
+  if (isOpaqueToken(bearerToken)) {
+    return Result.isFailure(lookup)
+      ? yield* TokenStoreUnavailable.make({})
+      : Option.none();
   }
 
   yield* Effect.logInfo('Trying API key verification path');
