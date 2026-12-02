@@ -521,20 +521,16 @@
               "type": "boolean"
             },
             "migrationResult": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "deletedBranchId": {
               "type": [
@@ -612,20 +608,16 @@
             },
             "database_structure": {
               "description": "`[[], treeRows]`, or null when the tree query failed.",
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "database_structure_error": {
               "type": [
@@ -1054,46 +1046,34 @@
               "type": "string"
             },
             "appliedChanges": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "results": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "deletedBranches": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -1799,6 +1779,382 @@
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": true
+    }
+  },
+  {
+    "name": "get_organization_spending_limit",
+    "title": "Get spending limit",
+    "description": "Gets spending limit and usage.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "org_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Org id."
+        }
+      },
+      "required": [
+        "org_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "spending_limit_cents": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "spending_limit_enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "current_usage_cents": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "usage_observed_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "invoice_period_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enforcement_status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "generation": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "period_ends_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "monitoring_delay": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "spending_limit_cents"
+          ]
+        }
+      },
+      "required": [
+        "data"
+      ]
+    },
+    "annotations": {
+      "title": "Get spending limit",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_organization_spending_limit",
+    "title": "Set spending limit",
+    "description": "Sets spending limit; admin only.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "org_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Org id."
+        },
+        "spending_limit_cents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "USD cents: 100 = $1."
+        },
+        "spending_limit_enabled": {
+          "description": "Omit: new suspension on when available; existing preserves. False: emails only; true: suspension.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "org_id",
+        "spending_limit_cents"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "spending_limit_cents": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "spending_limit_enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "current_usage_cents": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "usage_observed_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "invoice_period_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enforcement_status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "generation": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "period_ends_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "monitoring_delay": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "spending_limit_cents"
+          ]
+        }
+      },
+      "required": [
+        "data"
+      ]
+    },
+    "annotations": {
+      "title": "Set spending limit",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "disable_organization_spending_limit",
+    "title": "Disable spending limit",
+    "description": "Disables suspension; keeps limit and emails. Admin only.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "org_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Org id."
+        }
+      },
+      "required": [
+        "org_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "spending_limit_cents": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "spending_limit_enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "current_usage_cents": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "usage_observed_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "invoice_period_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enforcement_status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "generation": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "period_ends_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "monitoring_delay": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "spending_limit_cents"
+          ]
+        }
+      },
+      "required": [
+        "data"
+      ]
+    },
+    "annotations": {
+      "title": "Disable spending limit",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "delete_organization_spending_limit",
+    "title": "Remove organization spending notification threshold",
+    "description": "Deletes an organization's spending-limit threshold, notification emails, and suspension. Admin only; idempotent. To turn off suspension while keeping the threshold and emails, use disable_organization_spending_limit.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "org_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
+          "description": "Organization id."
+        }
+      },
+      "required": [
+        "org_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "null"
+        }
+      },
+      "required": [
+        "data"
+      ]
+    },
+    "annotations": {
+      "title": "Remove organization spending notification threshold",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
     }
   },
   {
@@ -4337,17 +4693,13 @@
                 ]
               },
               "restricted_actions": {
-                "anyOf": [
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object"
+                }
               },
               "recovery": {
                 "type": [
@@ -4549,17 +4901,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -4790,17 +5138,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5024,17 +5368,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5237,17 +5577,13 @@
                   ]
                 },
                 "restricted_actions": {
-                  "anyOf": [
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object"
+                  }
                 },
                 "recovery": {
                   "type": [
@@ -5447,17 +5783,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5658,17 +5990,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5873,17 +6201,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -9095,17 +9419,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -10253,17 +10573,13 @@
               ]
             },
             "resources": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             }
           },
           "required": [
@@ -10387,17 +10703,13 @@
               ]
             },
             "resources": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             }
           },
           "required": [
@@ -11685,17 +11997,13 @@
               ]
             },
             "enabled_events": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "timeout_seconds": {
               "type": [
@@ -11831,17 +12139,13 @@
                 "available_schemas": {
                   "anyOf": [
                     {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     {
                       "type": "null"
@@ -12613,17 +12917,13 @@
             },
             "warnings": {
               "description": "Loki query warnings.",
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -13096,17 +13396,13 @@
               "type": "string"
             },
             "environment": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "error": {
               "type": [
@@ -15242,17 +15538,13 @@
               ]
             },
             "allowed_origins": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
