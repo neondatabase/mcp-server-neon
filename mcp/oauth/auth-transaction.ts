@@ -1,3 +1,4 @@
+import { Predicate } from 'effect';
 import {
   SCOPE_CATEGORIES,
   isValidRoleName,
@@ -25,6 +26,12 @@ export type PendingAuthTransaction = {
   resourceReadOnlyHard: boolean;
 };
 
+/**
+ * `fixed`: the approved grant is final. `choose`: the user picks the project
+ * after signing in, so `/callback` hands the browser to the project picker.
+ */
+export type ProjectChoice = 'fixed' | 'choose';
+
 export type ApprovedAuthTransaction = {
   status: 'approved';
   id: string;
@@ -38,9 +45,34 @@ export type ApprovedAuthTransaction = {
   resourceReadOnlyHard: boolean;
   approvedGrant: GrantContext;
   approvedScopes: string[];
+  projectChoice: ProjectChoice;
+  /**
+   * The Neon account of the stored approval that approved it in place of the
+   * consent screen; absent when the user approved it on that screen.
+   */
+  approvedFromAccount?: string;
 };
 
-export type AuthTransaction = PendingAuthTransaction | ApprovedAuthTransaction;
+/** Signed in upstream; the project picker is open. */
+export type ChoosingProjectAuthTransaction = Omit<
+  ApprovedAuthTransaction,
+  'status' | 'projectChoice'
+> & {
+  status: 'choosing_project';
+  /** The upstream sign-in, sealed with the browser binding. */
+  sealedSignIn: string;
+};
+
+export type AuthTransaction =
+  | PendingAuthTransaction
+  | ApprovedAuthTransaction
+  | ChoosingProjectAuthTransaction;
+
+/** Statuses as stored; `approved_choose_project` is an approved `choose`. */
+export const APPROVED_STATUS: Record<ProjectChoice, string> = {
+  fixed: 'approved',
+  choose: 'approved_choose_project',
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -53,7 +85,7 @@ function isScopeCategory(value: unknown): value is ScopeCategory {
   );
 }
 
-function parseGrantContext(value: unknown): GrantContext | undefined {
+export function parseGrantContext(value: unknown): GrantContext | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -143,6 +175,60 @@ function parseStringArray(value: unknown): string[] | undefined {
   return value;
 }
 
+type TransactionBase = Omit<PendingAuthTransaction, 'status'>;
+
+/** The stored fields of a transaction past consent, unparsed. */
+type DecidedFields = {
+  readonly status: unknown;
+  readonly approvedGrant: unknown;
+  readonly approvedScopes: unknown;
+  readonly sealedSignIn: unknown;
+  readonly approvedFromAccount: unknown;
+};
+
+/** A transaction past consent: approved, or on the project picker. */
+const parseDecided = (
+  base: TransactionBase,
+  value: DecidedFields,
+): ApprovedAuthTransaction | ChoosingProjectAuthTransaction | undefined => {
+  const approvedGrant = parseGrantContext(value.approvedGrant);
+  const approvedScopes = parseStringArray(value.approvedScopes);
+
+  if (!approvedGrant || !approvedScopes) {
+    return undefined;
+  }
+
+  const approved = Predicate.isString(value.approvedFromAccount)
+    ? {
+        ...base,
+        approvedGrant,
+        approvedScopes,
+        approvedFromAccount: value.approvedFromAccount,
+      }
+    : { ...base, approvedGrant, approvedScopes };
+
+  if (value.status === APPROVED_STATUS.fixed) {
+    return { ...approved, status: 'approved', projectChoice: 'fixed' };
+  }
+
+  if (value.status === APPROVED_STATUS.choose) {
+    return { ...approved, status: 'approved', projectChoice: 'choose' };
+  }
+
+  if (
+    value.status !== 'choosing_project' ||
+    !Predicate.isString(value.sealedSignIn)
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...approved,
+    status: 'choosing_project',
+    sealedSignIn: value.sealedSignIn,
+  };
+};
+
 export function parseAuthTransaction(
   value: unknown,
 ): AuthTransaction | undefined {
@@ -195,18 +281,11 @@ export function parseAuthTransaction(
   if (value.status === 'pending') {
     return { ...base, status: 'pending' };
   }
-  if (value.status === 'approved') {
-    const approvedGrant = parseGrantContext(value.approvedGrant);
-    const approvedScopes = parseStringArray(value.approvedScopes);
-    if (!approvedGrant || !approvedScopes) {
-      return undefined;
-    }
-    return {
-      ...base,
-      status: 'approved',
-      approvedGrant,
-      approvedScopes,
-    };
-  }
-  return undefined;
+  return parseDecided(base, {
+    status: value.status,
+    approvedGrant: value.approvedGrant,
+    approvedScopes: value.approvedScopes,
+    sealedSignIn: value.sealedSignIn,
+    approvedFromAccount: value.approvedFromAccount,
+  });
 }

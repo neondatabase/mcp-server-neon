@@ -1,0 +1,3 @@
+ALTER TABLE "mcpauth"."auth_transactions" DROP CONSTRAINT "auth_transactions_status_check";--> statement-breakpoint
+ALTER TABLE "mcpauth"."auth_transactions" ADD COLUMN "sign_in" text;--> statement-breakpoint
+ALTER TABLE "mcpauth"."auth_transactions" ADD CONSTRAINT "auth_transactions_status_check" CHECK ("mcpauth"."auth_transactions"."status" IN ('pending', 'approved', 'approved_choose_project', 'choosing_project'));

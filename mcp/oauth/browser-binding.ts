@@ -114,3 +114,23 @@ export function consentCookieClearOptions(secure: boolean): {
     maxAge: 0,
   };
 }
+
+const APPROVALS_COOKIE = 'neon_mcp_approvals';
+
+/** How long a consent decision lets a returning client skip consent. */
+export const STORED_APPROVAL_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// One cookie per browser; the stored approvals behind it are keyed by client.
+export const approvalsCookieName = (secure: boolean): string =>
+  `${secure ? '__Host-' : ''}${APPROVALS_COOKIE}`;
+
+// Only the name for the request's scheme counts, so over https a cookie that
+// a sibling subdomain set without `__Host-` is never read.
+export const approvalsSecretFromCookies = (
+  cookies: { get: (name: string) => { value: string } | undefined },
+  secure: boolean,
+): string | undefined => {
+  const value = cookies.get(approvalsCookieName(secure))?.value;
+
+  return isBrowserSecret(value) ? value : undefined;
+};

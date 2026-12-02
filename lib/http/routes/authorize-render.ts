@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import type { Client } from 'oauth2-server';
 import { AuthTransactions } from '../../../mcp/oauth/auth-transactions';
 import {
@@ -13,6 +13,7 @@ import {
 import type { DownstreamAuthRequest } from '../../../mcp/oauth/downstream-auth-request';
 import type { GrantContext } from '../../../mcp/utils/grant-context';
 import { oauthBrowserRequest } from '../oauth-request';
+import { skipConsent } from './authorize-stored';
 import {
   consentClientFields,
   consentClientIdentity,
@@ -49,7 +50,7 @@ const consentScope = (input: {
 };
 
 /** Creates the pending transaction and renders consent for it. */
-export const renderConsent = Effect.fnUntraced(function* (input: {
+const renderConsent = Effect.fnUntraced(function* (input: {
   readonly request: DownstreamAuthRequest;
   readonly client: Client;
   readonly resourceGrant: GrantContext;
@@ -88,4 +89,16 @@ export const renderConsent = Effect.fnUntraced(function* (input: {
       expiresAt: created.transaction.expiresAt,
     },
   );
+});
+
+/** Neon right away when this browser approved the request before, else consent. */
+export const consentOrSkip = Effect.fnUntraced(function* (input: {
+  readonly request: DownstreamAuthRequest;
+  readonly client: Client;
+  readonly resourceGrant: GrantContext;
+  readonly readOnly: boolean;
+}) {
+  const skipped = yield* skipConsent(input);
+
+  return Option.isSome(skipped) ? skipped.value : yield* renderConsent(input);
 });

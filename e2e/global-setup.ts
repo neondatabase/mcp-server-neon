@@ -13,6 +13,7 @@ import {
   startDocsFixtureServer,
 } from './docs-fixture.js';
 import { startSentryFixtureServer } from './sentry-fixture.js';
+import { startUpstreamFixture } from './upstream-fixture.js';
 
 export default async function globalSetup() {
   const connectionString = await ensureOauthDatabaseUrl();
@@ -23,8 +24,10 @@ export default async function globalSetup() {
     `[e2e-setup] Serving the docs fixtures on ${DOCS_FIXTURE_BASE_URL}`,
   );
   const sentryServer = await startSentryFixtureServer();
+  const stopUpstream = await startUpstreamFixture();
 
   return async () => {
+    await stopUpstream();
     await new Promise<void>((resolve) => docsServer.close(() => resolve()));
     await new Promise<void>((resolve) => sentryServer.close(() => resolve()));
   };

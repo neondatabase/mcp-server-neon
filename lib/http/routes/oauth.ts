@@ -3,6 +3,7 @@ import { OAuthServices } from '../oauth-services';
 import { RefreshServices } from '../refresh-services';
 import { AuthCompleteEventsRoutes } from './auth-complete-events';
 import { AuthorizeRoutes } from './authorize';
+import { AuthorizeProjectRoutes } from './authorize-project';
 import { CallbackRoutes } from './callback';
 import { RegisterRoutes } from './register';
 import { RevokeRoutes } from './revoke';
@@ -15,6 +16,7 @@ export const OAuthRoutes = Layer.mergeAll(
   AuthCompleteEventsRoutes,
   CallbackRoutes,
   AuthorizeRoutes,
+  AuthorizeProjectRoutes,
   TokenRoutes,
   OAuthServices,
   RefreshServices,

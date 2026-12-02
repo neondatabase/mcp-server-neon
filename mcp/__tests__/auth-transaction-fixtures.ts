@@ -1,3 +1,4 @@
+import type { ProjectChoice } from '../oauth/auth-transaction';
 import { authTransactions } from '../oauth/auth-transaction-store';
 import { browserBindingKey, consentCookieName } from '../oauth/browser-binding';
 import type { DownstreamAuthRequest } from '../oauth/downstream-auth-request';
@@ -48,6 +49,7 @@ export async function seedPendingTransaction({
 export async function seedApprovedTransaction({
   approvedGrant = DEFAULT_GRANT,
   approvedScopes = ['read', 'write'],
+  projectChoice = 'fixed',
   ...pending
 }: {
   request?: DownstreamAuthRequest;
@@ -59,6 +61,7 @@ export async function seedApprovedTransaction({
   hostPrefixedCookie?: boolean;
   approvedGrant?: GrantContext;
   approvedScopes?: string[];
+  projectChoice?: ProjectChoice;
 } = {}) {
   const created = await seedPendingTransaction(pending);
   const hostPrefixed = pending.hostPrefixedCookie ?? false;
@@ -67,6 +70,7 @@ export async function seedApprovedTransaction({
     browserSecret: browserBindingKey(created.browserSecret, hostPrefixed),
     approvedGrant,
     approvedScopes,
+    projectChoice,
   });
   if (!approved) {
     throw new Error('failed to approve test transaction');

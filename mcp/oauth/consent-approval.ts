@@ -11,6 +11,7 @@ import {
   secretsField,
 } from '../utils/secrets';
 import type { SecretsChoice } from '../utils/secrets';
+import type { ProjectChoice } from './auth-transaction';
 import type { ConsentMode } from './consent-mode';
 import { issuedOauthScopes, oauthWriteAllowed } from './issued-scopes';
 
@@ -95,9 +96,10 @@ export function confirmationCeiling({
 type EditableSelection = {
   grant: GrantContext;
   grantWrite: boolean;
+  projectChoice: ProjectChoice;
 };
 
-export type ConsentField = 'projectId' | 'roleName';
+export type ConsentField = 'roleName';
 
 type FormFieldError = {
   kind: 'field';
@@ -105,7 +107,6 @@ type FormFieldError = {
   message: string;
   selection: {
     projectMode: 'all' | 'one';
-    projectId: string;
     roleName: string;
     categories: ScopeCategory[];
     grantWrite: boolean;
@@ -192,19 +193,16 @@ function parseCategories(
 }
 
 function grantFromEditableSelection({
-  projectMode,
   projectId,
   roleName,
   categories,
   secrets,
 }: {
-  projectMode: 'all' | 'one';
-  projectId: string;
+  projectId: string | null;
   roleName: string | undefined;
   categories: ScopeCategory[];
   secrets: SecretsChoice;
 }): GrantContext {
-  const selectedProjectId = projectMode === 'one' ? projectId.trim() : null;
   const scopes =
     categories.length === 0
       ? []
@@ -212,7 +210,7 @@ function grantFromEditableSelection({
         ? null
         : categories;
   return {
-    projectId: selectedProjectId,
+    projectId,
     scopes,
     ...(roleName !== undefined ? { roleName } : {}),
     ...secretsField(secrets),
@@ -360,7 +358,6 @@ export function parseConsentPost({
         message,
         selection: {
           projectMode: projectModeField.value === 'one' ? 'one' : 'all',
-          projectId,
           roleName: roleNameInput,
           categories: categoriesField.ok ? categoriesField.categories : [],
           grantWrite: scopesField.ok ? scopesField.grantWrite : false,
@@ -370,12 +367,6 @@ export function parseConsentPost({
     };
   };
 
-  if (projectModeField.value === 'one' && projectId.trim() === '') {
-    return fieldError(
-      'projectId',
-      'Enter the project ID this connection should use.',
-    );
-  }
   if (roleName !== undefined && !isValidRoleName(roleName)) {
     return fieldError(
       'roleName',
@@ -402,15 +393,26 @@ export function parseConsentPost({
     };
   }
 
+  // A form rendered before the picker existed can still post a typed ID; it
+  // stays a fixed project, which /callback checks against the account.
+  const typedProjectId = projectId.trim();
+  const projectChoice: ProjectChoice =
+    projectModeField.value === 'one' && typedProjectId === ''
+      ? 'choose'
+      : 'fixed';
+
   const selection: EditableSelection = {
     grant: grantFromEditableSelection({
-      projectMode: projectModeField.value,
-      projectId,
+      projectId:
+        projectModeField.value === 'one' && typedProjectId !== ''
+          ? typedProjectId
+          : null,
       roleName,
       categories: categoriesField.categories,
       secrets,
     }),
     grantWrite: scopesField.grantWrite,
+    projectChoice,
   };
 
   if (!selectionWithinCeiling(selection, ceiling)) {
@@ -478,3 +480,35 @@ function readScopeSelection(
   }
   return { ok: true, grantWrite: scopes.includes('write') };
 }
+
+/** The grant, OAuth scopes, and project choice approved on the consent screen. */
+export const approvedChoice = (input: {
+  readonly pending: {
+    readonly request: { readonly scope: string[] };
+    readonly resourceGrant: GrantContext;
+    readonly resourceReadOnlyHard: boolean;
+  };
+  readonly approval: Extract<ParsedConsentPost, { action: 'approve' }>;
+}) => {
+  const { pending, approval } = input;
+
+  if (approval.confirmation) {
+    return {
+      ...confirmationApproval({
+        resourceGrant: pending.resourceGrant,
+        requestScopes: pending.request.scope,
+        resourceReadOnlyHard: pending.resourceReadOnlyHard,
+      }),
+      projectChoice: 'fixed' as const,
+    };
+  }
+
+  return {
+    grant: approval.selection.grant,
+    scopes: issuedOauthScopes({
+      requestedScopes: pending.request.scope,
+      grantWrite: approval.selection.grantWrite,
+    }),
+    projectChoice: approval.selection.projectChoice,
+  };
+};

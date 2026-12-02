@@ -4,13 +4,18 @@ import { AuthTransactions } from '../../../mcp/oauth/auth-transactions';
 import { isAuthTransactionId } from '../../../mcp/oauth/browser-binding';
 import { oauthBrowserRequest } from '../oauth-request';
 
-/** Exactly one `state` field, as a string. */
-const readFormState = (form: FormData): string | undefined => {
-  const values = form.getAll('state');
+/** Exactly one `name` field, as a string. */
+export const readFormField = (
+  form: FormData,
+  name: string,
+): string | undefined => {
+  const values = form.getAll(name);
   const [value] = values;
 
   return values.length === 1 && Predicate.isString(value) ? value : undefined;
 };
+
+const readFormState = (form: FormData) => readFormField(form, 'state');
 
 /** The consent form, or none when the body does not parse. */
 export const consentForm = Effect.gen(function* () {

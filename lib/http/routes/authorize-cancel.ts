@@ -4,10 +4,12 @@ import {
   clientNameForPage,
   presentToBrowser,
 } from '../../../mcp/oauth/auth-complete-response';
+import type { DownstreamAuthRequest } from '../../../mcp/oauth/downstream-auth-request';
 import { FlowAnswer } from '../../../mcp/oauth/flow-answer';
 import { ServerConfig } from '../../config';
 import { oauthBrowserRequest } from '../oauth-request';
 import { restartResponse } from './authorize-consent';
+import { forgetApproval } from './remember-approval';
 
 const cancelRedirect = (input: {
   readonly redirectUri: string;
@@ -28,7 +30,38 @@ const cancelRedirect = (input: {
   return url.href;
 };
 
-/** The user cancelled: end the transaction and tell the client. */
+/**
+ * Tells the client the user cancelled the transaction `id`, which the caller
+ * already consumed.
+ */
+export const cancelled = Effect.fnUntraced(function* (input: {
+  readonly id: string;
+  readonly request: DownstreamAuthRequest;
+}) {
+  const { clientId, redirectUri, state } = input.request;
+  const browser = yield* oauthBrowserRequest;
+  const { serverHost } = yield* ServerConfig;
+  const clientName = yield* clientNameForPage({ clientId, redirectUri });
+
+  // A desktop app gets the same "Connection cancelled" page as a cancel
+  // relayed through /callback, instead of the consent form staying up.
+  return yield* presentToBrowser({
+    answer: FlowAnswer.Redirect({
+      location: cancelRedirect({ redirectUri, state, serverHost }),
+      status: 303,
+      clears: Option.some({ id: input.id, secure: browser.secure }),
+      context: Option.some({
+        clientId,
+        clientName,
+        relayedError: 'access_denied',
+      }),
+    }),
+    accept: browser.accept,
+    query: browser.url.searchParams,
+  });
+});
+
+/** The user cancelled on the consent screen: end the transaction. */
 export const cancel = Effect.fnUntraced(function* (binding: {
   readonly id: string;
   readonly browserSecret: string;
@@ -40,25 +73,7 @@ export const cancel = Effect.fnUntraced(function* (binding: {
     return restartResponse();
   }
 
-  const { clientId, redirectUri, state } = consumed.value.request;
-  const browser = yield* oauthBrowserRequest;
-  const { serverHost } = yield* ServerConfig;
-  const clientName = yield* clientNameForPage({ clientId, redirectUri });
+  yield* forgetApproval(consumed.value.request.clientId);
 
-  // A desktop app gets the same "Connection cancelled" page as a cancel
-  // relayed through /callback, instead of the consent form staying up.
-  return yield* presentToBrowser({
-    answer: FlowAnswer.Redirect({
-      location: cancelRedirect({ redirectUri, state, serverHost }),
-      status: 303,
-      clears: Option.some({ id: binding.id, secure: browser.secure }),
-      context: Option.some({
-        clientId,
-        clientName,
-        relayedError: 'access_denied',
-      }),
-    }),
-    accept: browser.accept,
-    query: browser.url.searchParams,
-  });
+  return yield* cancelled({ id: binding.id, request: consumed.value.request });
 });

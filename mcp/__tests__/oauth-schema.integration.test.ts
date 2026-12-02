@@ -82,7 +82,11 @@ describe('the OAuth database schema', () => {
 
     await expect(
       migrateOAuthDatabase({ connectionString: url }),
-    ).resolves.toStrictEqual(['0000_baseline']);
+    ).resolves.toStrictEqual([
+      '0000_baseline',
+      '0001_project_picker_transactions',
+      '0002_stored_consent_approvals',
+    ]);
     await expect(schemaFileOf(url)).resolves.toMatchFileSnapshot(
       MIGRATED_SCHEMA,
     );
@@ -93,10 +97,10 @@ describe('the OAuth database schema', () => {
     await expect(schemaFileOf(url)).resolves.toMatchFileSnapshot(
       MIGRATED_SCHEMA,
     );
-    await expect(appliedMigrationCount(url)).resolves.toBe(1);
+    await expect(appliedMigrationCount(url)).resolves.toBe(3);
   });
 
-  it('applies the baseline once when two deploys migrate at the same time', async () => {
+  it('applies each migration once when two deploys migrate at the same time', async () => {
     const url = await emptyDatabase();
 
     const runs = await Promise.all([
@@ -104,8 +108,12 @@ describe('the OAuth database schema', () => {
       migrateOAuthDatabase({ connectionString: url }),
     ]);
 
-    expect(runs.flat()).toStrictEqual(['0000_baseline']);
-    await expect(appliedMigrationCount(url)).resolves.toBe(1);
+    expect(runs.flat()).toStrictEqual([
+      '0000_baseline',
+      '0001_project_picker_transactions',
+      '0002_stored_consent_approvals',
+    ]);
+    await expect(appliedMigrationCount(url)).resolves.toBe(3);
   });
 
   it('refuses a migration older than the newest applied one', async () => {
@@ -127,7 +135,7 @@ describe('the OAuth database schema', () => {
     await expect(
       migrateOAuthDatabase({ connectionString: url }),
     ).rejects.toThrow(
-      'Migrations 0000_baseline are older than the newest applied migration but not applied',
+      'Migrations 0000_baseline, 0001_project_picker_transactions, 0002_stored_consent_approvals are older than the newest applied migration but not applied',
     );
     await expect(introspectOAuthSchema(url)).resolves.toStrictEqual({});
   });

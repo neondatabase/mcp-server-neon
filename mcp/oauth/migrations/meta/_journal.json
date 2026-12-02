@@ -8,6 +8,20 @@
       "when": 1796090141803,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796236815944,
+      "tag": "0001_project_picker_transactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796242752047,
+      "tag": "0002_stored_consent_approvals",
+      "breakpoints": true
     }
   ]
 }

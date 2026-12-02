@@ -50,6 +50,10 @@ export const SCOPE_CATEGORY_LABELS: Record<ScopeCategory, string> = {
 };
 
 export const DISCOVERY_LABEL = 'Discovery';
+
+// Stands in for the project the user picks after sign-in, so the tool
+// preview hides the tools a project-scoped connection does not get.
+const PENDING_PROJECT_ID = 'pending-project';
 export const COLLAPSE_ABOVE = 4;
 
 type ConsentTool = {
@@ -173,7 +177,6 @@ function renderClientVerification(
 
 type ConsentFormState = {
   projectMode: 'all' | 'one';
-  projectId: string;
   roleName: string;
   categories: ScopeCategory[];
   writeChecked: boolean;
@@ -205,7 +208,6 @@ function formStateFromGrant({
 }): ConsentFormState {
   return {
     projectMode: grant.projectId ? 'one' : 'all',
-    projectId: grant.projectId ?? '',
     roleName: grant.roleName ?? '',
     categories:
       grant.scopes === null ? [...SCOPE_CATEGORIES] : [...grant.scopes],
@@ -471,14 +473,6 @@ function renderEditableGrant({
   fieldError?: ConsentFieldError;
 }): string {
   const allSelected = formState.projectMode === 'all';
-  const projectError =
-    fieldError?.field === 'projectId'
-      ? `<p class="field-error" id="project-id-error" role="alert">${he.escape(fieldError.message)}</p>`
-      : '';
-  const invalidAttr =
-    fieldError?.field === 'projectId'
-      ? ' aria-invalid="true" aria-describedby="project-id-error" autofocus'
-      : '';
   const displayCategories = [
     'projects',
     'endpoints',
@@ -515,25 +509,11 @@ function renderEditableGrant({
           <span>All projects you can access</span>
         </label>
         <label class="check-option">
-          <input type="radio" name="projectMode" value="one"${allSelected ? '' : ' checked'} />
+          <input type="radio" name="projectMode" value="one"${allSelected ? '' : ' checked'} aria-describedby="project-choice-note" />
           <span>One project</span>
         </label>
-        <label class="project-id"${allSelected ? ' hidden' : ''} data-project-id-field>
-          <span>Project ID</span>
-          <input
-            type="text"
-            name="projectId"
-            value="${he.escape(formState.projectId)}"
-            autocomplete="off"
-            spellcheck="false"
-            ${allSelected ? 'disabled' : ''}
-            ${invalidAttr}
-          />
-        </label>
-        ${projectError}
-        <p class="note" data-project-id-help${allSelected ? ' hidden' : ''}>
-          Enter a project ID the Neon account you sign in with can access.
-          This page cannot list projects before you sign in.
+        <p class="note" id="project-choice-note" data-project-choice-note${allSelected ? ' hidden' : ''}>
+          You choose the project after you sign in to Neon.
         </p>
       </fieldset>
       ${renderRoleField({ formState, fieldError })}
@@ -682,12 +662,7 @@ function consentScript(mode: ConsentMode): string {
 
     function currentGrant() {
       var one = document.querySelector('input[name="projectMode"][value="one"]');
-      var projectInput = document.querySelector('input[name="projectId"]');
-      var projectId = null;
-      if (one instanceof HTMLInputElement && one.checked && projectInput instanceof HTMLInputElement) {
-        var trimmed = projectInput.value.trim();
-        projectId = trimmed ? trimmed : 'pending-project';
-      }
+      var projectId = one instanceof HTMLInputElement && one.checked ? ${JSON.stringify(PENDING_PROJECT_ID)} : null;
       var categories = selectedCategories();
       var scopes = null;
       if (categories.length === 0) scopes = [];
@@ -759,15 +734,9 @@ function consentScript(mode: ConsentMode): string {
 
     function syncProjectField() {
       var one = document.querySelector('input[name="projectMode"][value="one"]');
-      var field = document.querySelector('[data-project-id-field]');
-      var help = document.querySelector('[data-project-id-help]');
-      var input = document.querySelector('input[name="projectId"]');
-      if (!(one instanceof HTMLInputElement) || !field) return;
-      field.hidden = !one.checked;
-      if (help) help.hidden = !one.checked;
-      if (input instanceof HTMLInputElement) {
-        input.disabled = !one.checked;
-      }
+      var note = document.querySelector('[data-project-choice-note]');
+      if (!(one instanceof HTMLInputElement) || !note) return;
+      note.hidden = !one.checked;
     }
 
     function syncConsentUi() {
@@ -818,7 +787,7 @@ function consentScript(mode: ConsentMode): string {
 
     var consentForm = document.getElementById('authorize-form');
     var approveButton = document.querySelector('button[value="approve"]');
-    document.querySelectorAll('input[name="projectId"], input[name="roleName"]').forEach(function (textInput) {
+    document.querySelectorAll('input[name="roleName"]').forEach(function (textInput) {
       if (consentForm instanceof HTMLFormElement &&
           textInput instanceof HTMLInputElement &&
           approveButton instanceof HTMLButtonElement) {
@@ -831,7 +800,7 @@ function consentScript(mode: ConsentMode): string {
       }
     });
 
-    document.querySelectorAll('input[name="projectMode"], input[name="projectId"], input[name="roleName"], input[name="category"], input[type="radio"][name="scopes"], input[name="secrets"]').forEach(function (input) {
+    document.querySelectorAll('input[name="projectMode"], input[name="roleName"], input[name="category"], input[type="radio"][name="scopes"], input[name="secrets"]').forEach(function (input) {
       input.addEventListener('change', syncConsentUi);
       input.addEventListener('input', syncConsentUi);
     });
@@ -887,9 +856,7 @@ export function renderConsentHtml(props: ConsentDialogProps): string {
     props.mode === 'editable'
       ? {
           projectId:
-            formState.projectMode === 'one'
-              ? formState.projectId.trim() || null
-              : null,
+            formState.projectMode === 'one' ? PENDING_PROJECT_ID : null,
           scopes:
             formState.categories.length === 0
               ? []
@@ -998,7 +965,7 @@ export function renderConsentHtml(props: ConsentDialogProps): string {
     .project-id input { min-width: 0; width: 100%; height: 44px; padding: 11px 16px; border: 1px solid var(--line); border-radius: 0; background: var(--card); color: #fff; font-size: 16px; }
     .project-id input[aria-invalid="true"] { border-color: var(--danger); }
     .note, .field-error, .warning { color: var(--muted); font-size: 15px; margin: 8px 0 0; }
-    .note[data-project-id-help] { font-size: 14px; }
+    .note[data-project-choice-note] { margin-left: 26px; font-size: 14px; }
     .field-error { color: var(--danger); }
     .warning { padding: 12px; border: 1px solid var(--danger); }
     .choice-categories, .choice-role, .choice-secrets { margin-top: 20px; padding-top: 20px; border-top: 1px dashed var(--line); }

@@ -10,6 +10,12 @@ import {
   SITE_SEARCH_FIXTURE_URL,
 } from './e2e/docs-fixture.js';
 import { SENTRY_FIXTURE_DSN } from './e2e/sentry-fixture.js';
+import {
+  NEON_API_FIXTURE_URL,
+  UPSTREAM_FIXTURE_CLIENT_ID,
+  UPSTREAM_FIXTURE_CLIENT_SECRET,
+  UPSTREAM_FIXTURE_ISSUER,
+} from './e2e/upstream-fixture.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.E2E_PORT ?? '3100';
@@ -39,6 +45,8 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'on-first-retry',
+    // The sign-in hop goes to the upstream fixture's self-signed certificate.
+    ignoreHTTPSErrors: true,
   },
   projects: [
     {
@@ -78,6 +86,15 @@ export default defineConfig({
       // An unset ANALYTICS_WRITE_KEY falls back to the production key, so test
       // traffic would otherwise land in production analytics.
       NEON_MCP_DISABLE_ANALYTICS: '1',
+      // Sign-in and the Neon API go to the upstream fixture, so a browser can
+      // run the whole OAuth flow, project picker included. Its issuer serves
+      // a self-signed certificate made in global setup, after this process
+      // starts, so certificate checks are off for the dev server.
+      UPSTREAM_OAUTH_HOST: UPSTREAM_FIXTURE_ISSUER,
+      NEON_API_HOST: NEON_API_FIXTURE_URL,
+      CLIENT_ID: UPSTREAM_FIXTURE_CLIENT_ID,
+      CLIENT_SECRET: UPSTREAM_FIXTURE_CLIENT_SECRET,
+      NODE_TLS_REJECT_UNAUTHORIZED: '0',
     },
   },
 });

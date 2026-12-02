@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { neon } from '@neondatabase/serverless';
+import { z } from 'zod';
 import { createAuthTransactionStore } from '../oauth/auth-transaction-store';
 import { seedPendingTransaction } from './auth-transaction-fixtures';
 import { DEFAULT_GRANT } from '../utils/grant-context';
@@ -64,6 +65,33 @@ describe('auth transaction store', () => {
 
     expect(first?.status).toBe('approved');
     expect(retried).toEqual(first);
+  });
+
+  it('returns the existing approval for an identical retry of a project choice', async () => {
+    const store = createAuthTransactionStore(
+      z.string().parse(process.env.OAUTH_DATABASE_URL),
+    );
+
+    const pending = await seedPendingTransaction();
+
+    const input = {
+      id: pending.transaction.id,
+      browserSecret: pending.browserSecret,
+      approvedGrant: { projectId: null, scopes: ['querying'] },
+      approvedScopes: ['read'],
+      projectChoice: 'choose',
+    } satisfies Parameters<typeof store.approvePending>[0];
+
+    const first = await store.approvePending(input);
+
+    expect(first).toMatchObject({
+      status: 'approved',
+      projectChoice: 'choose',
+    });
+    await expect(store.approvePending(input)).resolves.toStrictEqual(first);
+    await expect(
+      store.approvePending({ ...input, projectChoice: 'fixed' }),
+    ).resolves.toBeUndefined();
   });
 
   it('consumes an approval once across two repository instances', async () => {

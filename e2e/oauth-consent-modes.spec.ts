@@ -318,7 +318,6 @@ test.describe('OAuth consent modes', () => {
   }) => {
     await openAuthorize(page, request);
     await page.getByText('One project', { exact: true }).click();
-    await page.locator('input[name="projectId"]').fill('proj-example');
     await openCategoryDisclosure(page);
     const categories = page.locator('input[name="category"]');
     const count = await categories.count();
@@ -379,7 +378,6 @@ test.describe('OAuth consent modes', () => {
     await clearScreenshotInteractionState(page);
     await capture(page, 'B5-no-categories-all-projects');
     await page.getByText('One project', { exact: true }).click();
-    await page.locator('input[name="projectId"]').fill('proj-example');
     await expect(
       page.getByText('Send Feedback', { exact: true }),
     ).toBeVisible();
@@ -390,72 +388,68 @@ test.describe('OAuth consent modes', () => {
     await capture(page, 'B5-no-categories-one-project');
   });
 
-  test('B6 missing project ID shows a validation error', async ({
+  test('B6 One project is chosen after sign-in, with no ID to type', async ({
     page,
     request,
   }) => {
     await openAuthorize(page, request);
-    await page.getByText('One project', { exact: true }).click();
-    await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(
-      page.getByText('Enter the project ID this connection should use.'),
-    ).toBeVisible();
-    await expect(page.locator('input[name="projectId"]')).toBeFocused();
-    await expect(page.locator('[role="alert"]')).toContainText(
-      'Enter the project ID this connection should use.',
+
+    const note = page.getByText(
+      'You choose the project after you sign in to Neon.',
     );
-    await capture(page, 'B6-missing-project-id');
+
+    await expect(note).toBeHidden();
+    await page.getByText('One project', { exact: true }).click();
+    await expect(note).toBeVisible();
+    await expect(page.locator('input[name="projectId"]')).toHaveCount(0);
+    await expect(
+      page.getByRole('radio', { name: 'One project' }),
+    ).toHaveAttribute('aria-describedby', 'project-choice-note');
+
+    await clearScreenshotInteractionState(page);
+    await capture(page, 'B6-one-project-after-sign-in');
   });
 
-  test('B6 recovering from a project error keeps a growing tool preview accessible', async ({
+  test('B6 One project hides project-agnostic tools from the preview', async ({
     page,
     request,
   }) => {
     await openAuthorize(page, request);
+    await openCategoryDisclosure(page);
+
+    const tools = page.locator('[data-tool-content]');
+
+    await page.getByRole('button', { name: 'Included tools' }).click();
+    await expect(tools).toContainText('List projects');
     await page.getByText('One project', { exact: true }).click();
-    await openCategoryDisclosure(page);
-    await page.getByRole('button', { name: 'Clear all' }).click();
-    await page.locator('input[name="category"][value="querying"]').check();
-    await page.locator('input[name="category"][value="schema"]').check();
-    await page.getByRole('radio', { name: 'Read only', exact: true }).check();
-    await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(
-      page.getByText('Enter the project ID this connection should use.'),
-    ).toBeVisible();
-
-    await page.locator('input[name="projectId"]').fill('proj-example');
-    await expect(page.locator('[data-category-summary]')).toContainText(
-      '2/13 selected',
-    );
-    await expect(page.locator('.scope-checkbox')).not.toBeChecked();
-    await expect(page.locator('input[name="category"]:checked')).toHaveCount(2);
-    expect(await submittedScopes(page)).toEqual(['read']);
-    await openCategoryDisclosure(page);
-
-    const toggle = page.getByRole('button', { name: 'Included tools' });
-    await expect(toggle).toBeVisible();
-    await toggle.click();
-    await expect(page.locator('[data-tool-content]')).toBeVisible();
+    await expect(tools).not.toContainText('List projects');
+    await expect(tools).toContainText('Run SQL');
   });
 
-  test('B6 pressing Enter in Project ID approves instead of cancelling', async ({
+  test('B6 pressing Enter in Postgres role approves instead of cancelling', async ({
     page,
     request,
   }) => {
     await openAuthorize(page, request);
     await page.getByText('One project', { exact: true }).click();
-    const projectId = page.locator('input[name="projectId"]');
-    await projectId.fill('proj-example');
+    await page.locator('[data-role-disclosure] summary').click();
+
+    const roleName = page.locator('input[name="roleName"]');
+
+    await roleName.fill('app_reader');
 
     const submission = page.waitForRequest(
       (candidate) =>
         candidate.method() === 'POST' &&
         new URL(candidate.url()).pathname === '/api/authorize',
     );
-    await projectId.press('Enter');
+
+    await roleName.press('Enter');
+
     const body = new URLSearchParams((await submission).postData() ?? '');
 
     expect(body.get('action')).toBe('approve');
+    expect(body.get('projectMode')).toBe('one');
   });
 
   test('B7 switching back to All projects keeps all-project access', async ({
@@ -464,11 +458,13 @@ test.describe('OAuth consent modes', () => {
   }) => {
     await openAuthorize(page, request);
     await page.getByText('One project', { exact: true }).click();
-    await page.locator('input[name="projectId"]').fill('proj-example');
     await page
       .getByText('All projects you can access', { exact: true })
       .click();
-    await expect(page.locator('input[name="projectId"]')).toBeDisabled();
+    await expect(
+      page.getByText('You choose the project after you sign in to Neon.'),
+    ).toBeHidden();
+
     await clearScreenshotInteractionState(page);
     await capture(page, 'B7-switch-back-to-all-projects');
     const posted = await page.evaluate(() => {
@@ -479,11 +475,7 @@ test.describe('OAuth consent modes', () => {
       return Array.from(new FormData(form).entries());
     });
     expect(posted).toContainEqual(['projectMode', 'all']);
-    expect(
-      posted.some(
-        ([name, value]) => name === 'projectId' && value === 'proj-example',
-      ),
-    ).toBe(false);
+    expect(posted.some(([name]) => name === 'projectId')).toBe(false);
   });
 
   test('B8 Postgres role field pins the role and updates the tool preview', async ({
@@ -607,7 +599,6 @@ test.describe('OAuth consent modes', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openAuthorize(page, request);
     await page.getByText('One project', { exact: true }).click();
-    await page.locator('input[name="projectId"]').fill('proj-example');
     await page.locator('[data-role-disclosure] summary').click();
     await page.locator('input[name="roleName"]').fill('app-reader');
     await page.getByRole('button', { name: 'Approve' }).click();
@@ -621,9 +612,9 @@ test.describe('OAuth consent modes', () => {
     await expect(page.locator('input[name="roleName"]')).toHaveValue(
       'app-reader',
     );
-    await expect(page.locator('input[name="projectId"]')).toHaveValue(
-      'proj-example',
-    );
+    await expect(
+      page.getByRole('radio', { name: 'One project' }),
+    ).toBeChecked();
     await clearScreenshotInteractionState(page);
     await page.locator('#role-name-error').scrollIntoViewIfNeeded();
     await capture(page, 'B9-invalid-role');
@@ -722,7 +713,6 @@ test.describe('OAuth consent modes', () => {
   test('T1 collapse uses visible tools only', async ({ page, request }) => {
     await openAuthorize(page, request);
     await page.getByText('One project', { exact: true }).click();
-    await page.locator('input[name="projectId"]').fill('proj-example');
     await openCategoryDisclosure(page);
     const categories = page.locator('input[name="category"]');
     const count = await categories.count();
