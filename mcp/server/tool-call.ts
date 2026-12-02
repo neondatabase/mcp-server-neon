@@ -4,6 +4,8 @@ import { Cause, Effect, ErrorReporter, Exit, Match, Option } from 'effect';
 import { mcpRuntime, runAfterResponse } from '../../lib/effect/runtime';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { flushSentry } from '../sentry/flush';
+import { PACKAGE_TOOLS } from '../tools/definitions';
+import type { NeonTool } from '../tools/tool-definition';
 import type { ToolCallError } from '../tools/types';
 import type { IdentifiedClient } from '../utils/client-application';
 import {
@@ -12,6 +14,7 @@ import {
   handleToolError,
   isServerError,
   neonApiSpanAttributes,
+  noResponseGuidance,
 } from './errors';
 
 export type ToolCallOutcome = {
@@ -24,6 +27,7 @@ type ToolErrorReport = {
   properties: Record<string, string>;
   traceId: string;
   agent: IdentifiedClient;
+  tool: NeonTool;
 };
 
 const renderedFailure = (
@@ -49,6 +53,26 @@ const renderThrown = (
     ),
   );
 
+// In the first text block, because some clients pass the model only that one.
+const withNoResponseGuidance = (
+  result: CallToolResult,
+  tool: NeonTool,
+): CallToolResult => {
+  const guidance = noResponseGuidance({
+    name: tool.name,
+    readOnly: PACKAGE_TOOLS[tool.id].annotations.readOnlyHint,
+  });
+
+  return {
+    ...result,
+    content: result.content.map((block, index) =>
+      index === 0 && block.type === 'text'
+        ? { ...block, text: `${block.text}\n\n${guidance}` }
+        : block,
+    ),
+  };
+};
+
 const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
   Match.value(error).pipe(
     Match.tag('InvalidArgumentError', 'NotFoundError', (clientError) =>
@@ -70,6 +94,16 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
     ),
     Match.tag('ToolStepFailed', ({ error: thrown }) =>
       renderThrown(thrown, report),
+    ),
+    Match.tag('NeonNetworkError', ({ cause }) =>
+      renderThrown(cause, report).pipe(
+        Effect.map(
+          ({ result, kind }): ToolCallOutcome => ({
+            result: withNoResponseGuidance(result, report.tool),
+            kind,
+          }),
+        ),
+      ),
     ),
     Match.tagStartsWith('Neon', ({ cause }) => renderThrown(cause, report)),
     Match.exhaustive,
