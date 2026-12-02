@@ -15,6 +15,16 @@ export type IssuedPair = {
   readonly result: RefreshTokenResult;
 };
 
+/** The pair upstream issued could not be stored, or its storage confirmed. */
+export const persistFailed = (cause: OAuthStoreUnavailable) =>
+  RefreshFailed.make({
+    outcome: 'transient_persist_failure',
+    status: 500,
+    error: 'server_error',
+    description: 'Failed to persist refreshed tokens',
+    cause,
+  });
+
 const failureText = ({ cause }: OAuthStoreUnavailable) =>
   cause instanceof Error ? cause.message : String(cause);
 
@@ -106,17 +116,7 @@ export const persistPair = Effect.fnUntraced(function* (input: {
         'Persist after upstream rotation failed (after retry)',
       ).pipe(
         Effect.annotateLogs({ err: failureText(failure), clientId: client.id }),
-        Effect.andThen(
-          Effect.fail(
-            RefreshFailed.make({
-              outcome: 'transient_persist_failure',
-              status: 500,
-              error: 'server_error',
-              description: 'Failed to persist refreshed tokens',
-              cause: failure,
-            }),
-          ),
-        ),
+        Effect.andThen(Effect.fail(persistFailed(failure))),
       ),
     ),
     Effect.withSpan('RefreshToken.persist'),

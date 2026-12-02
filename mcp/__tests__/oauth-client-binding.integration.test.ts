@@ -517,7 +517,7 @@ describe('refresh token replay grace period', () => {
     expect(replay.body.refresh_token).toBe(second);
   });
 
-  it('rejects a replay after the grace period once the issued token was rotated again', async () => {
+  it('rejects a replay after the grace period once the issued token was rotated again, and revokes the family', async () => {
     const first = await seedRefreshToken();
     const second = await rotate(first);
     const third = await rotate(second);
@@ -537,15 +537,20 @@ describe('refresh token replay grace period', () => {
       lastSlo().message,
       expect.anything(),
     );
+    expect(vi.mocked(logger.warn).mock.calls).toContainEqual([
+      'Refresh token reuse detected',
+      {
+        clientId: owner.id,
+        clientApplication: 'cursor',
+        replayAgeMs: GRACE_MS,
+        familyRevokedLocally: true,
+      },
+    ]);
 
-    const latest = await refresh(owner, second);
+    expectRejected(await refresh(owner, second));
+    expectRejected(await refresh(owner, third));
 
-    expect(latest.status).toBe(200);
-    expect(latest.body.refresh_token).toBe(third);
-
-    await rotate(third);
-
-    expect(upstream.calls).toBe(3);
+    expect(upstream.calls).toBe(2);
   });
 
   it('logs every rejected replay, including retries served from the failure cache', async () => {

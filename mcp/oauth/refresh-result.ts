@@ -29,11 +29,11 @@ export type RefreshReplay = { ageMs: number; next: ReplayNext };
  * and afterwards while the refresh token it issued is unused: the client never
  * received or never stored that pair. Once that token was rotated again or
  * revoked, the replay is rejected, so an old token cannot walk the chain to
- * the live pair.
+ * the live pair. `issued` is the refresh token the rotation issued.
  */
 export type RotationOutcome =
   | { kind: 'serve'; result: RefreshResult }
-  | { kind: 'reject'; replay: RefreshReplay };
+  | { kind: 'reject'; replay: RefreshReplay; issued: string };
 
 const nextTokenState = async (refreshToken: string): Promise<ReplayNext> => {
   const rotated = await model.getRefreshResult(refreshToken);
@@ -71,7 +71,7 @@ export const resolveRotation = async (
   };
 
   if (replay.next !== 'live') {
-    return { kind: 'reject', replay };
+    return { kind: 'reject', replay, issued: result.refreshToken };
   }
 
   // Warn, so it reaches Sentry Logs: a late replay is how a leaked refresh
@@ -122,6 +122,31 @@ export const resolveOwnedRotation = async (
 };
 
 /**
+ * Deletes the stored access token and refresh token that `refreshToken`
+ * names, and resolves whether they were stored. The refresh token goes last,
+ * so a deletion that fails partway still finds the pair when it is retried.
+ */
+export const deleteStoredPair = async (
+  refreshToken: string,
+): Promise<boolean> => {
+  const stored = await model.getRefreshToken(refreshToken);
+
+  if (stored === undefined) {
+    return false;
+  }
+
+  const access = await model.getAccessToken(stored.accessToken);
+
+  if (access !== undefined) {
+    await model.deleteToken(access);
+  }
+
+  await model.deleteRefreshToken(stored);
+
+  return true;
+};
+
+/**
  * Revokes `clientId`'s own cached rotation of `refreshToken`, so the token
  * stops returning a pair: deletes the cached row, and the refresh token it
  * issued while that is still stored. Resolves whether there was a rotation.
@@ -136,17 +161,7 @@ export const revokeOwnedRotation = async (
     return false;
   }
 
-  const issued = await model.getRefreshToken(rotation.result.refreshToken);
-
-  if (issued !== undefined) {
-    const access = await model.getAccessToken(issued.accessToken);
-
-    if (access !== undefined) {
-      await model.deleteToken(access);
-    }
-
-    await model.deleteRefreshToken(issued);
-  }
+  await deleteStoredPair(rotation.result.refreshToken);
 
   // Last, so a revocation that fails partway still finds the issued pair
   // when it is retried.
