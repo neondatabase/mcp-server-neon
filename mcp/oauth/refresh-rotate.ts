@@ -74,7 +74,7 @@ const clientRefreshToken = Effect.fnUntraced(function* (input: {
   }
 
   if (holdsUpstreamRefreshToken(rotation.record)) {
-    yield* Effect.logInfo(
+    yield* Effect.logWarning(
       'Moved an upstream refresh token onto opaque tokens',
     ).pipe(Effect.annotateLogs({ clientId: rotation.client.id }));
   }
