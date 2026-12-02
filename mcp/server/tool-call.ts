@@ -53,6 +53,26 @@ const renderThrown = (
     ),
   );
 
+// In the first text block, because some clients pass the model only that one.
+const withNoResponseGuidance = (
+  result: CallToolResult,
+  tool: NeonTool,
+): CallToolResult => {
+  const guidance = noResponseGuidance({
+    name: tool.name,
+    readOnly: PACKAGE_TOOLS[tool.id].annotations.readOnlyHint,
+  });
+
+  return {
+    ...result,
+    content: result.content.map((block, index) =>
+      index === 0 && block.type === 'text'
+        ? { ...block, text: `${block.text}\n\n${guidance}` }
+        : block,
+    ),
+  };
+};
+
 const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
   Match.value(error).pipe(
     Match.tag('InvalidArgumentError', 'NotFoundError', (clientError) =>
@@ -79,20 +99,7 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
       renderThrown(cause, report).pipe(
         Effect.map(
           ({ result, kind }): ToolCallOutcome => ({
-            result: {
-              ...result,
-              content: [
-                ...result.content,
-                {
-                  type: 'text',
-                  text: noResponseGuidance({
-                    name: report.tool.name,
-                    readOnly:
-                      PACKAGE_TOOLS[report.tool.id].annotations.readOnlyHint,
-                  }),
-                },
-              ],
-            },
+            result: withNoResponseGuidance(result, report.tool),
             kind,
           }),
         ),

@@ -209,8 +209,13 @@ describe('tool retries', () => {
     });
 
     expect(result.isError).toBe(true);
+    expect(result.content).toHaveLength(1);
     expect(result.content[0]?.text).toMatch(/^NeonNetworkError: /u);
-    expect(result.content[1]?.text).toBe(readRetried('describe_project'));
+    expect(
+      result.content[0]?.text?.endsWith(
+        `\n\n${readRetried('describe_project')}`,
+      ),
+    ).toBe(true);
     expect(requests.get(`GET /projects/${PROJECT.down}`)).toBe(9);
   });
 
@@ -228,8 +233,11 @@ describe('tool retries', () => {
     const result = await callTool('list_projects', {});
 
     expect(result.isError).toBe(true);
+    expect(result.content).toHaveLength(1);
     expect(result.content[0]?.text).toMatch(/^NeonNetworkError: /u);
-    expect(result.content[1]?.text).toBe(readRetried('list_projects'));
+    expect(
+      result.content[0]?.text?.endsWith(`\n\n${readRetried('list_projects')}`),
+    ).toBe(true);
     expect(requests.get('GET /users/me/organizations')).toBe(9);
   });
 
@@ -251,8 +259,13 @@ describe('tool retries', () => {
     });
 
     expect(result.isError).toBe(true);
+    expect(result.content).toHaveLength(1);
     expect(result.content[0]?.text).toMatch(/^NeonNetworkError: /u);
-    expect(result.content[1]?.text).toBe(mutationNotRetried('create_branch'));
+    expect(
+      result.content[0]?.text?.endsWith(
+        `\n\n${mutationNotRetried('create_branch')}`,
+      ),
+    ).toBe(true);
     expect(requests.get(`POST /projects/${PROJECT.down}/branches`)).toBe(1);
   });
 });
