@@ -7,7 +7,7 @@ import { RefreshRotations } from './refresh-rotations';
 import type { RefreshTokenResult } from './refresh-token-result';
 import type { Rotation } from './refresh-upstream-failure';
 
-/** The pair the client will receive, and the upstream pair behind it. */
+/** The opaque pair the client will receive, and the upstream pair behind it. */
 export type IssuedPair = {
   readonly accessToken: string;
   readonly refreshToken: string;

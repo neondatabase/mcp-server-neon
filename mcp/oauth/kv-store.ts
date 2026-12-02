@@ -199,6 +199,9 @@ export const upstreamRefreshTokenOf = (record: RefreshToken): string => {
   return record.upstreamRefreshToken ?? record.refreshToken;
 };
 
+export const holdsUpstreamRefreshToken = (record: RefreshToken): boolean =>
+  !isOpaqueToken(record.refreshToken);
+
 export type ClientRegisterHeadersRecord = {
   headers: Record<string, string>;
   createdAt: number;

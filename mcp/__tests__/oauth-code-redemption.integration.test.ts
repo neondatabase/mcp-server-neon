@@ -66,6 +66,8 @@ type Issued = {
   readonly code: string;
   readonly accessToken: string;
   readonly refreshToken: string;
+  readonly upstreamAccessToken: string;
+  readonly upstreamRefreshToken: string;
   readonly accessTokenExpiresAt: number;
 };
 
@@ -76,8 +78,10 @@ const issueCode = async (pkce: boolean): Promise<Issued> => {
 
   const code: Issued = {
     code: `code-redemption-${randomUUID()}`,
-    accessToken: `at-${randomUUID()}`,
-    refreshToken: `rt-${randomUUID()}`,
+    accessToken: `nmcp_at_${randomUUID()}`,
+    refreshToken: `nmcp_rt_${randomUUID()}`,
+    upstreamAccessToken: `at-${randomUUID()}`,
+    upstreamRefreshToken: `rt-${randomUUID()}`,
     accessTokenExpiresAt: now + 3_600_000,
   };
 
@@ -90,9 +94,11 @@ const issueCode = async (pkce: boolean): Promise<Issued> => {
     client,
     user,
     token: {
-      access_token: code.accessToken,
+      access_token: code.upstreamAccessToken,
       access_token_expires_at: code.accessTokenExpiresAt,
-      refresh_token: code.refreshToken,
+      refresh_token: code.upstreamRefreshToken,
+      mcp_access_token: code.accessToken,
+      mcp_refresh_token: code.refreshToken,
     },
     grant,
   };
@@ -181,12 +187,12 @@ const grantOf = (code: Issued) => ({
     user,
     scope: 'read write',
     grant,
-    upstreamAccessToken: code.accessToken,
+    upstreamAccessToken: code.upstreamAccessToken,
   },
   refreshToken: {
     refreshToken: code.refreshToken,
     accessToken: code.accessToken,
-    upstreamRefreshToken: code.refreshToken,
+    upstreamRefreshToken: code.upstreamRefreshToken,
   },
 });
 

@@ -566,10 +566,16 @@ describe('OAuth connection lifecycle', () => {
 
     const pair = TokenPair.parse(await exchanged.json());
 
-    expect(pair).toMatchObject({
-      access_token: upstreamSignIn.access_token,
-      refresh_token: upstreamSignIn.refresh_token,
-      scope: 'read write',
+    // The client holds tokens only this server accepts; the upstream pair
+    // stays in the store.
+    expect(pair.access_token).toMatch(/^nmcp_at_/u);
+    expect(pair.refresh_token).toMatch(/^nmcp_rt_/u);
+    expect(pair.scope).toBe('read write');
+    expect(storedCode).toMatchObject({
+      token: {
+        mcp_access_token: pair.access_token,
+        mcp_refresh_token: pair.refresh_token,
+      },
     });
     await expect(model.getAuthorizationCode(code)).resolves.toBeUndefined();
     await expect(
@@ -577,6 +583,7 @@ describe('OAuth connection lifecycle', () => {
     ).resolves.toMatchObject({
       accessToken: pair.access_token,
       refreshToken: pair.refresh_token,
+      upstreamAccessToken: upstreamSignIn.access_token,
       scope: 'read write',
       client: { id: client.client_id },
       user: { id: USER.id },
@@ -587,7 +594,7 @@ describe('OAuth connection lifecycle', () => {
     ).resolves.toStrictEqual({
       refreshToken: pair.refresh_token,
       accessToken: pair.access_token,
-      upstreamRefreshToken: pair.refresh_token,
+      upstreamRefreshToken: upstreamSignIn.refresh_token,
     });
 
     const initialized = await mcpRequest(pair.access_token, {
@@ -609,7 +616,9 @@ describe('OAuth connection lifecycle', () => {
     await expect(listOrganizations(pair.access_token)).resolves.toStrictEqual([
       ORGANIZATION,
     ]);
-    expect(new Set(neonBearers)).toStrictEqual(new Set([pair.access_token]));
+    expect(new Set(neonBearers)).toStrictEqual(
+      new Set([upstreamSignIn.access_token]),
+    );
 
     const refreshed = await formPost('/api/token', {
       grant_type: 'refresh_token',
@@ -624,9 +633,11 @@ describe('OAuth connection lifecycle', () => {
     const upstreamRotation = UpstreamTokens.parse(upstream.tokenAnswers.at(-1));
 
     expect(upstream.tokenRequests.at(-1)?.get('refresh_token')).toBe(
-      pair.refresh_token,
+      upstreamSignIn.refresh_token,
     );
-    expect(rotated).toMatchObject(upstreamRotation);
+    expect(rotated.access_token).toMatch(/^nmcp_at_/u);
+    expect(rotated.refresh_token).toMatch(/^nmcp_rt_/u);
+    expect(rotated.refresh_token).not.toBe(pair.refresh_token);
     await expect(
       model.getRefreshToken(pair.refresh_token),
     ).resolves.toBeUndefined();
@@ -634,8 +645,14 @@ describe('OAuth connection lifecycle', () => {
       model.getAccessToken(rotated.access_token),
     ).resolves.toMatchObject({
       refreshToken: rotated.refresh_token,
+      upstreamAccessToken: upstreamRotation.access_token,
       client: { id: client.client_id },
       grant: APPROVED_GRANT,
+    });
+    await expect(
+      model.getRefreshToken(rotated.refresh_token),
+    ).resolves.toMatchObject({
+      upstreamRefreshToken: upstreamRotation.refresh_token,
     });
     await expect(
       listOrganizations(rotated.access_token),

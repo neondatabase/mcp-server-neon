@@ -3,7 +3,7 @@
  * clients are served by replacing the store's client lookup: the document
  * fetch refuses loopback addresses, so no local server can host one.
  */
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer, Option, Schema } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -140,6 +140,25 @@ const countedLookups = () => {
   return { calls, overrides };
 };
 
+const IssuedPair = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.String,
+  token_type: Schema.String,
+  scope: Schema.String,
+});
+
+/** The token response, issued as this server's own opaque pair. */
+const issuedPair = async (response: Response) => {
+  const pair = await Effect.runPromise(
+    Schema.decodeUnknownEffect(IssuedPair)(await response.json()),
+  );
+
+  expect(pair.access_token).toMatch(/^nmcp_at_/u);
+  expect(pair.refresh_token).toMatch(/^nmcp_rt_/u);
+
+  return pair;
+};
+
 const savedAccessToken = async (accessToken: string) =>
   onStore((store) => store.findAccessToken({ accessToken }));
 
@@ -182,11 +201,11 @@ describe('/api/token route integration', () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      access_token: upstreamAccessToken,
-    });
-    await expect(savedAccessToken(upstreamAccessToken)).resolves.toMatchObject(
-      Option.some({ grant }),
+
+    const { access_token: accessToken } = await issuedPair(response);
+
+    await expect(savedAccessToken(accessToken)).resolves.toMatchObject(
+      Option.some({ grant, upstreamAccessToken }),
     );
     expect(analytics.identified).toStrictEqual([
       {
@@ -233,12 +252,18 @@ describe('/api/token route integration', () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      access_token: upstreamAccessToken,
-      token_type: 'bearer',
-      refresh_token: upstreamRefreshToken,
-      scope: 'read write *',
-    });
+
+    const pair = await issuedPair(response);
+
+    expect(pair).toMatchObject({ token_type: 'bearer', scope: 'read write *' });
+    await expect(savedAccessToken(pair.access_token)).resolves.toMatchObject(
+      Option.some({ upstreamAccessToken }),
+    );
+    await expect(
+      onStore((store) =>
+        store.findRefreshToken({ refreshToken: pair.refresh_token }),
+      ),
+    ).resolves.toMatchObject(Option.some({ upstreamRefreshToken }));
   });
 
   describe('authorization code expiry', () => {

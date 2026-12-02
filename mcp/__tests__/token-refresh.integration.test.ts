@@ -399,6 +399,9 @@ describe.concurrent('Token refresh flow', () => {
   it('happy path: refreshes token and returns new tokens', async () => {
     const client = await registeredClient();
     const old = await seededPair({ client });
+    const upstream = issued();
+
+    answers.set(old.refreshToken, async () => rotated(upstream));
 
     const response = await app.handler(
       refreshRequest(client, old.refreshToken),
@@ -420,7 +423,7 @@ describe.concurrent('Token refresh flow', () => {
       Option.some({
         refreshToken: pair.refresh_token,
         accessToken: pair.access_token,
-        upstreamRefreshToken: pair.refresh_token,
+        upstreamRefreshToken: upstream.refresh_token,
       }),
     );
     await expect(accessTokenOf(old.accessToken)).resolves.toStrictEqual(
@@ -505,12 +508,19 @@ describe.concurrent('Token refresh flow', () => {
     );
 
     expect(response.status).toBe(200);
+
+    const pair = TokenPair.parse(await response.json());
+
+    expect(pair.refresh_token).toBe(old.refreshToken);
     await expect(refreshTokenOf(old.refreshToken)).resolves.toStrictEqual(
       Option.some({
         refreshToken: old.refreshToken,
-        accessToken,
+        accessToken: pair.access_token,
         upstreamRefreshToken: old.refreshToken,
       }),
+    );
+    await expect(accessTokenOf(pair.access_token)).resolves.toMatchObject(
+      Option.some({ upstreamAccessToken: accessToken }),
     );
   });
 
@@ -1150,8 +1160,20 @@ describe.concurrent('Token refresh flow', () => {
 
       // The client gets the rotated pair from the cross-instance cache.
       expect(response.status).toBe(200);
-      await expect(response.json()).resolves.toMatchObject(pair);
-      await expect(accessTokenOf(pair.access_token)).resolves.toStrictEqual(
+
+      const served = TokenPair.parse(await response.json());
+
+      await expect(
+        onRotations((rotations) =>
+          rotations.ownedResult({ refreshToken: old.refreshToken, client }),
+        ),
+      ).resolves.toMatchObject(
+        Option.some({
+          accessToken: served.access_token,
+          refreshToken: served.refresh_token,
+        }),
+      );
+      await expect(accessTokenOf(served.access_token)).resolves.toStrictEqual(
         Option.none(),
       );
       // A bad SLO outcome despite the 200, so Postgres degradation shows.
@@ -1167,6 +1189,9 @@ describe.concurrent('Token refresh flow', () => {
       const client = await registeredClient();
       const old = await seededPair({ client });
       const persists = { attempts: 0 };
+      const upstream = issued();
+
+      answers.set(old.refreshToken, async () => rotated(upstream));
 
       const response = await appWith(failingFirstPersist(persists)).handler(
         refreshRequest(client, old.refreshToken),
@@ -1182,7 +1207,7 @@ describe.concurrent('Token refresh flow', () => {
         Option.some({
           refreshToken: pair.refresh_token,
           accessToken: pair.access_token,
-          upstreamRefreshToken: pair.refresh_token,
+          upstreamRefreshToken: upstream.refresh_token,
         }),
       );
     });

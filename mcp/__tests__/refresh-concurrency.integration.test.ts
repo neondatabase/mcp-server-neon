@@ -22,7 +22,7 @@ import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -264,7 +264,16 @@ describe('Refresh concurrency', () => {
       const distinctNewRTs = new Set(bodies.map((body) => body.refresh_token));
 
       expect(distinctNewRTs.size).toBe(1);
-      expect([...distinctNewRTs][0]).toContain(`${refreshToken}-rotated`);
+
+      const [issued = ''] = distinctNewRTs;
+
+      await expect(
+        onStore((operations) =>
+          operations.findRefreshToken({ refreshToken: issued }),
+        ),
+      ).resolves.toMatchObject(
+        Option.some({ upstreamRefreshToken: `${refreshToken}-rotated-1` }),
+      );
     }, 30_000);
 
     it('50 concurrent requests with the SAME refresh_token (the largest same-token case) still = 1 upstream call', async () => {

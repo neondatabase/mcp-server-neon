@@ -1,6 +1,10 @@
 import { Effect } from 'effect';
 import type { AuthorizationCode, Client } from 'oauth2-server';
 import type { ApprovedAuthTransaction } from '../../../mcp/oauth/auth-transaction';
+import {
+  mintOpaqueAccessToken,
+  mintOpaqueRefreshToken,
+} from '../../../mcp/oauth/opaque-tokens';
 import { generateRandomString } from '../../../mcp/oauth/utils';
 import { ServerConfig } from '../../config';
 import type { resolveAccount } from './callback-account';
@@ -42,6 +46,10 @@ export const authorizationCode = (input: {
       access_token_expires_at: now + (tokens.expiresIn() ?? 3600) * 1000,
       refresh_token: refreshToken,
       id_token: tokens.id_token,
+      // Minted with the code rather than at redemption, so concurrent
+      // redemptions of one code save and return the same pair.
+      mcp_access_token: mintOpaqueAccessToken(),
+      mcp_refresh_token: mintOpaqueRefreshToken(),
     },
     code_challenge: request.codeChallenge,
     code_challenge_method: request.codeChallengeMethod,
