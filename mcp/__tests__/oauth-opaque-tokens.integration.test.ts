@@ -196,6 +196,15 @@ const { mintOpaqueAccessToken, mintOpaqueRefreshToken } =
 const { app } = await import('../../lib/http/app');
 const mcpRoute = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
+const { logger } = await import('../utils/logger');
+
+const MOVED_LOG = 'Moved an upstream refresh token onto opaque tokens';
+
+const logged: string[] = [];
+
+logger.on('data', (info: { readonly message: string }) => {
+  logged.push(info.message);
+});
 
 const client = {
   id: `opaque-tokens-${crypto.randomUUID()}`,
@@ -431,6 +440,7 @@ describe('opaque MCP OAuth tokens', () => {
     hydra.rotate = true;
     hydra.echo = false;
     neonApi.bearers.length = 0;
+    logged.length = 0;
   });
 
   afterAll(async () => {
@@ -560,6 +570,7 @@ describe('opaque MCP OAuth tokens', () => {
       await expectToolCallSucceeds(next.access_token);
       expect(neonApi.bearers).not.toContain(upstream.accessToken);
       expect(neonApi.bearers).not.toContain(next.access_token);
+      expect(logged).not.toContain(MOVED_LOG);
     });
 
     it('keeps the refresh token when upstream does not rotate its own', async () => {
@@ -655,6 +666,7 @@ describe('opaque MCP OAuth tokens', () => {
       expect(hydra.received).toStrictEqual([upstream.refreshToken]);
       expect(next.access_token).toMatch(/^nmcp_at_/u);
       expect(next.refresh_token).toMatch(/^nmcp_rt_/u);
+      expect(logged.filter((message) => message === MOVED_LOG)).toHaveLength(1);
       await expectInvalidToken(upstream.accessToken);
       await expectToolCallSucceeds(next.access_token);
     });
