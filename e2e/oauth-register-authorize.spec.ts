@@ -509,8 +509,6 @@ const signInAs = async (context: BrowserContext, account: string) => {
   ]);
 };
 
-// Nothing listens on the client's loopback redirect; answer it so the
-// browser can land there and the test can read the code.
 // Nothing listens on the client's loopback redirect, so the test reads where
 // the server sent the browser instead of following it.
 const clientHandOff = async (page: Page) => {
