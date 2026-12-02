@@ -449,6 +449,36 @@
       "errorType": "NeonNetworkError"
     }
   },
+  "Neon operation fails after Neon accepted the request": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-operation-failed"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonOperationError: Operation op-create-branch-1 (create_branch) on project proj-operation-failed, branch br-new-123 ended with status \"failed\": timeline creation failed. Neon accepted the request, so part of the change may already be applied. Wait for the project's other operations to finish, then check the current state of these resources before retrying."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonOperationError"
+    }
+  },
   "Postgres rejects the statement": {
     "tool": "run_sql",
     "query": "",

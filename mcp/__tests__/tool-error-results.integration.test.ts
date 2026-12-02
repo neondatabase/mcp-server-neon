@@ -32,6 +32,7 @@ const PROJECT = {
   sql: 'proj-sql',
   tuning: 'proj-tuning',
   cancelled: 'proj-cancelled',
+  operationFailed: 'proj-operation-failed',
 } as const;
 
 // A cancelled call's upstream request is never answered; its arrival is the
@@ -129,6 +130,34 @@ const FAILING_PROJECTS = new Map<
   // A 4xx, so the case shows the completion wrapper turning a client-level
   // cleanup failure into a server failure.
   [PROJECT.tuning, { status: 404, body: { message: 'branch not found' } }],
+  // Neon accepts the branch, but the operation it started has already failed.
+  [
+    PROJECT.operationFailed,
+    {
+      status: 201,
+      body: {
+        branch: {
+          ...BRANCH,
+          id: 'br-new-123',
+          project_id: PROJECT.operationFailed,
+        },
+        operations: [
+          {
+            id: 'op-create-branch-1',
+            project_id: PROJECT.operationFailed,
+            branch_id: 'br-new-123',
+            action: 'create_branch',
+            status: 'failed',
+            error: 'timeline creation failed',
+            failures_count: 1,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            total_duration_ms: 0,
+          },
+        ],
+      },
+    },
+  ],
 ]);
 
 const answerApi = (req: IncomingMessage, res: ServerResponse) => {
@@ -402,6 +431,11 @@ const CASES = {
     query: '',
     name: 'create_branch',
     arguments: { project_id: PROJECT.network },
+  },
+  'Neon operation fails after Neon accepted the request': {
+    query: '',
+    name: 'create_branch',
+    arguments: { project_id: PROJECT.operationFailed },
   },
   'Postgres rejects the statement': {
     query: '',

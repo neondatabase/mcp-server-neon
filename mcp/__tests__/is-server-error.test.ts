@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NeonApiError, NeonClientError } from '@neon/sdk';
+import { NeonApiError, NeonClientError, NeonWaitTimeoutError } from '@neon/sdk';
 import { NeonDbError } from '@neondatabase/serverless';
 import { z } from 'zod';
 import { isServerError } from '../server/errors';
@@ -21,6 +21,10 @@ describe('isServerError', () => {
     ['schema validation', zodError()],
     ['an SDK client error', new NeonClientError('no parent branch')],
     ['a Neon API 4xx', new NeonApiError('Not Found', { status: 404 })],
+    [
+      'operations still running when the wait ran out',
+      new NeonWaitTimeoutError('Timed out.', { timeoutMs: 1, operations: [] }),
+    ],
   ])('is false for %s', (_case, error) => {
     expect(isServerError(error)).toBe(false);
   });

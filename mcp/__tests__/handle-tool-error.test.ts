@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NeonApiError, NeonClientError, NeonError } from '@neon/sdk';
+import {
+  NeonApiError,
+  NeonClientError,
+  NeonError,
+  NeonWaitTimeoutError,
+} from '@neon/sdk';
 import { createNeonTools, InspectDiagnosticError } from '@neon/tools';
 import { NeonDbError } from '@neondatabase/serverless';
 import type { captureException as sentryCaptureException } from '@sentry/node';
@@ -261,8 +266,26 @@ describe('handleToolError', () => {
     expect(captureException).toHaveBeenCalledWith(error, expect.anything());
   });
 
+  it('renders operations still running when the wait ran out without capturing them', () => {
+    const error = new NeonWaitTimeoutError(
+      'Timed out after 120000ms waiting for 1 operation(s) on project p to finish: op-1 (apply_config).',
+      { timeoutMs: 120_000, operations: [] },
+    );
+
+    const result = handleToolError(error, properties, 'trace-1', agent);
+
+    expect(result.content).toStrictEqual([
+      {
+        type: 'text',
+        text: 'NeonWaitTimeoutError: Timed out after 120000ms waiting for 1 operation(s) on project p to finish: op-1 (apply_config).',
+      },
+    ]);
+    expect(logError).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
   it('captures Neon SDK errors of other kinds', () => {
-    const error = new NeonError('operation failed', 'operation');
+    const error = new NeonError('connection reset', 'network');
     handleToolError(error, properties, 'trace-1', agent);
 
     expect(captureException).toHaveBeenCalledWith(error, expect.anything());
