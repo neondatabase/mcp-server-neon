@@ -498,7 +498,7 @@ skill://postgres-best-practices/SKILL.md
 ```
 
 - `skills/list` returns every skill with its frontmatter and a manifest of its files (SHA-256 digest and size); `skills/get` returns one by its `SKILL.md` URI.
-- `resources/read` reads any file. `resources/list` lists each `SKILL.md`, so clients without the extension can still read them.
+- `resources/read` reads any file, and `resources/directory/read` lists a skill folder, such as `skill://neon-postgres/references`. `resources/list` lists each `SKILL.md`, so clients without the extension can still read them.
 - Skills follow the `docs` category: every connection whose grant includes `docs` gets them, including read-only and project-scoped ones and the no-login `?category=docs` endpoint. A connection without `docs`, such as `?category=querying`, gets none and does not declare the extension.
 
 ### Migrations

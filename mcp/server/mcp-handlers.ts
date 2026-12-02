@@ -1,6 +1,5 @@
 import { Context, Effect, Layer } from 'effect';
 import { loadSkillCatalog } from '../skills/catalog';
-import { serveSkills } from '../skills/serve-skills';
 import { SkillCatalogLoadFailed } from '../skills/skill-catalog-load-failed';
 import type { AuthenticatedAuthInfo } from '../transport/oauth-token';
 import { withMcpSession } from '../utils/mcp-session';
@@ -51,7 +50,7 @@ export class McpHandlers extends Context.Service<
   make: skillCatalog.pipe(
     Effect.map((catalog) => {
       const attachSkills: ServerSetup = (server) => {
-        serveSkills(server, catalog);
+        catalog.attach(server);
       };
 
       return {

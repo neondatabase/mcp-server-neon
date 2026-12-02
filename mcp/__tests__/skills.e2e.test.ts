@@ -70,6 +70,12 @@ const INSTALLED_SKILLS = [
   }))
   .toSorted((a, b) => byText(a.uri, b.uri));
 
+/** The size the manifest gives the file at `uri`. */
+const manifestSize = (uri: string, files: Skill['resources']) =>
+  files === 'dynamic'
+    ? undefined
+    : files.find((file) => file.uri === uri)?.size;
+
 const manifestUris = (skill: Skill) =>
   skill.resources === 'dynamic'
     ? []
@@ -85,12 +91,12 @@ describe.each(ERAS)(
       headers: {},
     };
 
-    it('declares the skills extension and the resources capability', async () => {
+    it('declares the skills extension with directory reads and the resources capability', async () => {
       await withRouteClient(docsOnly, async (client) => {
         expect(client.getServerCapabilities()).toStrictEqual({
           tools: { listChanged: false },
           resources: { listChanged: false },
-          extensions: { [SKILLS_EXTENSION_ID]: {} },
+          extensions: { [SKILLS_EXTENSION_ID]: { directoryRead: true } },
         });
       });
     });
@@ -156,17 +162,38 @@ describe.each(ERAS)(
         const { resources } = await client.listResources();
 
         expect(resources).toStrictEqual(
-          skills.map(({ uri, frontmatter }) => ({
+          skills.map(({ uri, frontmatter, resources: files }) => ({
             uri,
             name: frontmatter.name,
             description: frontmatter.description,
             mimeType: 'text/markdown',
+            size: manifestSize(uri, files),
           })),
         );
       });
     });
 
-    it('answers -32602 for an unknown skill, file, or directory', async () => {
+    it('lists a skill directory', async () => {
+      await withRouteClient(docsOnly, async (client) => {
+        const directory = await new SkillsClient(client).readDirectory(
+          'skill://neon-postgres/references',
+        );
+
+        expect(
+          directory.resources.map((resource) => resource.uri).toSorted(byText),
+        ).toStrictEqual(
+          INSTALLED_SKILLS.find(
+            (skill) => skill.uri === 'skill://neon-postgres/SKILL.md',
+          )?.files.filter((uri) => uri.includes('/references/')),
+        );
+        expect({
+          ttlMs: directory.ttlMs,
+          cacheScope: directory.cacheScope,
+        }).toStrictEqual({ ttlMs: cache.ttlMs, cacheScope: cache.cacheScope });
+      });
+    });
+
+    it('answers -32602 for an unknown skill, an unknown file, a directory read as a file, and a file read as a directory', async () => {
       await withRouteClient(docsOnly, async (client) => {
         const invalidParams = { code: INVALID_PARAMS };
 
@@ -178,6 +205,9 @@ describe.each(ERAS)(
         ).rejects.toMatchObject(invalidParams);
         await expect(
           client.readResource({ uri: 'skill://neon' }),
+        ).rejects.toMatchObject(invalidParams);
+        await expect(
+          new SkillsClient(client).readDirectory('skill://neon/SKILL.md'),
         ).rejects.toMatchObject(invalidParams);
       });
     });

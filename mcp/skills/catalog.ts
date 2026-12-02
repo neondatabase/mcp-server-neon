@@ -1,188 +1,81 @@
-import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { parse } from 'yaml';
-import { z } from 'zod';
+import { SkillCatalog } from '@modelcontextprotocol/server/ext/skills';
+import type { SkillFiles } from '@modelcontextprotocol/server/ext/skills';
+import { nodeSkillFiles } from '@modelcontextprotocol/server/ext/skills/node';
+import { logger } from '../utils/logger';
 import { SKILL_ROOTS } from './roots';
 
-// Limits from the Skills extension:
-// https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx#limits
-const SKILL_LIMITS = { files: 512, bytes: 16 * 1024 * 1024 };
-
-const FRONTMATTER = /^---\r?\n(?<yaml>[\s\S]*?)\r?\n---(?:\r?\n|$)/u;
-
-const MIME_TYPES = new Map([['md', 'text/markdown']]);
-
-// https://agentskills.io/specification#name-field
-const SkillName = z
-  .string()
-  .regex(/^(?!-)(?!.*--)[a-z0-9-]{1,64}(?<!-)$/u, 'Agent Skills name rules');
-
-// Every field the author wrote passes through: the entry carries the
-// frontmatter verbatim.
-const Frontmatter = z
-  .object({ name: SkillName, description: z.string() })
-  .catchall(z.json());
-
-// `ignoreBOM` keeps a byte-order mark in the text, so the text a host
-// re-encodes has the bytes the digest covers.
-const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-
-const sha256 = (content: Uint8Array) =>
-  `sha256:${createHash('sha256').update(content).digest('hex')}`;
-
-const frontmatterOf = (name: string, skillMd: string) => {
-  const yaml = FRONTMATTER.exec(skillMd)?.groups?.yaml;
-
-  if (yaml === undefined) {
-    throw new Error(`${name}/SKILL.md has no YAML frontmatter`);
-  }
-
-  // The YAML 1.2 core schema is the typing hosts parse with when they
-  // compare the entry's frontmatter to the file's.
-  const frontmatter = Frontmatter.parse(parse(yaml, { schema: 'core' }));
-
-  if (frontmatter.name !== name) {
-    throw new Error(
-      `${name}/SKILL.md names the skill ${frontmatter.name}; it must equal the folder name`,
-    );
-  }
-
-  return frontmatter;
-};
-
-const mimeTypeOf = (path: string) => {
-  const mimeType = MIME_TYPES.get(path.split('.').at(-1) ?? '');
-
-  if (mimeType === undefined) {
-    throw new Error(`${path} has no known media type`);
-  }
-
-  return mimeType;
-};
+/**
+ * Every client gets the same files, and they change only with a deploy. A
+ * host holding an older entry finds out from the digests.
+ */
+const SKILL_CACHE_HINT = {
+  ttlMs: 60 * 60 * 1000,
+  cacheScope: 'public',
+} as const;
 
 /**
- * One skill's entry and files, from the bytes of every file in its folder,
- * keyed by path relative to the folder.
+ * The SDK serves one skills extension per server, so the roots are combined
+ * behind one adapter. Paths start with the skill's folder name, which routes
+ * them to the root that holds it; the walk from `''` records which one that
+ * is. A root that is missing or holds nothing fails the walk: the SDK only
+ * warns when it finds no skills.
  */
-const buildSkill = (
-  name: string,
-  contents: ReadonlyMap<string, Uint8Array>,
-) => {
-  const skillMd = contents.get('SKILL.md');
+const combinedSkillFiles = (roots: readonly string[]): SkillFiles => {
+  const sources = roots.map((root) => ({ root, files: nodeSkillFiles(root) }));
+  const owners = new Map<string, SkillFiles>();
 
-  if (skillMd === undefined) {
-    throw new Error(`${name} has no SKILL.md`);
-  }
+  const ownerOf = (path: string): SkillFiles => {
+    const owner = owners.get(path.split('/')[0] ?? '');
 
-  const sorted = [...contents].toSorted(([a], [b]) => (a < b ? -1 : 1));
+    if (owner === undefined) {
+      throw new Error(`No skill root holds ${path}`);
+    }
 
-  const bytes = sorted.reduce(
-    (total, [, content]) => total + content.length,
-    0,
-  );
-
-  if (sorted.length > SKILL_LIMITS.files || bytes > SKILL_LIMITS.bytes) {
-    throw new Error(
-      `${name} has ${sorted.length} files and ${bytes} bytes; the limits are ${SKILL_LIMITS.files} files and ${SKILL_LIMITS.bytes} bytes`,
-    );
-  }
-
-  const files = sorted.map(([path, content]) => ({
-    uri: `skill://${name}/${path}`,
-    mimeType: mimeTypeOf(path),
-    text: utf8.decode(content),
-    digest: sha256(content),
-    size: content.length,
-  }));
-
-  return {
-    entry: {
-      uri: `skill://${name}/SKILL.md`,
-      frontmatter: frontmatterOf(name, utf8.decode(skillMd)),
-      resources: files.map(({ uri, digest, size }) => ({ uri, digest, size })),
-    },
-    files: files.map(({ uri, mimeType, text }) => ({ uri, mimeType, text })),
+    return owner;
   };
-};
 
-/** Every file under `dir`, keyed by `/`-separated path relative to it. */
-const readFolder = async (dir: string) => {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  const listRoot = async () => {
+    owners.clear();
 
-  const special = entries.find(
-    (entry) => !entry.isFile() && !entry.isDirectory(),
-  );
+    const listings = await Promise.all(
+      sources.map(async ({ root, files }) => {
+        const children = await files.list('');
 
-  if (special !== undefined) {
-    throw new Error(
-      `${join(special.parentPath, special.name)} is not a regular file`,
-    );
-  }
+        if (children.length === 0) {
+          throw new Error(`${root} holds no skills`);
+        }
 
-  const files = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile())
-      .map(async (entry) => {
-        const path = join(entry.parentPath, entry.name);
-        const content = new Uint8Array(await readFile(path));
-
-        return [
-          path.slice(dir.length + 1).replaceAll('\\', '/'),
-          content,
-        ] as const;
+        return children.map((child) => ({ child, files }));
       }),
-  );
+    );
 
-  return new Map(files);
-};
+    return listings.flat().map(({ child, files }) => {
+      if (owners.has(child.name)) {
+        throw new Error(`${child.name} is in more than one skill root`);
+      }
 
-const readRoot = async (root: string) => {
-  const entries = await readdir(root, { withFileTypes: true });
-  const folders = entries.filter((entry) => entry.isDirectory());
+      owners.set(child.name, files);
 
-  if (folders.length === 0) {
-    throw new Error(`${root} holds no skills`);
-  }
-
-  return Promise.all(
-    folders.map(async (folder) =>
-      buildSkill(folder.name, await readFolder(join(root, folder.name))),
-    ),
-  );
-};
-
-/**
- * Builds the catalog from the installed skill packages. Any problem fails
- * the load, so a skill is never dropped or served in part.
- */
-export const loadSkillCatalog = async () => {
-  const roots = await Promise.all(
-    SKILL_ROOTS.map(async (root) => readRoot(root)),
-  );
-
-  const built = roots
-    .flat()
-    .toSorted((a, b) => (a.entry.uri < b.entry.uri ? -1 : 1));
-
-  const skillsByUri = new Map(
-    built.map(({ entry }) => [entry.uri, entry] as const),
-  );
-
-  if (skillsByUri.size !== built.length) {
-    throw new Error('A skill name is in more than one skill root');
-  }
+      return child;
+    });
+  };
 
   return {
-    /** Sorted by URI. */
-    skills: built.map(({ entry }) => entry),
-    skillsByUri,
-    files: new Map(
-      built.flatMap(({ files }) =>
-        files.map((file) => [file.uri, file] as const),
-      ),
-    ),
+    list: async (dir) => (dir === '' ? listRoot() : ownerOf(dir).list(dir)),
+    read: async (path) => ownerOf(path).read(path),
   };
 };
 
-export type SkillCatalog = Awaited<ReturnType<typeof loadSkillCatalog>>;
+/**
+ * Builds the catalog from the installed skill packages. `strict` makes any
+ * skill problem, such as a name that differs from its folder, fail the load
+ * instead of dropping that skill.
+ */
+export const loadSkillCatalog = async (): Promise<SkillCatalog> =>
+  SkillCatalog.load(combinedSkillFiles(SKILL_ROOTS), {
+    strict: true,
+    cacheHint: SKILL_CACHE_HINT,
+    onWarning: ({ path, message }) => {
+      logger.warn('Skill catalog warning', { path, message });
+    },
+  });

@@ -202,11 +202,10 @@ infrastructure.
    - Cookie-based client approval tracking
 
 5. **Agent Skills (`mcp/skills/`)**
-   - Serves the skills in `@neon/skills` (published from neondatabase/agent-skills) and in `postgres-skills` (a GitHub dependency on neondatabase/postgres-skills) under the MCP Skills extension, `io.modelcontextprotocol/skills` ([SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension), spec in [modelcontextprotocol/ext-skills](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx)): every file as `skill://<skill>/<path>`, each `SKILL.md` in `resources/list`, and the `skills/list` and `skills/get` methods. The optional `resources/directory/read` is not served.
-   - `catalog.ts` builds the entries (verbatim frontmatter, SHA-256 digest and size of every file) once per instance, when the `McpHandlers` layer is built. Any problem (a name that differs from its folder, a file type without a media type, a missing folder) fails the layer, so every `/mcp` request answers 500 until it is fixed.
+   - Serves the skills in `@neon/skills` (published from neondatabase/agent-skills) and in `postgres-skills` (a GitHub dependency on neondatabase/postgres-skills) under the MCP Skills extension, `io.modelcontextprotocol/skills` ([SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension), spec in [modelcontextprotocol/ext-skills](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx)): every file as `skill://<skill>/<path>`, each `SKILL.md` in `resources/list`, `skills/list`, `skills/get`, and `resources/directory/read` (`directoryRead: true`).
+   - The SDK's skills extension (`@modelcontextprotocol/server/ext/skills`) does the protocol work: `SkillCatalog.load` builds the entries (verbatim frontmatter, SHA-256 digest and size of every file) and `catalog.attach(server)` registers the resources, the methods, and the capability. `catalog.ts` chooses the folders, combines them behind one `SkillFiles` adapter (the SDK takes one extension per server), and loads with `strict: true`. The catalog loads once per instance, when the `McpHandlers` layer is built. Any problem (a name that differs from its folder, a missing or empty skill folder) fails the layer, so every `/mcp` request answers 500 until it is fixed.
    - `roots.ts` lists the folders, relative to the project root. `next.config.ts` adds them to the MCP route's bundle with `outputFileTracingIncludes`, since the files are read with `fs`. Don't build those paths from `process.cwd()`: the file trace then includes the whole project.
    - Skills follow the `docs` category: the docs-only handler always serves them, the authenticated handler when the grant's categories include `docs`.
-   - The handlers run on `@modelcontextprotocol/server` 2.0.0, which has no skills support; 2.4.0 has it, but 2.2.0 and later reject request shapes `mcp/utils/sdk-compat-risks.ts` still logs.
    - A skill update ships as a dependency bump: `pnpm add -E @neon/skills@<version>` for the Neon skills, `pnpm update postgres-skills` for the Postgres skill (moves the lockfile to the latest `main` commit). Dependabot here covers only GitHub Actions.
 
 6. **Grant Context & Tool Filtering (`mcp/utils/grant-context.ts`, `mcp/tools/grant-filter.ts`)**
@@ -345,7 +344,7 @@ normally provided through `.env.local`. Key variables:
 │   │   ├── tools.ts        # Tool handlers (NEON_HANDLERS) and result rendering
 │   │   ├── grant-filter.ts # Filter NEON_TOOLS by grant context (scope categories, project scoping)
 │   │   └── types.ts        # TypeScript types
-│   ├── skills/         # Agent skills over MCP: catalog, skill:// resources, skills/list and skills/get
+│   ├── skills/         # Agent skills over MCP: which skill folders, loaded into the SDK's SkillCatalog
 │   ├── oauth/          # OAuth model, KV store, and the OAuthStore Effect service over them
 │   ├── analytics/      # Segment analytics, and the Analytics Effect service over it
 │   ├── sentry/         # Sentry setup, tool spans, session tagging, Effect layer
