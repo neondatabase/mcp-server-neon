@@ -283,6 +283,7 @@ describe('POST /api/token spans and Sentry events', () => {
     ).resolves.toStrictEqual({
       refreshToken: pair.refresh_token,
       accessToken: pair.access_token,
+      upstreamRefreshToken: pair.refresh_token,
     });
     await expect(model.getRefreshToken(refreshToken)).resolves.toBeUndefined();
 
@@ -451,6 +452,7 @@ describe('POST /api/token spans and Sentry events', () => {
         ).resolves.toStrictEqual({
           refreshToken: issued.refresh_token,
           accessToken: issued.access_token,
+          upstreamRefreshToken: issued.refresh_token,
         });
       },
       { timeout: 10_000 },

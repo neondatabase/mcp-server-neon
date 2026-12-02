@@ -181,10 +181,12 @@ const grantOf = (code: Issued) => ({
     user,
     scope: 'read write',
     grant,
+    upstreamAccessToken: code.accessToken,
   },
   refreshToken: {
     refreshToken: code.refreshToken,
     accessToken: code.accessToken,
+    upstreamRefreshToken: code.refreshToken,
   },
 });
 

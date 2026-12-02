@@ -55,10 +55,15 @@ export class OAuthStore extends Context.Service<
     readonly consumeAuthorizationCode: (input: {
       readonly code: AuthorizationCode;
     }) => Effect.Effect<void, OAuthStoreUnavailable>;
-    /** Stores an issued access token and the refresh token that renews it. */
+    /**
+     * Stores an issued access token and the refresh token that renews it,
+     * each with the upstream token it stands for.
+     */
     readonly saveTokenPair: (input: {
       readonly token: Token;
+      readonly upstreamAccessToken: string;
       readonly refreshToken: string;
+      readonly upstreamRefreshToken: string;
     }) => Effect.Effect<Token, OAuthStoreUnavailable>;
     readonly findAccessToken: (input: {
       readonly accessToken: string;
@@ -157,16 +162,22 @@ export class OAuthStore extends Context.Service<
 
     saveTokenPair: Effect.fn('OAuthStore.saveTokenPair')(function* (input: {
       readonly token: Token;
+      readonly upstreamAccessToken: string;
       readonly refreshToken: string;
+      readonly upstreamRefreshToken: string;
     }) {
       const saved = yield* stored('saveToken', async () =>
-        model.saveToken(input.token),
+        model.saveToken({
+          ...input.token,
+          upstreamAccessToken: input.upstreamAccessToken,
+        }),
       );
 
       yield* stored('saveRefreshToken', async () =>
         model.saveRefreshToken({
           refreshToken: input.refreshToken,
           accessToken: saved.accessToken,
+          upstreamRefreshToken: input.upstreamRefreshToken,
         }),
       );
 

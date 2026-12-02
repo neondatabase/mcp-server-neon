@@ -6,6 +6,8 @@ import Keyv from 'keyv';
 import { AuthContext } from '../types/auth';
 import { AuthDetailsResponse } from '../neon-client';
 import { KvStoreWriteError } from './kv-store-write-error';
+import { assert } from '../../lib/assert';
+import { isOpaqueToken } from './opaque-tokens';
 
 const SCHEMA = 'mcpauth';
 
@@ -181,6 +183,20 @@ export type RefreshToken = {
   refreshToken: string;
   refreshTokenExpiresAt?: Date | undefined;
   accessToken: string;
+  /** Missing on records saved before the upstream field existed. */
+  upstreamRefreshToken?: string;
+};
+
+// A record saved before the upstream field existed is keyed by the upstream
+// refresh token the client holds.
+export const upstreamRefreshTokenOf = (record: RefreshToken): string => {
+  assert(
+    record.upstreamRefreshToken !== undefined ||
+      !isOpaqueToken(record.refreshToken),
+    'An opaque refresh token record has no upstream refresh token',
+  );
+
+  return record.upstreamRefreshToken ?? record.refreshToken;
 };
 
 export type ClientRegisterHeadersRecord = {

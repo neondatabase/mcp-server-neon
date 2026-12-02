@@ -77,6 +77,31 @@ const tokenResponse = (input: {
     }),
   );
 
+const saveUpstreamPair = Effect.fnUntraced(function* (input: {
+  readonly client: Client;
+  readonly code: AuthorizationCode;
+  readonly issued: typeof IssuedTokens.Type;
+  readonly upstreamRefreshToken: string;
+}) {
+  const { client, code, issued, upstreamRefreshToken } = input;
+  const store = yield* OAuthStore;
+
+  return yield* store.saveTokenPair({
+    token: {
+      accessToken: issued.token.access_token,
+      refreshToken: upstreamRefreshToken,
+      expires_at: issued.token.access_token_expires_at,
+      client,
+      user: code.user,
+      scope: code.scope,
+      grant: issued.grant,
+    },
+    upstreamAccessToken: issued.token.access_token,
+    refreshToken: upstreamRefreshToken,
+    upstreamRefreshToken,
+  });
+});
+
 /** Issues the code's upstream tokens to `client` and consumes the code. */
 const issueTokens = Effect.fnUntraced(function* (input: {
   readonly client: Client;
@@ -108,17 +133,11 @@ const issueTokens = Effect.fnUntraced(function* (input: {
 
   yield* Effect.logInfo('Saving token for authorization_code grant');
 
-  const token = yield* store.saveTokenPair({
-    token: {
-      accessToken: issued.token.access_token,
-      refreshToken: upstreamRefreshToken,
-      expires_at: issued.token.access_token_expires_at,
-      client,
-      user: code.user,
-      scope: code.scope,
-      grant: issued.grant,
-    },
-    refreshToken: upstreamRefreshToken,
+  const token = yield* saveUpstreamPair({
+    client,
+    code,
+    issued,
+    upstreamRefreshToken,
   });
 
   yield* identifyUser({ client, user });

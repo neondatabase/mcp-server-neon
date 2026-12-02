@@ -116,7 +116,9 @@ const seedToken = async (refreshToken: string) =>
         user: { id: `user-${refreshToken}`, name: 'U', email: 'u@example.com' },
         scope: 'read write',
       },
+      upstreamAccessToken: `at-old-${refreshToken}`,
       refreshToken,
+      upstreamRefreshToken: refreshToken,
     }),
   );
 
