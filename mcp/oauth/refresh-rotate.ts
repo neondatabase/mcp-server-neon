@@ -139,31 +139,37 @@ const scopeType = (scope: string | string[] | undefined) => {
   return Array.isArray(scope) ? 'object' : 'string';
 };
 
-// The owner can revoke the token while Hydra holds the exchange open; storing
-// the new pair then would bring the revoked session back. A store that can't
-// answer keeps the pair, since dropping it signs the user out.
+// The owner can revoke the refresh token, or the access token without which
+// the next refresh fails, while Hydra holds the exchange open; storing the new
+// pair then would bring the revoked session back. A store that can't answer
+// keeps the pair, since dropping it signs the user out.
 const revokedDuringExchange = Effect.fnUntraced(function* (rotation: Rotation) {
   const store = yield* OAuthStore;
 
-  const record = yield* store
-    .findRefreshToken({ refreshToken: rotation.refreshToken })
-    .pipe(
-      Effect.catchTag('OAuthStoreUnavailable', ({ cause }) =>
-        Effect.logWarning(
-          'Could not recheck the refresh token after the upstream exchange',
-        ).pipe(
-          Effect.annotateLogs({ err: cause }),
-          Effect.as(Option.some(rotation.record)),
-        ),
-      ),
-    );
+  const revoked = yield* Effect.all(
+    [
+      store.findRefreshToken({ refreshToken: rotation.refreshToken }),
+      store.findAccessToken({ accessToken: rotation.record.accessToken }),
+    ],
+    { concurrency: 'unbounded' },
+  ).pipe(
+    Effect.map(
+      ([refreshRecord, accessRecord]) =>
+        Option.isNone(refreshRecord) || Option.isNone(accessRecord),
+    ),
+    Effect.catchTag('OAuthStoreUnavailable', ({ cause }) =>
+      Effect.logWarning(
+        'Could not recheck the session after the upstream exchange',
+      ).pipe(Effect.annotateLogs({ err: cause }), Effect.as(false)),
+    ),
+  );
 
-  if (Option.isSome(record)) {
+  if (!revoked) {
     return;
   }
 
   yield* Effect.logInfo(
-    'Refresh token revoked during the upstream exchange; dropping the new pair',
+    'Session revoked during the upstream exchange; dropping the new pair',
   ).pipe(Effect.annotateLogs({ clientId: rotation.client.id }));
 
   return yield* invalidRefreshGrant();

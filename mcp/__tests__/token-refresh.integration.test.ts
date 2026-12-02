@@ -949,7 +949,60 @@ describe.concurrent('Token refresh flow', () => {
           /outcome=correct_invalid_grant .*reason=after_cutoff/u,
         );
         expect(messagesFor(client)).toContain(
-          'Refresh token revoked during the upstream exchange; dropping the new pair',
+          'Session revoked during the upstream exchange; dropping the new pair',
+        );
+        await expect(
+          onRotations((rotations) =>
+            rotations.ownedResult({ refreshToken: old.refreshToken, client }),
+          ),
+        ).resolves.toStrictEqual(Option.none());
+      }, 15_000);
+
+      it('drops the late pair when the access token is revoked during the exchange', async () => {
+        const client = await registeredClient();
+        const old = await seededPair({ client });
+        const pair = issued();
+        const hydraAnswers = Promise.withResolvers<undefined>();
+
+        answers.set(old.refreshToken, async () => {
+          await hydraAnswers.promise;
+
+          return rotated(pair);
+        });
+
+        const first = await app.handler(
+          refreshRequest(client, old.refreshToken),
+        );
+
+        expect(first.status).toBe(503);
+
+        const revoked = await app.handler(
+          new Request('http://localhost/api/revoke', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              token: old.accessToken,
+              token_type_hint: 'access_token',
+              client_id: client.id,
+              client_secret: client.secret,
+            }).toString(),
+          }),
+        );
+
+        expect(revoked.status).toBe(200);
+
+        hydraAnswers.resolve(undefined);
+
+        await vi.waitFor(() => {
+          expect(messagesFor(client)).toContain(
+            'Upstream refresh failed after the 503',
+          );
+        });
+        expect(sloLine(client)).toMatch(
+          /outcome=correct_invalid_grant .*reason=after_cutoff/u,
+        );
+        expect(messagesFor(client)).toContain(
+          'Session revoked during the upstream exchange; dropping the new pair',
         );
         await expect(
           onRotations((rotations) =>
