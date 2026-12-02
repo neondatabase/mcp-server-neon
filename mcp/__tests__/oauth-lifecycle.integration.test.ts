@@ -805,8 +805,8 @@ describe('OAuth connection lifecycle', () => {
     expect(listed.headers.get('x-frame-options')).toBe('DENY');
     expect(page).toContain('Choose a project for Lifecycle Test');
     expect(page).toContain(`Signed in to Neon as <strong>${USER.email}`);
-    expect(page).toContain(`<legend>${ORGANIZATION.name}</legend>`);
-    expect(page).toContain('<legend>Shared with you</legend>');
+    expect(page).toContain(`>${ORGANIZATION.name}</p>`);
+    expect(page).toContain('>Shared with you</p>');
     expect(page).toContain(`value="${ORG_PROJECT.id}"`);
     expect(page).toContain(`value="${SHARED_PROJECT.id}"`);
     expect(page).not.toContain(upstreamSignIn.access_token);

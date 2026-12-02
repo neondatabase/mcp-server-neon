@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
+import { z } from 'zod';
 import {
   authorizePath,
+  capture,
   registerClient,
   VALID_REGISTER_PAYLOAD,
 } from './oauth-helpers';
@@ -332,7 +335,7 @@ test.describe('OAuth register and authorize contract', () => {
     );
   });
 
-  test('Cancel after a project ID validation error still redirects', async ({
+  test('Cancel after a Postgres role validation error still redirects', async ({
     page,
     request,
   }) => {
@@ -340,11 +343,10 @@ test.describe('OAuth register and authorize contract', () => {
     await page.goto(
       authorizePath(registerBody, { state: 'e2e-cancel-after-error' }),
     );
-    await page.getByText('One project', { exact: true }).click();
+    await page.locator('[data-role-disclosure] summary').click();
+    await page.locator('input[name="roleName"]').fill('app-reader');
     await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(
-      page.getByText('Enter the project ID this connection should use.'),
-    ).toBeVisible();
+    await expect(page.locator('#role-name-error')).toBeVisible();
     const responsePromise = page.waitForResponse(
       (res) =>
         res.request().method() === 'POST' &&
@@ -484,5 +486,342 @@ test.describe('OAuth register and authorize contract', () => {
     };
     expect(body.error).toBe('invalid_client');
     expect(body.error_description).toContain('Invalid client ID');
+  });
+});
+
+/**
+ * The project picker: the whole browser flow for a one-project connection: consent, sign-in at
+ * the upstream fixture, the project picker, and the hand-off to the client.
+ * The fixture account is chosen with the `e2e_user` cookie (see
+ * upstream-fixture.ts).
+ */
+const [CLIENT_CALLBACK] = VALID_REGISTER_PAYLOAD.redirect_uris;
+
+const NATIVE_PAYLOAD = {
+  ...VALID_REGISTER_PAYLOAD,
+  client_name: 'E2E Desktop App',
+  redirect_uris: ['e2e-app://oauth/callback'],
+};
+
+const signInAs = async (context: BrowserContext, account: string) => {
+  await context.addCookies([
+    { name: 'e2e_user', value: account, domain: '127.0.0.1', path: '/' },
+  ]);
+};
+
+// Nothing listens on the client's loopback redirect; answer it so the
+// browser can land there and the test can read the code.
+// Nothing listens on the client's loopback redirect, so the test reads where
+// the server sent the browser instead of following it.
+const clientHandOff = async (page: Page) => {
+  const response = await page.waitForResponse((candidate) => {
+    const location: string | undefined = candidate.headers().location;
+
+    return location !== undefined && location.startsWith(`${CLIENT_CALLBACK}?`);
+  });
+
+  return new URL(response.headers().location);
+};
+
+const openPicker = async (input: {
+  readonly page: Page;
+  readonly request: APIRequestContext;
+  readonly payload?: typeof VALID_REGISTER_PAYLOAD;
+}) => {
+  const { page, request } = input;
+  const client = await registerClient(request, {}, input.payload);
+
+  await page.goto(
+    authorizePath(client, {
+      redirect_uri: (input.payload ?? VALID_REGISTER_PAYLOAD).redirect_uris[0],
+    }),
+  );
+  await page.getByText('One project', { exact: true }).click();
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.waitForURL('**/api/authorize/project?state=*');
+
+  return client;
+};
+
+const neutralState = async (page: Page) => {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await page.mouse.move(0, 0);
+};
+
+test.describe('OAuth project picker', () => {
+  test('P2 lists the account’s projects and connects to the one picked', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+    const client = await openPicker({ page, request });
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Choose a project for E2E OAuth Client',
+    );
+    await expect(page.getByText('Signed in to Neon as')).toContainText(
+      'ada@example.com',
+    );
+    await expect(page.getByRole('group', { name: 'Acme' })).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'Shared with you' }),
+    ).toBeVisible();
+    await expect(page.getByRole('search')).toHaveCount(0);
+    await neutralState(page);
+    await capture(page, 'P2-picker-populated');
+
+    await page.getByRole('radio', { name: /storefront/u }).check();
+
+    const handOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Approve' }).click();
+
+    const landed = await handOff;
+
+    expect(landed.searchParams.get('state')).toBe('e2e-state');
+
+    const token = await request.post('/api/token', {
+      form: {
+        grant_type: 'authorization_code',
+        code: z.string().parse(landed.searchParams.get('code')),
+        redirect_uri: CLIENT_CALLBACK,
+        client_id: client.client_id,
+      },
+    });
+
+    expect(token.status()).toBe(200);
+
+    const { access_token: accessToken } = z
+      .object({ access_token: z.string() })
+      .parse(await token.json());
+
+    const tools = await request.post('/mcp', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+    });
+
+    const listed = await tools.text();
+
+    expect(tools.status()).toBe(200);
+    expect(listed).toContain('"run_sql"');
+    expect(listed).not.toContain('"list_projects"');
+  });
+
+  test('P2 fits a phone screen', async ({ page, context, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAs(context, 'default');
+    await openPicker({ page, request });
+    await expect(
+      page.getByRole('button', { name: 'Approve' }),
+    ).toBeInViewport();
+    await neutralState(page);
+    await capture(page, 'P2-picker-mobile');
+  });
+
+  test('P3 searches a large account on the server', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'many');
+    await openPicker({ page, request });
+
+    await expect(page.getByRole('search')).toBeVisible();
+    await expect(
+      page.getByText('Showing the first 100 projects. Search to find others.'),
+    ).toBeVisible();
+    await neutralState(page);
+    await capture(page, 'P3-picker-truncated');
+
+    await page.getByRole('searchbox').fill('service 115');
+    await page.getByRole('searchbox').press('Enter');
+    await expect(
+      page.getByRole('radio', { name: /platform service 115/u }),
+    ).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(1);
+    await expect(
+      page.getByRole('link', { name: 'Clear search' }),
+    ).toBeVisible();
+    await neutralState(page);
+    await capture(page, 'P3-picker-search');
+
+    await page.getByRole('searchbox').fill('nothing-here');
+    await page.getByRole('searchbox').press('Enter');
+    await expect(
+      page.getByText('No projects match “nothing-here”.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await neutralState(page);
+    await capture(page, 'P3-picker-no-results');
+  });
+
+  test('P4 offers all projects to an account without any', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'empty');
+    await openPicker({ page, request });
+
+    await expect(
+      page.getByText('new@example.com has no Neon projects yet.'),
+    ).toBeVisible();
+    await neutralState(page);
+    await capture(page, 'P4-picker-empty');
+
+    const handOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Connect to all projects' }).click();
+
+    const landed = await handOff;
+
+    expect(landed.searchParams.get('code')).toBeTruthy();
+  });
+
+  test('P5 asks for a reload when Neon cannot list projects', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'failing');
+
+    const listing = page.waitForResponse((response) =>
+      response.url().includes('/api/authorize/project?'),
+    );
+
+    await openPicker({ page, request });
+
+    const listed = await listing;
+
+    expect(listed.status()).toBe(503);
+    await expect(
+      page.getByText(
+        'Neon could not list your projects. Reload the page to try again.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await neutralState(page);
+    await capture(page, 'P5-picker-error');
+  });
+
+  test('P6 refuses a project the account cannot open', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+    await openPicker({ page, request });
+
+    // A tampered form, or a project deleted since the page loaded.
+    await page
+      .getByRole('radio', { name: /billing-api/u })
+      .evaluate((radio, value) => {
+        radio.setAttribute('value', value);
+      }, 'gone-00000000');
+    await page.getByRole('radio', { name: /billing-api/u }).check();
+    await page.getByRole('button', { name: 'Approve' }).click();
+
+    await expect(page.getByRole('alert')).toHaveText(
+      'Project gone-00000000 is not available to ada@example.com. Choose another project.',
+    );
+    await neutralState(page);
+    await capture(page, 'P6-picker-unavailable-project');
+  });
+
+  test('P7 checks a projectId from the connection URL after sign-in', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+
+    const client = await registerClient(request);
+
+    await page.goto(
+      authorizePath(client, {
+        resource: 'https://mcp.neon.tech/mcp?projectId=typo-00000000',
+      }),
+    );
+    const handOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Approve' }).click();
+
+    const landed = await handOff;
+
+    expect(landed.searchParams.get('error')).toBe('invalid_target');
+    expect(landed.searchParams.get('code')).toBeNull();
+  });
+
+  test('P7 tells a desktop app’s user which setting is wrong', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+
+    const client = await registerClient(request, {}, NATIVE_PAYLOAD);
+
+    await page.goto(
+      authorizePath(client, {
+        redirect_uri: NATIVE_PAYLOAD.redirect_uris[0],
+        resource: 'https://mcp.neon.tech/mcp?projectId=typo-00000000',
+      }),
+    );
+    await page.getByRole('button', { name: 'Approve' }).click();
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Couldn’t connect to Neon',
+    );
+    await expect(
+      page.getByText(
+        'The project in your connection URL is not available to the Neon account you signed in with.',
+      ),
+    ).toBeVisible();
+    await capture(page, 'P7-invalid-url-project-native');
+  });
+
+  test('P8 hands a desktop app its code through the completion page', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+    await openPicker({ page, request, payload: NATIVE_PAYLOAD });
+    await page.getByRole('radio', { name: /analytics/u }).check();
+    await page.getByRole('button', { name: 'Approve' }).click();
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'You’ve approved access to Neon',
+    );
+    await expect(
+      page.getByRole('link', { name: 'Return to your app' }),
+    ).toHaveAttribute('href', /^e2e-app:\/\/oauth\/callback\?code=/u);
+  });
+
+  test('P9 cancel on the picker tells the client access was denied', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+    await openPicker({ page, request });
+
+    const handOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    const landed = await handOff;
+
+    expect(landed.searchParams.get('error')).toBe('access_denied');
+    expect(landed.searchParams.get('state')).toBe('e2e-state');
   });
 });

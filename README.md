@@ -153,8 +153,8 @@ Neon MCP advertises OAuth scopes `read` and `write`. Your MCP client can request
 
 You can set read-only mode in two ways:
 
-1. **Default MCP URL (editable consent):** Connect with `https://mcp.neon.tech/mcp` and uncheck **Allow writes** on the authorization page. You can also choose one project, a Postgres role for SQL, and a subset of tool categories there.
-2. **Parameterized MCP URL (fixed consent):** Put `readonly`, `projectId`, `category`, `roleName`, and/or `secrets` on the MCP server URL. The authorization page confirms that grant and does not offer editors. Change the URL and authorize again to change the grant.
+1. **Default MCP URL (editable consent):** Connect with `https://mcp.neon.tech/mcp` and uncheck **Allow writes** on the authorization page. You can also choose a Postgres role for SQL and a subset of tool categories there. Choose **One project** to scope the connection to a single project: after you sign in to Neon, you pick it from a list of your organizations' projects and the projects shared with you.
+2. **Parameterized MCP URL (fixed consent):** Put `readonly`, `projectId`, `category`, `roleName`, and/or `secrets` on the MCP server URL. The authorization page confirms that grant and does not offer editors. Change the URL and authorize again to change the grant. A `projectId` the Neon account you sign in with can't open ends authorization with `invalid_target` instead of issuing a token.
 
 ```json
 {

@@ -33,6 +33,7 @@ window: rolling 28 days
 | `correct_consent_expired` | yes | no | Hydra `request_unauthorized` — the login/consent challenge DB row expired (`ttl.login_consent_request`, 30m default in Hydra v1.11.x). User took too long between starting auth and clicking Accept; system worked as designed. |
 | `correct_csrf_mismatch` | yes | no | Hydra `request_forbidden` — CSRF cookie value differs from the DB row, typically because a concurrent OAuth flow on `oauth2.neon.tech` overwrote the cookie. CSRF guard correctly rejected a corrupted flow; user retries in a single tab and succeeds. See `ai-notes/hydra-incident-2026-05-12T13-44Z.md` §Update for the v1.11.10 source citation (`consent/helper.go:89`). |
 | `correct_invalid_grant` | yes | no | Hydra `invalid_grant` on code-exchange — the authorization code was already used or expired (`ttl.auth_code`, 10m default). Mirrors the refresh SLO's same-named bucket. |
+| `correct_project_inaccessible` | yes | no | The resource URL's `projectId` names a project the signed-in account can't open (Neon 403/404 on `GET /projects/{id}`). The client gets `invalid_target`. The user's configuration is wrong; system worked as designed. |
 | `correct_chatgpt_invalid_request` | yes | no | Hydra `invalid_request` on a flow whose downstream `redirect_uri` host is `chatgpt.com`. ChatGPT's MCP-connector uses a SHARED OAuth `client_id` across all of its end-users; that shared registration periodically lands in a degraded state on Hydra's side that produces sustained `invalid_request` rejections. Not actionable from our side — the request shape WE send is uniform and well-formed (`stateLen=404`, `hasPKCE=1`, `hasResource=1`), verified against successful sessions on the same connector. Investigation: `ai-notes/3-day-slo-2026-05-21T14Z.md` §2. |
 | `upstream_unmapped_error` | yes | **yes** | Hydra returned `?error=error&error_description=The error is unrecognizable` (Fosite fallback for unmapped internal state) or any `?error=...` we couldn't classify. **Captures the "user stranded" pattern.** |
 | `upstream_other_error` | yes | **yes** | Hydra-mapped OAuth error during code-exchange that isn't 5xx and didn't match one of the `correct_*` classifiers above. New fingerprints land here first; promote to a `correct_*` or keep as bad once characterized. |
@@ -40,6 +41,10 @@ window: rolling 28 days
 | `state_decode_failed` | yes | **yes** | Our own base64/JSON state could not be parsed (we built bad state OR the param got truncated in transit). |
 | `bad_request` | **no** | n/a | Callback hit without code/state/error at all — direct navigation, prefetch, browser history. Excluded — not driven by the OAuth flow. |
 | `internal_error` | yes | **yes** | KV write failed, Neon API call failed, unexpected shape from openid-client, etc. |
+
+### One-project authorizations
+
+When the user picked **One project** on consent, `/callback` hands the browser to the project picker (`/api/authorize/project`) instead of the client, and writes no SLO line. The picker writes the flow's terminal line, with `reason=project_picker`: `success` when it issues the code, `correct_user_denied` on Cancel, `internal_error` on a server failure. A picker the user abandons writes nothing, like an abandoned upstream login. Its `elapsedMs` covers the picker request only.
 
 ### Why this shape
 

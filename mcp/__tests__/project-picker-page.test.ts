@@ -32,7 +32,7 @@ describe('renderProjectPickerHtml', () => {
   it('lists projects under their organization, with Approve as the default button', () => {
     const html = renderProjectPickerHtml(props({}));
 
-    expect(html).toContain('<legend>Acme</legend>');
+    expect(html).toContain('id="project-group-0">Acme</p>');
     expect(html).toContain('name="projectId" value="proj-1" required');
     expect(html).not.toContain('role="search"');
     expect(html.indexOf('value="approve"')).toBeLessThan(
@@ -86,6 +86,7 @@ describe('renderProjectPickerHtml', () => {
     expect(html).not.toContain('<img src=x>');
     expect(html).not.toContain('<b>x</b>');
     expect(html).not.toContain('<i>org</i>');
+    expect(html).toContain('&lt;i&gt;org&lt;/i&gt;');
     expect(html).toContain('value="p&quot;&gt;&lt;x"');
   });
 

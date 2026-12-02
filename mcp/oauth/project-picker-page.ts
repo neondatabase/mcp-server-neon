@@ -53,11 +53,14 @@ const renderSearch = (props: ProjectPickerProps): string => {
       ${clear}`;
 };
 
-const renderGroup = (
-  group: ProjectGroup,
-  props: ProjectPickerProps,
-  describedBy: string,
-): string => {
+const renderGroup = (input: {
+  readonly group: ProjectGroup;
+  readonly index: number;
+  readonly props: ProjectPickerProps;
+  readonly describedBy: string;
+}): string => {
+  const { group, index, props, describedBy } = input;
+
   const options = group.projects
     .map((project) => {
       const checked = project.id === props.selectedProjectId ? ' checked' : '';
@@ -77,11 +80,12 @@ const renderGroup = (
     ? `<p class="note">Showing the first ${String(PROJECTS_PER_GROUP)} projects. Search to find others.</p>`
     : '';
 
+  // Not a fieldset: a legend sits on the border that separates the groups.
   return `
-        <fieldset class="project-group">
-          <legend>${he.escape(group.name)}</legend>${options}
+        <div class="project-group" role="group" aria-labelledby="project-group-${String(index)}">
+          <p class="group-name" id="project-group-${String(index)}">${he.escape(group.name)}</p>${options}
           ${truncated}
-        </fieldset>`;
+        </div>`;
 };
 
 const renderList = (props: ProjectPickerProps): string => {
@@ -111,8 +115,9 @@ const renderList = (props: ProjectPickerProps): string => {
       ? ''
       : ' aria-describedby="project-error" aria-invalid="true"';
 
-  return `${groups.map((group) => renderGroup(group, props, describedBy)).join('')}
-        ${error}`;
+  return `${error}${groups
+    .map((group, index) => renderGroup({ group, index, props, describedBy }))
+    .join('')}`;
 };
 
 const renderPrimary = (props: ProjectPickerProps): string => {
@@ -149,7 +154,7 @@ const PAGE_CSS = `
     .search + .project-list, .clear-search + .project-list { margin-top: 20px; }
     .project-group { min-width: 0; margin: 0; padding: 0; border: 0; }
     .project-group + .project-group { margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--line); }
-    .project-group legend { padding: 0; margin-bottom: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .group-name { margin: 0 0 4px; color: var(--muted); overflow-wrap: anywhere; }
     .project-option { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; cursor: pointer; }
     .project-option input { appearance: none; flex-shrink: 0; width: 16px; height: 16px; margin: 3px 0 0; border: 1px solid #494b50; border-radius: 50%; background: #000; cursor: pointer; }
     .project-option input:checked { border: 4px solid #39a57d; background: var(--card); }
@@ -159,7 +164,7 @@ const PAGE_CSS = `
     .project-name, .project-id { overflow-wrap: anywhere; }
     .project-id { color: var(--muted); font-size: 14px; }
     .note, .field-error { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
-    .field-error { margin-top: 16px; color: var(--danger); font-size: 15px; }
+    .field-error { margin: 0 0 16px; color: var(--danger); font-size: 15px; }
     .message { margin: 0; color: var(--text); }
     .card-foot { flex: 0 0 auto; padding: 19px 28px; border-top: 1px solid var(--line); background: var(--card); }
     .actions { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 12px; }
