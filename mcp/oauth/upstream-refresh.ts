@@ -6,15 +6,11 @@ import type { UpstreamOAuthFailed } from '../../lib/oauth/upstream-oauth-failed'
 import { retryLogged } from './logged-retry';
 import { UpstreamTimeoutError } from './upstream-timeout-error';
 
-// Cap each upstream refresh attempt. Production data: healthy success p99
-// is ~700ms; problematic upstream is bimodal — fast (<200ms) or slow
-// (4.5s–37s) — because Hydra holds connections open during 5xx bursts.
-// Capping at 4.5s forces a slow response into the 5xx code path before
-// waiters exhaust their ~8s lock-poll budget, so the lock release writes
-// the transient marker in the same statement and waiters bail fast as
-// transient_upstream_5xx (excluded from SLO) instead of cascading into
-// transient_lock_timeout (counts BAD).
-const UPSTREAM_REFRESH_TIMEOUT_MS = 4500;
+// Caps the whole exchange, retries included. The client is answered sooner
+// (REFRESH_RESPONSE_CUTOFF_MS in refresh-cutoff.ts) while the exchange runs
+// on. It ends inside the transient marker's 30 s (TRANSIENT_TTL_MS), which
+// keeps the client's retries from sending the same token to Hydra meanwhile.
+const UPSTREAM_REFRESH_TIMEOUT_MS = 25_000;
 
 // Network-layer error codes commonly observed talking to Hydra. Walking
 // the error chain catches openid-client's wrapping (TypeError "fetch failed"
@@ -79,15 +75,9 @@ export const networkFailureCode = (
  * Only failures with NO HTTP response are retried: network-layer failures
  * (DNS, TCP reset). An HTTP 4xx/5xx means Hydra processed the request and
  * possibly rotated the RT; retrying could present an already-rotated token
- * and trigger a cliff. A timeout is never retried either: when we cancel the
- * call we don't know whether Hydra ignored us, returned 5xx, or rotated and
- * we never saw the response.
+ * and trigger a cliff.
  */
-const retryable = (failure: UpstreamRefreshFailure): boolean => {
-  if (Schema.is(UpstreamTimeoutError)(failure)) {
-    return false;
-  }
-
+const retryable = (failure: UpstreamOAuthFailed): boolean => {
   const { cause } = failure;
 
   if (!(cause instanceof Error)) {
@@ -137,13 +127,20 @@ const logUpstreamFailure = (input: {
   );
 };
 
-// Each attempt is cut off after 4.5 s; interrupting one aborts its request.
-const timedAttempt = (input: {
+// Interrupting the exchange at the cap aborts the request in flight.
+const cappedExchange = (input: {
   readonly refreshToken: string;
   readonly onRequest: (summary: UpstreamRequestSummary) => void;
 }) =>
-  UpstreamOAuth.pipe(
-    Effect.flatMap((upstream) => upstream.exchangeRefreshToken(input)),
+  retryLogged({
+    attempt: UpstreamOAuth.pipe(
+      Effect.flatMap((upstream) => upstream.exchangeRefreshToken(input)),
+    ),
+    op: 'upstream refresh exchange',
+    delaysMs: [200],
+    retryable,
+    describe: (failure) => surfaced(failure)?.message ?? failure.message,
+  }).pipe(
     Effect.timeoutOrElse({
       duration: Duration.millis(UPSTREAM_REFRESH_TIMEOUT_MS),
       orElse: () =>
@@ -155,7 +152,7 @@ const timedAttempt = (input: {
 
 /**
  * Forwards the stored refresh token to Hydra: two attempts 200 ms apart for
- * failures without an HTTP response, each cut off after 4.5 s. A failure is
+ * failures without an HTTP response, capped together at 25 s. A failure is
  * logged with a sanitized summary of the request that was sent; a 4xx keeps
  * the span ok.
  */
@@ -170,17 +167,11 @@ export const exchangeRefreshTokenUpstream = (input: {
 
     yield* Effect.logInfo('Exchanging refresh token with upstream');
 
-    const tokens = yield* retryLogged({
-      attempt: timedAttempt({
-        refreshToken: input.refreshToken,
-        onRequest: (summary) => {
-          upstreamRequest = summary;
-        },
-      }),
-      op: 'upstream refresh exchange',
-      delaysMs: [200],
-      retryable,
-      describe: (failure) => surfaced(failure)?.message ?? failure.message,
+    const tokens = yield* cappedExchange({
+      refreshToken: input.refreshToken,
+      onRequest: (summary) => {
+        upstreamRequest = summary;
+      },
     }).pipe(
       Effect.tapError((failure) =>
         logUpstreamFailure({

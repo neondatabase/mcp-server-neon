@@ -28,8 +28,8 @@ import {
 export const LOCK_TTL_MS = 6_000;
 export const LOCK_HEARTBEAT_MS = 2_500;
 export const LOCK_POLL_INTERVAL_MS = 100;
-// ~8s total waiter budget. Sized to cover the holder's upstream-call cap
-// (UPSTREAM_REFRESH_TIMEOUT_MS in mcp/oauth/upstream-refresh.ts, ~4.5s) plus
+// ~8s total waiter budget. Sized to cover the holder's response cutoff
+// (REFRESH_RESPONSE_CUTOFF_MS in mcp/oauth/refresh-cutoff.ts, 4.5s) plus
 // the holder's lock-release + transient-marker write, plus a margin for the
 // waiter's own ~100ms poll granularity and store round-trips. With this
 // budget the holder's atomic release + transient marker always lands first;
