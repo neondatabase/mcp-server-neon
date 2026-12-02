@@ -83,6 +83,9 @@ const neonApiErrorDetails = (error: NeonApiError): NeonApiErrorDetails => {
   return details;
 };
 
+const requestIdLine = (requestId: string | undefined) =>
+  requestId === undefined ? undefined : `Request ID: ${requestId}`;
+
 const neonApiErrorLines = ({
   neonApiStatus,
   neonApiCode,
@@ -93,9 +96,7 @@ const neonApiErrorLines = ({
   [
     `HTTP status: ${neonApiStatus}`,
     neonApiCode === undefined ? undefined : `Code: ${neonApiCode}`,
-    neonApiRequestId === undefined
-      ? undefined
-      : `Request ID: ${neonApiRequestId}`,
+    requestIdLine(neonApiRequestId),
     neonApiCfRay === undefined
       ? undefined
       : `Cloudflare Ray ID: ${neonApiCfRay}`,
@@ -196,6 +197,7 @@ function apiErrorReason(body: unknown): string | undefined {
 
 const apiClientErrorResponse = (error: NeonApiError) => {
   const reason = apiErrorReason(error.body);
+  const statusLine = `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`;
   return {
     isError: true,
     content: [
@@ -205,7 +207,12 @@ const apiClientErrorResponse = (error: NeonApiError) => {
       },
       {
         type: 'text' as const,
-        text: `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`,
+        text: [
+          statusLine,
+          requestIdLine(neonApiErrorDetails(error).neonApiRequestId),
+        ]
+          .filter((line) => line !== undefined)
+          .join('\n'),
       },
     ],
   };
