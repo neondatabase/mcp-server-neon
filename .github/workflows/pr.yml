@@ -45,6 +45,8 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm build
+      - name: Check the MCP route bundle holds every skill file
+        run: pnpm exec tsx scripts/check-skill-trace.ts
 
   test:
     needs: lint-build

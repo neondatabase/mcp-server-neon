@@ -42,6 +42,22 @@ const ERAS: readonly {
   },
 ];
 
+/**
+ * Written out because the SDK skips a folder without `SKILL.md`, and a skill
+ * removed or renamed upstream is gone from disk too. A bump that adds,
+ * removes, or renames a skill changes this list.
+ */
+const SERVED_SKILLS = [
+  'skill://neon-ai-gateway/SKILL.md',
+  'skill://neon-auth/SKILL.md',
+  'skill://neon-functions/SKILL.md',
+  'skill://neon-object-storage/SKILL.md',
+  'skill://neon-postgres/SKILL.md',
+  'skill://neon-realtime/SKILL.md',
+  'skill://neon/SKILL.md',
+  'skill://postgres-best-practices/SKILL.md',
+];
+
 const byText = (a: string, b: string) => (a < b ? -1 : 1);
 
 /** The `skill://` URI of every file under a skill root. */
@@ -101,10 +117,13 @@ describe.each(ERAS)(
       });
     });
 
-    it('lists every installed skill with a manifest of all its files', async () => {
+    it('lists exactly the expected skills, each with a manifest of all its installed files', async () => {
       await withRouteClient(docsOnly, async (client) => {
         const listing = await new SkillsClient(client).list();
 
+        expect(listing.skills.map((skill) => skill.uri)).toStrictEqual(
+          SERVED_SKILLS,
+        );
         expect(
           listing.skills.map((skill) => ({
             uri: skill.uri,
