@@ -6,7 +6,7 @@ import {
   oauthDatabaseUrl,
   sqlFor,
   transactionFromRow,
-} from './auth-transaction-store';
+} from './auth-transaction-rows';
 import { hashBrowserSecret, isAuthTransactionId } from './browser-binding';
 
 const choosing = (
@@ -30,7 +30,7 @@ const save = async (
       INSERT INTO mcpauth.auth_transactions (
         id, browser_secret_hash, expires_at, status, request, consent_mode,
         ceiling, default_read_only, resource_grant, resource_read_only_hard,
-        approved_grant, approved_scopes, sign_in
+        approved_grant, approved_scopes, sign_in, approved_from_account
       )
       VALUES (
         ${transaction.id}, ${transaction.browserSecretHash},
@@ -40,7 +40,8 @@ const save = async (
         ${JSON.stringify(transaction.resourceGrant)},
         ${transaction.resourceReadOnlyHard},
         ${JSON.stringify(transaction.approvedGrant)},
-        ${JSON.stringify(transaction.approvedScopes)}, ${input.sealedSignIn}
+        ${JSON.stringify(transaction.approvedScopes)}, ${input.sealedSignIn},
+        ${transaction.approvedFromAccount ?? null}
       )
       RETURNING *
     `;

@@ -46,6 +46,8 @@ window: rolling 28 days
 
 When the user picked **One project** on consent, `/callback` hands the browser to the project picker (`/api/authorize/project`) instead of the client, and writes no SLO line. The picker writes the flow's terminal line, with `reason=project_picker`: `success` when it issues the code, `correct_user_denied` on Cancel, `internal_error` on a server failure. A picker the user abandons writes nothing, like an abandoned upstream login. Its `elapsedMs` covers the picker request only.
 
+A returning client whose stored approval belongs to another Neon account than the one that signed in is sent back to consent from `/callback` (`prompt=consent`) and writes no line there; the authorization that follows writes it.
+
 The hand-off is the only `303` that `/callback` answers, so the Vercel request logs count the pickers opened: the share that finished is the `reason=project_picker` lines over the `/callback` requests answered `303` in the same window.
 
 ### Why this shape

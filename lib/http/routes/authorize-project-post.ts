@@ -6,6 +6,7 @@ import { restartResponse } from './authorize-consent';
 import { consentForm, readFormField } from './authorize-form';
 import { approve } from './authorize-project-approve';
 import { cancelPicker } from './authorize-project-cancel';
+import { changeAccess } from './authorize-project-change';
 import { boundChoosing } from './authorize-project-page';
 
 const decision = Effect.fnUntraced(function* (startedAt: number) {
@@ -25,6 +26,10 @@ const decision = Effect.fnUntraced(function* (startedAt: number) {
 
   if (action === 'cancel') {
     return yield* cancelPicker({ bound: bound.value, startedAt });
+  }
+
+  if (action === 'change') {
+    return yield* changeAccess(bound.value);
   }
 
   if (action !== 'approve') {

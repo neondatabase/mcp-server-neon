@@ -1,7 +1,21 @@
-import { Effect, Option } from 'effect';
+import { Effect, Option, Predicate } from 'effect';
+import type { Token } from 'oauth2-server';
 import { model } from './model';
 import { revokeOwnedRotation } from './refresh-result';
 import { stored } from './stored';
+import { removeForAccount } from './stored-approvals';
+
+// A revoked connection is consented again: the next authorization of this
+// client by this account shows the consent screen in every browser.
+const forgetApprovals = (access: Token, clientId: string) => {
+  const accountId: unknown = access.user.id;
+
+  return Predicate.isString(accountId)
+    ? stored('removeApprovals', async () =>
+        removeForAccount({ clientId, accountId }),
+      )
+    : Effect.void;
+};
 
 /** RFC 7009 `token_type_hint`; any other value revokes nothing. */
 export type TokenTypeHint = Option.Option<string>;
@@ -26,6 +40,7 @@ const revokeAccessToken = Effect.fnUntraced(function* (input: {
   }
 
   yield* stored('deleteToken', async () => model.deleteToken(access));
+  yield* forgetApprovals(access, input.clientId);
 
   return true;
 });
@@ -77,6 +92,7 @@ const revokeRefreshToken = Effect.fnUntraced(function* (input: {
         ),
       ),
     );
+    yield* forgetApprovals(access, clientId);
     yield* Effect.logInfo('Token revoked').pipe(
       Effect.annotateLogs({ clientId, type: 'refresh_token' }),
     );

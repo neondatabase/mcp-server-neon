@@ -15,6 +15,13 @@
       "when": 1796236815944,
       "tag": "0001_project_picker_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796242752047,
+      "tag": "0002_stored_consent_approvals",
+      "breakpoints": true
     }
   ]
 }

@@ -577,6 +577,7 @@ describe('OAuth client routes', () => {
         { description: 'OAuthModel.getAccessToken', status: 'ok' },
         { description: 'OAuthModel.deleteToken', status: 'ok' },
         { description: 'OAuthModel.deleteRefreshToken', status: 'ok' },
+        { description: 'OAuthModel.removeApprovals', status: 'ok' },
       ]);
       await expect(
         spanAttribute(name, 'OAuthRevoke.revoke', 'oauth.client_id'),

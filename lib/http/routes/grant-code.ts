@@ -7,6 +7,7 @@ import type { UpstreamSignIn } from '../../../mcp/oauth/upstream-sign-in';
 import type { GrantContext } from '../../../mcp/utils/grant-context';
 import { oauthBrowserRequest } from '../oauth-request';
 import { authorizationCode, clientRedirect } from './callback-code-grant';
+import { rememberApproval } from './remember-approval';
 
 export const clientNameOf = (client: Client) => {
   const name: unknown = client.client_name;
@@ -26,8 +27,15 @@ export const grantCode = Effect.fnUntraced(function* (input: {
   readonly signIn: UpstreamSignIn;
   readonly transactionId: string;
   readonly status: number;
+  /** The transaction whose consent decision this code completes. */
+  readonly decided: Omit<Parameters<typeof rememberApproval>[0], 'accountId'>;
 }) {
   const { client, request, signIn } = input;
+
+  const remembers = yield* rememberApproval({
+    ...input.decided,
+    accountId: signIn.account.id,
+  });
 
   const code = authorizationCode({
     now: yield* Clock.currentTimeMillis,
@@ -52,6 +60,7 @@ export const grantCode = Effect.fnUntraced(function* (input: {
     }),
     status: input.status,
     clears: Option.some({ id: input.transactionId, secure: browser.secure }),
+    remembers: Option.getOrUndefined(remembers),
     context: Option.some({
       userId: signIn.account.id,
       clientId: request.clientId,

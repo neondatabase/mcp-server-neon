@@ -2,12 +2,12 @@ import { Effect, Option } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 import type { PendingAuthTransaction } from '../../../mcp/oauth/auth-transaction';
 import { AuthTransactions } from '../../../mcp/oauth/auth-transactions';
-import { confirmationApproval } from '../../../mcp/oauth/consent-approval';
+import { approvedChoice } from '../../../mcp/oauth/consent-approval';
 import type { parseConsentPost } from '../../../mcp/oauth/consent-approval';
-import { issuedOauthScopes } from '../../../mcp/oauth/issued-scopes';
 import { OAuthStore } from '../../../mcp/oauth/oauth-store';
 import { UpstreamOAuth } from '../../oauth/upstream-oauth';
 import { oauthErrorResponse } from '../oauth-error-response';
+import { forgetApproval } from './remember-approval';
 import {
   consentClientFields,
   consentClientIdentity,
@@ -68,26 +68,6 @@ type Approval = Extract<
   { action: 'approve' }
 >;
 
-/** The grant, OAuth scopes, and project choice the user approved. */
-const approvedOf = (pending: PendingAuthTransaction, approval: Approval) =>
-  approval.confirmation
-    ? {
-        ...confirmationApproval({
-          resourceGrant: pending.resourceGrant,
-          requestScopes: pending.request.scope,
-          resourceReadOnlyHard: pending.resourceReadOnlyHard,
-        }),
-        projectChoice: 'fixed' as const,
-      }
-    : {
-        grant: approval.selection.grant,
-        scopes: issuedOauthScopes({
-          requestedScopes: pending.request.scope,
-          grantWrite: approval.selection.grantWrite,
-        }),
-        projectChoice: approval.selection.projectChoice,
-      };
-
 /** Records the approved grant and sends the browser to upstream login. */
 export const approve = Effect.fnUntraced(function* (input: {
   readonly pending: PendingAuthTransaction;
@@ -100,7 +80,7 @@ export const approve = Effect.fnUntraced(function* (input: {
     grant: approvedGrant,
     scopes: approvedScopes,
     projectChoice,
-  } = approvedOf(pending, approval);
+  } = approvedChoice({ pending, approval });
 
   const transactions = yield* AuthTransactions;
 
@@ -115,6 +95,10 @@ export const approve = Effect.fnUntraced(function* (input: {
   if (Option.isNone(approved)) {
     return restartResponse();
   }
+
+  // The stored decision gives way to this one; the new one is stored when
+  // this authorization issues its code.
+  yield* forgetApproval(pending.request.clientId);
 
   const upstream = yield* UpstreamOAuth;
 

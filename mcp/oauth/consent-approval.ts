@@ -480,3 +480,35 @@ function readScopeSelection(
   }
   return { ok: true, grantWrite: scopes.includes('write') };
 }
+
+/** The grant, OAuth scopes, and project choice approved on the consent screen. */
+export const approvedChoice = (input: {
+  readonly pending: {
+    readonly request: { readonly scope: string[] };
+    readonly resourceGrant: GrantContext;
+    readonly resourceReadOnlyHard: boolean;
+  };
+  readonly approval: Extract<ParsedConsentPost, { action: 'approve' }>;
+}) => {
+  const { pending, approval } = input;
+
+  if (approval.confirmation) {
+    return {
+      ...confirmationApproval({
+        resourceGrant: pending.resourceGrant,
+        requestScopes: pending.request.scope,
+        resourceReadOnlyHard: pending.resourceReadOnlyHard,
+      }),
+      projectChoice: 'fixed' as const,
+    };
+  }
+
+  return {
+    grant: approval.selection.grant,
+    scopes: issuedOauthScopes({
+      requestedScopes: pending.request.scope,
+      grantWrite: approval.selection.grantWrite,
+    }),
+    projectChoice: approval.selection.projectChoice,
+  };
+};

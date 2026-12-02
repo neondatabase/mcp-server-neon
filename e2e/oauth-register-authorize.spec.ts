@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
-import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
+import type {
+  APIRequestContext,
+  BrowserContext,
+  Page,
+  Response as PlaywrightResponse,
+} from '@playwright/test';
 import { z } from 'zod';
 import {
   authorizePath,
@@ -662,7 +667,7 @@ test.describe('OAuth project picker', () => {
     await capture(page, 'P3-picker-no-results');
   });
 
-  test('P4 offers all projects to an account without any', async ({
+  test('P4 sends an account without projects to Change access', async ({
     page,
     context,
     request,
@@ -673,16 +678,118 @@ test.describe('OAuth project picker', () => {
     await expect(
       page.getByText('new@example.com has no Neon projects yet.'),
     ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
     await neutralState(page);
     await capture(page, 'P4-picker-empty');
 
-    const handOff = clientHandOff(page);
+    await page.getByRole('button', { name: 'Change access' }).click();
+    await page.waitForURL('**/api/authorize?*prompt=consent*');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Connect E2E OAuth Client to Neon',
+    );
+  });
 
-    await page.getByRole('button', { name: 'Connect to all projects' }).click();
+  test('R1 a returning One project client goes from Neon to the picker', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
 
-    const landed = await handOff;
+    const client = await openPicker({ page, request });
+
+    await page.getByRole('radio', { name: /storefront/u }).check();
+
+    const firstHandOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await firstHandOff;
+
+    // The first tab is still failing over to the client's closed loopback port.
+    const returning = await context.newPage();
+    const seen: string[] = [];
+
+    returning.on('response', (response) => {
+      seen.push(
+        `${String(response.status())} ${new URL(response.url()).pathname}`,
+      );
+    });
+
+    await returning.goto(authorizePath(client));
+    await returning.waitForURL('**/api/authorize/project?state=*');
+    expect(seen).not.toContain('200 /api/authorize');
+    await neutralState(returning);
+    await capture(returning, 'R1-returning-picker');
+
+    await returning.getByRole('button', { name: 'Change access' }).click();
+    await returning.waitForURL('**/api/authorize?*prompt=consent*');
+    await expect(returning.getByRole('heading', { level: 1 })).toHaveText(
+      'Connect E2E OAuth Client to Neon',
+    );
+  });
+
+  test('R2 a returning All projects client gets no page of ours', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+
+    const client = await registerClient(request);
+
+    await page.goto(authorizePath(client));
+
+    const firstHandOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await firstHandOff;
+
+    const returning = await context.newPage();
+    const responses: PlaywrightResponse[] = [];
+
+    returning.on('response', (response) => {
+      responses.push(response);
+    });
+
+    const returningHandOff = clientHandOff(returning);
+
+    await returning.goto(authorizePath(client)).catch(() => undefined);
+
+    const landed = await returningHandOff;
 
     expect(landed.searchParams.get('code')).toBeTruthy();
+
+    const types = await Promise.all(
+      responses.map(async (response) => response.headerValue('content-type')),
+    );
+
+    expect(
+      types.filter((type) => String(type).startsWith('text/html')),
+    ).toStrictEqual([]);
+  });
+
+  test('R3 prompt=consent shows consent to a returning client', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signInAs(context, 'default');
+
+    const client = await registerClient(request);
+
+    await page.goto(authorizePath(client));
+
+    const firstHandOff = clientHandOff(page);
+
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await firstHandOff;
+
+    const returning = await context.newPage();
+
+    await returning.goto(authorizePath(client, { prompt: 'consent' }));
+    await expect(returning.getByRole('heading', { level: 1 })).toHaveText(
+      'Connect E2E OAuth Client to Neon',
+    );
   });
 
   test('P5 asks for a reload when Neon cannot list projects', async ({

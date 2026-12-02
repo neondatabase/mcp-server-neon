@@ -5,6 +5,7 @@ import {
   index,
   jsonb,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   varchar,
@@ -57,6 +58,9 @@ export const authTransactions = mcpauth.table(
     // The upstream sign-in of a `choosing_project` transaction, sealed with
     // the browser binding.
     signIn: text('sign_in'),
+    // Set when a stored approval, not the consent screen, approved it: the
+    // Neon account that approval belongs to.
+    approvedFromAccount: text('approved_from_account'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -71,5 +75,35 @@ export const authTransactions = mcpauth.table(
       sql`${table.consentMode} IN ('confirmation', 'editable')`,
     ),
     index('auth_transactions_expires_at').on(table.expiresAt),
+  ],
+);
+
+// One consent decision per browser and client, so a returning client that
+// asks for nothing more skips the consent screen.
+export const consentApprovals = mcpauth.table(
+  'consent_approvals',
+  {
+    browserHash: text('browser_hash').notNull(),
+    clientId: text('client_id').notNull(),
+    redirectUri: text('redirect_uri').notNull(),
+    accountId: text('account_id').notNull(),
+    consentMode: text('consent_mode').notNull(),
+    resourceGrant: jsonb('resource_grant').notNull(),
+    resourceReadOnlyHard: boolean('resource_read_only_hard').notNull(),
+    approvedGrant: jsonb('approved_grant').notNull(),
+    approvedScopes: jsonb('approved_scopes').notNull(),
+    projectChoice: text('project_choice').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.browserHash, table.clientId] }),
+    index('consent_approvals_client_account').on(
+      table.clientId,
+      table.accountId,
+    ),
+    index('consent_approvals_expires_at').on(table.expiresAt),
   ],
 );

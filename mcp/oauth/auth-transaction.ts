@@ -46,6 +46,11 @@ export type ApprovedAuthTransaction = {
   approvedGrant: GrantContext;
   approvedScopes: string[];
   projectChoice: ProjectChoice;
+  /**
+   * The Neon account of the stored approval that approved it in place of the
+   * consent screen; absent when the user approved it on that screen.
+   */
+  approvedFromAccount?: string;
 };
 
 /** Signed in upstream; the project picker is open. */
@@ -80,7 +85,7 @@ function isScopeCategory(value: unknown): value is ScopeCategory {
   );
 }
 
-function parseGrantContext(value: unknown): GrantContext | undefined {
+export function parseGrantContext(value: unknown): GrantContext | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -147,7 +152,7 @@ function parseMode(value: unknown): ConsentMode | undefined {
   return undefined;
 }
 
-function parseDate(value: unknown): Date | undefined {
+export function parseDate(value: unknown): Date | undefined {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value;
   }
@@ -178,6 +183,7 @@ type DecidedFields = {
   readonly approvedGrant: unknown;
   readonly approvedScopes: unknown;
   readonly sealedSignIn: unknown;
+  readonly approvedFromAccount: unknown;
 };
 
 /** A transaction past consent: approved, or on the project picker. */
@@ -192,7 +198,14 @@ const parseDecided = (
     return undefined;
   }
 
-  const approved = { ...base, approvedGrant, approvedScopes };
+  const approved = Predicate.isString(value.approvedFromAccount)
+    ? {
+        ...base,
+        approvedGrant,
+        approvedScopes,
+        approvedFromAccount: value.approvedFromAccount,
+      }
+    : { ...base, approvedGrant, approvedScopes };
 
   if (value.status === APPROVED_STATUS.fixed) {
     return { ...approved, status: 'approved', projectChoice: 'fixed' };
@@ -273,5 +286,6 @@ export function parseAuthTransaction(
     approvedGrant: value.approvedGrant,
     approvedScopes: value.approvedScopes,
     sealedSignIn: value.sealedSignIn,
+    approvedFromAccount: value.approvedFromAccount,
   });
 }

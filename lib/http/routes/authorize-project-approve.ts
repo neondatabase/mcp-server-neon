@@ -8,12 +8,9 @@ import { signedInAs } from './authorize-project-page';
 import type { BoundChoosing } from './authorize-project-page';
 import { renderPicker } from './authorize-project-render';
 
-/** The grant's project: picked, all of them (an account without any), or neither. */
+// Only a picked project: a One project consent never becomes all projects
+// here, whatever else the form posts.
 const pickedProject = (form: FormData) => {
-  if (readFormField(form, 'projectMode') === 'all') {
-    return { kind: 'all' } as const;
-  }
-
   const projectId = readFormField(form, 'projectId')?.trim() ?? '';
 
   return projectId === ''
@@ -56,10 +53,6 @@ export const approve = Effect.fnUntraced(function* (input: {
 }) {
   const { bound, startedAt } = input;
   const picked = pickedProject(input.form);
-
-  if (picked.kind === 'all') {
-    return yield* finish({ bound, projectId: null, startedAt });
-  }
 
   if (picked.kind === 'missing') {
     return yield* renderPicker({

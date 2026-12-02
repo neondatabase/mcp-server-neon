@@ -7,6 +7,7 @@ import type {
 } from './auth-transaction';
 import { authTransactions } from './auth-transaction-store';
 import { choosingProjects } from './choosing-project-store';
+import { createApprovedTransaction } from './stored-approval-transaction';
 import { OAuthStoreUnavailable } from './oauth-store-unavailable';
 import { retryPgConnect } from './pg-connect-retry';
 import { sealSignIn, unsealSignIn } from './upstream-sign-in';
@@ -66,6 +67,13 @@ export class AuthTransactions extends Context.Service<
     readonly createPending: (
       input: CreatePendingInput,
     ) => Effect.Effect<CreatedPending, OAuthStoreUnavailable>;
+    /** A transaction a stored approval approves, skipping the consent screen. */
+    readonly createApproved: (
+      input: Parameters<typeof createApprovedTransaction>[0],
+    ) => Effect.Effect<
+      Awaited<ReturnType<typeof createApprovedTransaction>>,
+      OAuthStoreUnavailable
+    >;
     readonly getPending: (
       binding: Binding,
     ) => Effect.Effect<
@@ -117,6 +125,12 @@ export class AuthTransactions extends Context.Service<
       createPending: (input: CreatePendingInput) =>
         transaction('createPending', async () =>
           authTransactions.createPending(input),
+        ),
+      createApproved: (
+        input: Parameters<typeof createApprovedTransaction>[0],
+      ) =>
+        transaction('createApproved', async () =>
+          createApprovedTransaction(input),
         ),
       getPending: ({ id, browserSecret }: Binding) =>
         optional('getPending', async () =>

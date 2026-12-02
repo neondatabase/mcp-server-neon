@@ -47,32 +47,38 @@ export const restartResponse = () =>
 
 type ConsentProps = Parameters<typeof renderConsentHtml>[0];
 
+type TransactionBinding = {
+  readonly transactionId: string;
+  readonly browserSecret: string;
+  readonly secure: boolean;
+  readonly expiresAt: Date;
+};
+
+/** Sets the cookie that binds a transaction to this browser. */
+export const withTransactionBinding = (
+  response: HttpServerResponse.HttpServerResponse,
+  binding: TransactionBinding,
+) => {
+  const options = consentCookieSetOptions(binding.secure, binding.expiresAt);
+
+  return HttpServerResponse.setCookieUnsafe(
+    response,
+    consentCookieName(binding.transactionId, binding.secure),
+    binding.browserSecret,
+    { ...options, maxAge: Duration.seconds(options.maxAge) },
+  );
+};
+
 /** The consent page, setting the transaction's browser binding when given. */
 export const consentResponse = (
   props: ConsentProps,
-  binding?: {
-    readonly transactionId: string;
-    readonly browserSecret: string;
-    readonly secure: boolean;
-    readonly expiresAt: Date;
-  },
+  binding?: TransactionBinding,
 ) => {
   const page = HttpServerResponse.text(renderConsentHtml(props), {
     headers: CONSENT_HTML_HEADERS,
   });
 
-  if (binding === undefined) {
-    return page;
-  }
-
-  const options = consentCookieSetOptions(binding.secure, binding.expiresAt);
-
-  return HttpServerResponse.setCookieUnsafe(
-    page,
-    consentCookieName(binding.transactionId, binding.secure),
-    binding.browserSecret,
-    { ...options, maxAge: Duration.seconds(options.maxAge) },
-  );
+  return binding === undefined ? page : withTransactionBinding(page, binding);
 };
 
 /** The request came from an origin that is not a URL. */

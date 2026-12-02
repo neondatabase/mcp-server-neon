@@ -112,6 +112,12 @@
         "type": "text",
         "notNull": false,
         "default": null
+      },
+      {
+        "name": "approved_from_account",
+        "type": "text",
+        "notNull": false,
+        "default": null
       }
     ],
     "constraints": [
@@ -220,6 +226,102 @@
       {
         "name": "clients_pkey",
         "def": "CREATE UNIQUE INDEX clients_pkey ON mcpauth.clients USING btree (key)"
+      }
+    ]
+  },
+  "consent_approvals": {
+    "columns": [
+      {
+        "name": "browser_hash",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "client_id",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "redirect_uri",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "account_id",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "consent_mode",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "resource_grant",
+        "type": "jsonb",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "resource_read_only_hard",
+        "type": "boolean",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "approved_grant",
+        "type": "jsonb",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "approved_scopes",
+        "type": "jsonb",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "project_choice",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "default": "now()"
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "consent_approvals_browser_hash_client_id_pk",
+        "def": "PRIMARY KEY (browser_hash, client_id)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "consent_approvals_browser_hash_client_id_pk",
+        "def": "CREATE UNIQUE INDEX consent_approvals_browser_hash_client_id_pk ON mcpauth.consent_approvals USING btree (browser_hash, client_id)"
+      },
+      {
+        "name": "consent_approvals_client_account",
+        "def": "CREATE INDEX consent_approvals_client_account ON mcpauth.consent_approvals USING btree (client_id, account_id)"
+      },
+      {
+        "name": "consent_approvals_expires_at",
+        "def": "CREATE INDEX consent_approvals_expires_at ON mcpauth.consent_approvals USING btree (expires_at)"
       }
     ]
   },

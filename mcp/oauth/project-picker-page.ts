@@ -96,9 +96,7 @@ const renderList = (props: ProjectPickerProps): string => {
   }
 
   if (groups.length === 0) {
-    return `
-        <p class="message">${he.escape(props.signedInAs)} has no Neon projects yet.</p>
-        <input type="hidden" name="projectMode" value="all" />`;
+    return `<p class="message">${he.escape(props.signedInAs)} has no Neon projects yet. Change access to connect to all projects instead.</p>`;
   }
 
   const error =
@@ -117,15 +115,7 @@ const renderList = (props: ProjectPickerProps): string => {
 };
 
 const renderPrimary = (props: ProjectPickerProps): string => {
-  if (props.listing.kind === 'failed') {
-    return '';
-  }
-
-  if (props.listing.groups.length === 0 && props.search === '') {
-    return `<button type="submit" form="project-form" class="button button-primary button-wide" name="action" value="approve">Connect to all projects</button>`;
-  }
-
-  if (props.listing.groups.length === 0) {
+  if (props.listing.kind === 'failed' || props.listing.groups.length === 0) {
     return '';
   }
 
@@ -163,13 +153,16 @@ const PAGE_CSS = `
     .field-error { margin: 0 0 16px; color: var(--danger); font-size: 15px; }
     .message { margin: 0; color: var(--text); }
     .card-foot { flex: 0 0 auto; padding: 19px 28px; border-top: 1px solid var(--line); background: var(--card); }
+    .card-foot { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 16px; }
     .actions { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 12px; }
-    .button-wide { width: auto; }
+    .change-access { padding: 0; border: 0; background: none; color: var(--green); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+    .change-access:hover { color: #fff; }
     @media (max-width: 600px) {
       .page { padding: 56px 16px; }
       .picker-header { padding: 24px 20px; }
       .card-body { padding: 16px 20px 24px; }
-      .card-foot { padding: 16px 20px; }
+      .card-foot { padding: 16px 20px; flex-direction: column-reverse; align-items: stretch; }
+      .change-access { align-self: flex-start; }
       .actions .button { flex: 1; max-width: 220px; width: auto; }
     }
     @media (max-height: 520px) {
@@ -217,6 +210,7 @@ export const renderProjectPickerHtml = (props: ProjectPickerProps): string => {
           ${renderPrimary(props)}
           <button type="submit" form="project-form" class="button button-secondary" name="action" value="cancel" formnovalidate>Cancel</button>
         </div>
+        <button type="submit" form="project-form" class="change-access" name="action" value="change" formnovalidate>Change access</button>
       </div>
     </div>
   </div>

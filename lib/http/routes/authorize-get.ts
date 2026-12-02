@@ -6,7 +6,7 @@ import { clientIdForSpan } from '../../oauth/client-id-span';
 import { oauthErrorResponse } from '../oauth-error-response';
 import { oauthBrowserRequest } from '../oauth-request';
 import { clientRejection } from './authorize-client';
-import { renderConsent } from './authorize-render';
+import { consentOrSkip } from './authorize-render';
 import {
   canonicalLocation,
   parseAuthRequest,
@@ -93,7 +93,7 @@ export const authorizeGet = Effect.gen(function* () {
   return yield* Result.match(validated, {
     onFailure: Effect.succeed,
     onSuccess: ({ client, readOnly }) =>
-      renderConsent({
+      consentOrSkip({
         request,
         client,
         resourceGrant: resourceGrant.value,

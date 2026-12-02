@@ -9,6 +9,7 @@ import { FlowAnswer } from '../../../mcp/oauth/flow-answer';
 import { ServerConfig } from '../../config';
 import { oauthBrowserRequest } from '../oauth-request';
 import { restartResponse } from './authorize-consent';
+import { forgetApproval } from './remember-approval';
 
 const cancelRedirect = (input: {
   readonly redirectUri: string;
@@ -71,6 +72,8 @@ export const cancel = Effect.fnUntraced(function* (binding: {
   if (Option.isNone(consumed)) {
     return restartResponse();
   }
+
+  yield* forgetApproval(consumed.value.request.clientId);
 
   return yield* cancelled({ id: binding.id, request: consumed.value.request });
 });

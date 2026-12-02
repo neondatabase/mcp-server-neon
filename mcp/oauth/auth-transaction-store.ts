@@ -1,11 +1,15 @@
-import { neon } from '@neondatabase/serverless';
-import { APPROVED_STATUS, parseAuthTransaction } from './auth-transaction';
+import { APPROVED_STATUS } from './auth-transaction';
 import type {
   ApprovedAuthTransaction,
   AuthTransaction,
   PendingAuthTransaction,
   ProjectChoice,
 } from './auth-transaction';
+import {
+  oauthDatabaseUrl,
+  sqlFor,
+  transactionFromRow,
+} from './auth-transaction-rows';
 import {
   AUTH_TRANSACTION_TTL_MS,
   browserBindingKey,
@@ -33,43 +37,6 @@ type CreatedPendingTransaction = {
   transaction: PendingAuthTransaction;
   browserSecret: string;
 };
-
-export function sqlFor(connectionString: string) {
-  return neon(connectionString);
-}
-
-export function oauthDatabaseUrl(): string {
-  const url = process.env.OAUTH_DATABASE_URL;
-  if (!url) {
-    throw new Error('OAUTH_DATABASE_URL is required for OAuth transactions');
-  }
-  return url;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function transactionFromRow(row: unknown): AuthTransaction | undefined {
-  if (!isRecord(row)) {
-    return undefined;
-  }
-  return parseAuthTransaction({
-    id: row.id,
-    browserSecretHash: row.browser_secret_hash,
-    expiresAt: row.expires_at,
-    status: row.status,
-    request: row.request,
-    mode: row.consent_mode,
-    ceiling: row.ceiling,
-    defaultReadOnly: row.default_read_only,
-    resourceGrant: row.resource_grant,
-    resourceReadOnlyHard: row.resource_read_only_hard,
-    approvedGrant: row.approved_grant,
-    approvedScopes: row.approved_scopes,
-    sealedSignIn: row.sign_in,
-  });
-}
 
 async function cleanupExpired(connectionString: string): Promise<void> {
   const sql = sqlFor(connectionString);

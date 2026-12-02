@@ -7,6 +7,27 @@ import type { UpstreamSignIn } from '../../../mcp/oauth/upstream-sign-in';
 import { NeonAccounts } from '../../../mcp/server/neon-accounts';
 import { ServerConfig } from '../../config';
 import { CallbackFailed } from './callback-failed';
+import { consentAgainUrl } from './consent-again';
+
+/**
+ * A stored approval let this authorization skip consent, but another Neon
+ * account signed in: drop the sign-in and ask that account on the consent
+ * screen.
+ */
+export const consentForAnotherAccount = Effect.fnUntraced(function* (
+  approved: ApprovedAuthTransaction,
+) {
+  yield* Effect.logInfo(
+    'Stored approval belongs to another Neon account; showing consent',
+  ).pipe(Effect.annotateLogs({ clientId: approved.request.clientId }));
+
+  return FlowAnswer.Redirect({
+    location: yield* consentAgainUrl(approved.request),
+    status: 303,
+    clears: Option.none(),
+    context: Option.none(),
+  });
+});
 
 /** Keeps the sign-in for the project picker and sends the browser there. */
 export const handToPicker = Effect.fnUntraced(function* (input: {

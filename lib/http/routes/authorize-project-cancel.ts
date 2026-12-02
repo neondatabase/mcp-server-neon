@@ -4,6 +4,7 @@ import { emitAuthCallbackSlo } from '../../oauth/auth-callback-slo';
 import { restartResponse } from './authorize-consent';
 import { cancelled } from './authorize-cancel';
 import type { BoundChoosing } from './authorize-project-page';
+import { forgetApproval } from './remember-approval';
 
 /** The user cancelled on the picker: end the transaction and tell the client. */
 export const cancelPicker = Effect.fnUntraced(function* (input: {
@@ -21,6 +22,8 @@ export const cancelPicker = Effect.fnUntraced(function* (input: {
   if (Option.isNone(consumed)) {
     return restartResponse();
   }
+
+  yield* forgetApproval(bound.transaction.request.clientId);
 
   yield* emitAuthCallbackSlo({
     outcome: 'correct_user_denied',

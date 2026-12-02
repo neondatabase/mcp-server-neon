@@ -90,14 +90,25 @@ describe('renderProjectPickerHtml', () => {
     expect(html).toContain('value="p&quot;&gt;&lt;x"');
   });
 
-  it('offers all projects to an account without any', () => {
+  it('points an account without projects to Change access, with nothing to approve', () => {
     const html = renderProjectPickerHtml(
       props({ listing: { kind: 'loaded', groups: [] } }),
     );
 
     expect(html).toContain('user@example.com has no Neon projects yet.');
-    expect(html).toContain('name="projectMode" value="all"');
-    expect(html).toContain('>Connect to all projects</button>');
+    expect(html).not.toContain('name="projectMode"');
+    expect(html).not.toContain('value="approve"');
+    expect(html).toContain(
+      'value="change" formnovalidate>Change access</button>',
+    );
+  });
+
+  it('puts Change access after Approve and Cancel, so Enter still approves', () => {
+    const html = renderProjectPickerHtml(props({}));
+
+    expect(html.indexOf('value="cancel"')).toBeLessThan(
+      html.indexOf('value="change"'),
+    );
   });
 
   it('says when a search matches nothing, without offering all projects', () => {

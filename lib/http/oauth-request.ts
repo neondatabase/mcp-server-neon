@@ -1,6 +1,7 @@
 import { HttpServerRequest } from 'effect/http';
 import { Effect } from 'effect';
 import {
+  approvalsKeyFromCookies,
   browserBindingFromCookies,
   cookieSecureForRequest,
 } from '../../mcp/oauth/browser-binding';
@@ -17,6 +18,14 @@ export const oauthBrowserRequest = Effect.gen(function* () {
   const headers = new Headers(request.headers);
   const view = { nextUrl: url, headers };
 
+  const cookies = {
+    get: (name: string) => {
+      const value = request.cookies[name];
+
+      return value === undefined ? undefined : { value };
+    },
+  };
+
   return {
     url,
     headers,
@@ -24,15 +33,8 @@ export const oauthBrowserRequest = Effect.gen(function* () {
     secure: cookieSecureForRequest(view),
     publicOrigin: requestPublicOrigin(view),
     browserSecret: (transactionId: string) =>
-      browserBindingFromCookies(
-        {
-          get: (name) => {
-            const value = request.cookies[name];
-
-            return value === undefined ? undefined : { value };
-          },
-        },
-        transactionId,
-      ),
+      browserBindingFromCookies(cookies, transactionId),
+    /** The key of this browser's stored consent approvals, if it has any. */
+    approvalsKey: approvalsKeyFromCookies(cookies),
   };
 });

@@ -114,3 +114,31 @@ export function consentCookieClearOptions(secure: boolean): {
     maxAge: 0,
   };
 }
+
+const APPROVALS_COOKIE = 'neon_mcp_approvals';
+
+/** How long a consent decision lets a returning client skip consent. */
+export const STORED_APPROVAL_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// One cookie per browser; the stored approvals behind it are keyed by client.
+export const approvalsCookieName = (secure: boolean): string =>
+  `${secure ? '__Host-' : ''}${APPROVALS_COOKIE}`;
+
+/** The approvals binding key, by the same rule as a transaction's. */
+export const approvalsKeyFromCookies = (cookies: {
+  get: (name: string) => { value: string } | undefined;
+}): string | undefined => {
+  const prefixed = cookies.get(approvalsCookieName(true))?.value;
+
+  if (isBrowserSecret(prefixed)) {
+    return browserBindingKey(prefixed, true);
+  }
+
+  const unprefixed = cookies.get(approvalsCookieName(false))?.value;
+
+  return isBrowserSecret(unprefixed) ? unprefixed : undefined;
+};
+
+/** The raw secret a binding key was made from, for setting the cookie again. */
+export const approvalsSecretOf = (key: string): string =>
+  key.startsWith('__Host-:') ? key.slice('__Host-:'.length) : key;

@@ -10,7 +10,7 @@ import { grantCode } from './grant-code';
 /** Issues the code for the picked project and hands it to the client. */
 export const finish = Effect.fnUntraced(function* (input: {
   readonly bound: BoundChoosing;
-  readonly projectId: string | null;
+  readonly projectId: string;
   readonly startedAt: number;
 }) {
   const { bound, projectId } = input;
@@ -45,6 +45,7 @@ export const finish = Effect.fnUntraced(function* (input: {
     signIn,
     transactionId: transaction.id,
     status: 303,
+    decided: { transaction, projectChoice: 'choose' },
   });
 
   return yield* handOff({

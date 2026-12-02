@@ -300,6 +300,7 @@ const { mcpApp } = await import('../../lib/http/mcp-app');
 const { model } = await import('../oauth/model');
 const { authTransactions } = await import('../oauth/auth-transaction-store');
 const { logger } = await import('../utils/logger');
+const { sqlFor } = await import('../oauth/auth-transaction-rows');
 
 const logged: string[] = [];
 
@@ -388,6 +389,8 @@ const formPost = async (
   );
 };
 
+const OTHER_REDIRECT_URI = 'http://127.0.0.1:55668/callback';
+
 const register = async () => {
   const response = await app.handler(
     new Request(`${SERVER_HOST}/api/register`, {
@@ -395,7 +398,7 @@ const register = async () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         client_name: 'Lifecycle Test',
-        redirect_uris: [CLIENT_REDIRECT_URI],
+        redirect_uris: [CLIENT_REDIRECT_URI, OTHER_REDIRECT_URI],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'client_secret_post',
@@ -408,22 +411,45 @@ const register = async () => {
   return Registration.parse(await response.json());
 };
 
-const authorize = async (clientId: string, resource = `${SERVER_HOST}/mcp`) => {
+type AuthorizeOptions = {
+  readonly resource?: string;
+  readonly scope?: string;
+  readonly redirectUri?: string;
+  readonly prompt?: string;
+  readonly cookie?: string;
+};
+
+const authorizeQuery = (clientId: string, options: AuthorizeOptions) => {
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,
-    redirect_uri: CLIENT_REDIRECT_URI,
-    scope: 'read write',
+    redirect_uri: options.redirectUri ?? CLIENT_REDIRECT_URI,
+    scope: options.scope ?? 'read write',
     state: CLIENT_STATE,
     code_challenge: CODE_CHALLENGE,
     code_challenge_method: 'S256',
-    resource,
+    resource: options.resource ?? `${SERVER_HOST}/mcp`,
   });
 
-  return app.handler(
-    new Request(`${SERVER_HOST}/api/authorize?${query.toString()}`),
-  );
+  if (options.prompt !== undefined) {
+    query.set('prompt', options.prompt);
+  }
+
+  return query;
 };
+
+const authorizeWith = async (clientId: string, options: AuthorizeOptions) =>
+  app.handler(
+    new Request(
+      `${SERVER_HOST}/api/authorize?${authorizeQuery(clientId, options).toString()}`,
+      {
+        headers: options.cookie === undefined ? {} : { cookie: options.cookie },
+      },
+    ),
+  );
+
+const authorize = async (clientId: string, resource = `${SERVER_HOST}/mcp`) =>
+  authorizeWith(clientId, { resource });
 
 /** The JSON-RPC result of a JSON or event-stream MCP response. */
 const rpcResultOf = async (response: Response) => {
@@ -544,6 +570,61 @@ const listedToolNames = async (accessToken: string) => {
     .tools.map(({ name }) => name);
 };
 
+const ALL_PROJECTS_READ_FIELDS: [string, string][] = [
+  ['projectMode', 'all'],
+  ['category', 'querying'],
+  ['scopes', 'read'],
+];
+
+const APPROVALS_COOKIE = /^__Host-neon_mcp_approvals=(?<secret>[0-9a-f]{64});/u;
+
+/** The `name=value` of the approvals cookie a response sets. */
+const approvalsCookieOf = (response: Response) => {
+  const [secret] = response.headers
+    .getSetCookie()
+    .flatMap((cookie) => APPROVALS_COOKIE.exec(cookie)?.groups?.secret ?? []);
+
+  return `__Host-neon_mcp_approvals=${z.string().parse(secret)}`;
+};
+
+const approvalRows = async (clientId: string) =>
+  sqlFor(z.string().parse(process.env.OAUTH_DATABASE_URL))`
+    SELECT account_id, approved_scopes, project_choice
+    FROM mcpauth.consent_approvals WHERE client_id = ${clientId}
+  `;
+
+/**
+ * An authorization the stored approval covers: /api/authorize goes straight
+ * to Neon, and Neon back to /callback, with no page of ours in between.
+ */
+const returning = async (clientId: string, options: AuthorizeOptions) => {
+  const authorized = await authorizeWith(clientId, options);
+
+  expect(authorized.status).toBe(302);
+  expect(locationOf(authorized).origin).toBe(issuer());
+
+  const upstreamLogin = await fetch(locationOf(authorized), {
+    redirect: 'manual',
+  });
+
+  const cookie = [cookiesOf(authorized), options.cookie ?? ''].join('; ');
+
+  const callback = await app.handler(
+    new Request(locationOf(upstreamLogin), { headers: { cookie } }),
+  );
+
+  return { callback, cookie };
+};
+
+/** A first connection on All projects, read only, and its approvals cookie. */
+const approvedAllProjects = async () => {
+  const first = await signIn({ fields: ALL_PROJECTS_READ_FIELDS });
+
+  expect(first.callback.status).toBe(307);
+
+  return { client: first.client, approvals: approvalsCookieOf(first.callback) };
+};
+
 describe('OAuth connection lifecycle', () => {
   afterAll(() => {
     hydra.close();
@@ -643,6 +724,9 @@ describe('OAuth connection lifecycle', () => {
     expect(callback.headers.getSetCookie()).toStrictEqual([
       `__Host-neon_mcp_at_${transactionId}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`,
       `neon_mcp_at_${transactionId}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`,
+      expect.stringMatching(
+        /^__Host-neon_mcp_approvals=[0-9a-f]{64}; Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Lax$/u,
+      ),
     ]);
     await expect(
       authTransactions.getById(transactionId),
@@ -1097,4 +1181,297 @@ describe('OAuth connection lifecycle', () => {
       ),
     ]);
   }, 60_000);
+
+  describe('Returning clients and stored approvals', () => {
+    it('skips the consent screen for a returning All projects client', async () => {
+      const { client, approvals } = await approvedAllProjects();
+
+      await expect(approvalRows(client.client_id)).resolves.toStrictEqual([
+        {
+          account_id: USER.id,
+          approved_scopes: ['read'],
+          project_choice: 'fixed',
+        },
+      ]);
+
+      const { callback } = await returning(client.client_id, {
+        scope: 'read',
+        cookie: approvals,
+      });
+
+      expect(callback.status).toBe(307);
+
+      const code = z
+        .string()
+        .parse(locationOf(callback).searchParams.get('code'));
+
+      await expect(model.getAuthorizationCode(code)).resolves.toMatchObject({
+        scope: 'read',
+        grant: { projectId: null, scopes: ['querying'] },
+      });
+      expect(
+        callback.headers
+          .getSetCookie()
+          .some((cookie) => cookie.startsWith('__Host-neon_mcp_approvals=')),
+      ).toBe(false);
+    }, 60_000);
+
+    it('takes a returning One project client from Neon straight to the picker', async () => {
+      const first = await signIn({ fields: PROJECT_SCOPED_FIELDS });
+
+      const chosen = await formPost(
+        '/api/authorize/project',
+        [
+          ['state', first.transactionId],
+          ['action', 'approve'],
+          ['projectId', ORG_PROJECT.id],
+        ],
+        first.cookie,
+      );
+
+      expect(chosen.status).toBe(303);
+
+      const { callback } = await returning(first.client.client_id, {
+        cookie: approvalsCookieOf(chosen),
+      });
+
+      expect(callback.status).toBe(303);
+      expect(locationOf(callback).pathname).toBe('/api/authorize/project');
+    }, 60_000);
+
+    it.each([
+      ['write over a read-only approval', { scope: 'read write' }],
+      [
+        'another redirect URI',
+        { scope: 'read', redirectUri: OTHER_REDIRECT_URI },
+      ],
+      [
+        'a projectId the approval did not name',
+        {
+          scope: 'read',
+          resource: `${SERVER_HOST}/mcp?projectId=${ORG_PROJECT.id}`,
+        },
+      ],
+      ['prompt=consent', { scope: 'read', prompt: 'consent' }],
+    ] satisfies [string, AuthorizeOptions][])(
+      'shows consent to a returning client asking for %s',
+      async (_, options) => {
+        const { client, approvals } = await approvedAllProjects();
+
+        const consent = await authorizeWith(client.client_id, {
+          ...options,
+          cookie: approvals,
+        });
+
+        expect(consent.status).toBe(200);
+        await expect(consent.text()).resolves.toContain(
+          'Connect Lifecycle Test to Neon',
+        );
+      },
+      60_000,
+    );
+
+    it('matches a parameterized connection URL exactly', async () => {
+      const resource = `${SERVER_HOST}/mcp?projectId=${ORG_PROJECT.id}`;
+      const first = await signIn({ resource, fields: [] });
+      const approvals = approvalsCookieOf(first.callback);
+
+      const { callback } = await returning(first.client.client_id, {
+        resource,
+        cookie: approvals,
+      });
+
+      expect(callback.status).toBe(307);
+
+      const changed = await authorizeWith(first.client.client_id, {
+        resource: `${SERVER_HOST}/mcp?projectId=${SHARED_PROJECT.id}`,
+        cookie: approvals,
+      });
+
+      expect(changed.status).toBe(200);
+    }, 60_000);
+
+    it('asks again when another Neon account signs in than the one that approved', async () => {
+      const { client, approvals } = await approvedAllProjects();
+
+      await sqlFor(z.string().parse(process.env.OAUTH_DATABASE_URL))`
+      UPDATE mcpauth.consent_approvals SET account_id = 'someone-else'
+      WHERE client_id = ${client.client_id}
+    `;
+
+      const { callback } = await returning(client.client_id, {
+        scope: 'read',
+        cookie: approvals,
+      });
+
+      expect(callback.status).toBe(303);
+      expect(locationOf(callback).searchParams.get('prompt')).toBe('consent');
+    }, 60_000);
+
+    it('sends Change access on the picker back to consent', async () => {
+      const first = await signIn({ fields: PROJECT_SCOPED_FIELDS });
+
+      const changed = await formPost(
+        '/api/authorize/project',
+        [
+          ['state', first.transactionId],
+          ['action', 'change'],
+        ],
+        first.cookie,
+      );
+
+      expect(changed.status).toBe(303);
+
+      const again = locationOf(changed);
+
+      expect(again.pathname).toBe('/api/authorize');
+      expect(Object.fromEntries(again.searchParams)).toMatchObject({
+        client_id: first.client.client_id,
+        redirect_uri: CLIENT_REDIRECT_URI,
+        state: CLIENT_STATE,
+        code_challenge: CODE_CHALLENGE,
+        prompt: 'consent',
+      });
+      await expect(
+        authTransactions.getById(first.transactionId),
+      ).resolves.toBeUndefined();
+
+      const consent = await app.handler(new Request(again));
+
+      expect(consent.status).toBe(200);
+    }, 60_000);
+
+    it('forgets the approval when the user cancels on consent', async () => {
+      const { client, approvals } = await approvedAllProjects();
+
+      const consent = await authorizeWith(client.client_id, {
+        scope: 'read',
+        prompt: 'consent',
+        cookie: approvals,
+      });
+
+      const transactionId = await transactionIdOf(consent);
+
+      const cancelled = await formPost(
+        '/api/authorize',
+        [
+          ['state', transactionId],
+          ['action', 'cancel'],
+        ],
+        `${cookiesOf(consent)}; ${approvals}`,
+      );
+
+      expect(cancelled.status).toBe(303);
+      await expect(approvalRows(client.client_id)).resolves.toStrictEqual([]);
+
+      const next = await authorizeWith(client.client_id, {
+        scope: 'read',
+        cookie: approvals,
+      });
+
+      expect(next.status).toBe(200);
+    }, 60_000);
+
+    it('forgets the approval when the user cancels on the picker', async () => {
+      const first = await signIn({ fields: PROJECT_SCOPED_FIELDS });
+
+      const chosen = await formPost(
+        '/api/authorize/project',
+        [
+          ['state', first.transactionId],
+          ['action', 'approve'],
+          ['projectId', ORG_PROJECT.id],
+        ],
+        first.cookie,
+      );
+
+      const approvals = approvalsCookieOf(chosen);
+
+      const { callback, cookie } = await returning(first.client.client_id, {
+        cookie: approvals,
+      });
+
+      const state = z
+        .string()
+        .parse(locationOf(callback).searchParams.get('state'));
+
+      await formPost(
+        '/api/authorize/project',
+        [
+          ['state', state],
+          ['action', 'cancel'],
+        ],
+        cookie,
+      );
+
+      await expect(approvalRows(first.client.client_id)).resolves.toStrictEqual(
+        [],
+      );
+    }, 60_000);
+
+    it('forgets the approval when the client revokes its token', async () => {
+      const { client, approvals } = await approvedAllProjects();
+
+      const { callback } = await returning(client.client_id, {
+        scope: 'read',
+        cookie: approvals,
+      });
+
+      const exchanged = await formPost('/api/token', {
+        grant_type: 'authorization_code',
+        code: z.string().parse(locationOf(callback).searchParams.get('code')),
+        redirect_uri: CLIENT_REDIRECT_URI,
+        client_id: client.client_id,
+        client_secret: client.client_secret,
+        code_verifier: CODE_VERIFIER,
+      });
+
+      const pair = TokenPair.parse(await exchanged.json());
+
+      const revoked = await formPost('/api/revoke', {
+        token: pair.refresh_token,
+        client_id: client.client_id,
+        client_secret: client.client_secret,
+      });
+
+      expect(revoked.status).toBe(200);
+      await expect(approvalRows(client.client_id)).resolves.toStrictEqual([]);
+    }, 60_000);
+
+    it('shows consent once the approval expired', async () => {
+      const { client, approvals } = await approvedAllProjects();
+
+      await sqlFor(z.string().parse(process.env.OAUTH_DATABASE_URL))`
+      UPDATE mcpauth.consent_approvals SET expires_at = now() - interval '1 second'
+      WHERE client_id = ${client.client_id}
+    `;
+
+      const consent = await authorizeWith(client.client_id, {
+        scope: 'read',
+        cookie: approvals,
+      });
+
+      expect(consent.status).toBe(200);
+    }, 60_000);
+
+    it('never widens a One project consent to all projects on the picker', async () => {
+      const first = await signIn({ fields: PROJECT_SCOPED_FIELDS });
+
+      const widened = await formPost(
+        '/api/authorize/project',
+        [
+          ['state', first.transactionId],
+          ['action', 'approve'],
+          ['projectMode', 'all'],
+        ],
+        first.cookie,
+      );
+
+      expect(widened.status).toBe(400);
+      await expect(widened.text()).resolves.toContain('Choose a project.');
+      await expect(
+        authTransactions.getById(first.transactionId),
+      ).resolves.toMatchObject({ status: 'choosing_project' });
+    }, 60_000);
+  });
 });

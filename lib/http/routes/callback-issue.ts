@@ -6,7 +6,11 @@ import { failed, missingRefreshToken } from './callback-answers';
 import { resolveAccount } from './callback-account';
 import { upstreamSignIn } from './callback-code-grant';
 import type { UpstreamTokens } from './callback-code-grant';
-import { handToPicker, projectAvailable } from './callback-picker';
+import {
+  consentForAnotherAccount,
+  handToPicker,
+  projectAvailable,
+} from './callback-picker';
 import { projectUnavailable } from './callback-project';
 import { grantCode } from './grant-code';
 
@@ -80,6 +84,7 @@ const issueFixed = Effect.fnUntraced(function* (
     signIn,
     transactionId: state,
     status: 307,
+    decided: { transaction: approved, projectChoice: 'fixed' },
   }).pipe(Effect.mapError(failed({ clientId, consumed: true })));
 
   yield* emitAuthCallbackSlo({
@@ -114,6 +119,13 @@ export const issueAuthorizationCode = Effect.fnUntraced(function* (
   }
 
   const signIn = yield* signedIn({ tokens, refreshToken, clientId });
+
+  if (
+    approved.approvedFromAccount !== undefined &&
+    approved.approvedFromAccount !== signIn.account.id
+  ) {
+    return yield* consentForAnotherAccount(approved);
+  }
 
   // The picker hands out the code, so it writes this flow's SLO line.
   if (approved.projectChoice === 'choose') {
