@@ -22,10 +22,13 @@ const jsonBody = (req: Request) =>
     }
   });
 
-const namesServedVersion = (outcome: InboundClassificationOutcome) =>
+/** The method of a request whose `_meta` envelope names `SERVED_VERSION`. */
+const servedVersionMethod = (outcome: InboundClassificationOutcome) =>
   outcome.kind === 'modern' &&
   outcome.messageKind === 'request' &&
-  outcome.classification.revision === SERVED_VERSION;
+  outcome.classification.revision === SERVED_VERSION
+    ? Option.some(outcome.message.method)
+    : Option.none<string>();
 
 /**
  * Sets `MCP-Protocol-Version` from the body on a 2026-07-28 request that
@@ -41,15 +44,21 @@ export const withProtocolVersionHeader = Effect.fnUntraced(function* <E, R>(
   if (req.method === 'POST' && !req.headers.has(PROTOCOL_VERSION_HEADER)) {
     const body = yield* jsonBody(req);
 
-    const fill = Option.exists(body, (parsed) =>
-      namesServedVersion(
+    const method = body.pipe(
+      Option.map((parsed) =>
         classifyInboundRequest({ httpMethod: req.method, body: parsed }),
       ),
+      Option.flatMap(servedVersionMethod),
     );
 
-    if (fill) {
+    if (Option.isSome(method)) {
       req.headers.set(PROTOCOL_VERSION_HEADER, SERVED_VERSION);
       yield* tagRequestMissingProtocolVersionHeader;
+      // At info, the line goes to stdout only (mcp/utils/logger.ts), which
+      // Vercel's runtime logs record unsampled.
+      yield* Effect.logInfo('MCP-Protocol-Version filled from the body').pipe(
+        Effect.annotateLogs({ method: method.value }),
+      );
     }
   }
 

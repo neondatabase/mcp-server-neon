@@ -6,6 +6,7 @@
  */
 import { Effect } from 'effect';
 import { afterAll, describe, expect, it } from 'vitest';
+import Transport from 'winston-transport';
 import { z } from 'zod';
 import { responseBody } from './helpers/mcp-request';
 import { serveLoopback } from './helpers/loopback';
@@ -30,6 +31,24 @@ await ensureTestOauthDatabase();
 
 const { POST } = await import('../../app/api/[transport]/route');
 const { OAuthStore } = await import('../oauth/oauth-store');
+const { logger } = await import('../utils/logger');
+
+type LogLine = {
+  readonly level: string;
+  readonly message: string;
+  readonly method?: string;
+};
+
+const logged: LogLine[] = [];
+
+class RecordingTransport extends Transport {
+  override log({ level, message, method }: LogLine, next: () => void) {
+    logged.push({ level, message, method });
+    next();
+  }
+}
+
+logger.add(new RecordingTransport({ level: 'info' }));
 
 const DOCS_URL = 'http://localhost/api/mcp?category=docs';
 const AUTHENTICATED_URL = 'http://localhost/api/mcp';
@@ -138,6 +157,33 @@ describe('MCP-Protocol-Version and batches through the route', () => {
 
       expect(res.status).toBe(200);
       expect(ToolsListResult.safeParse(res.body).success).toBe(true);
+    });
+
+    it('logs an info line naming the method, and sending the header logs none', async () => {
+      logged.length = 0;
+
+      await post(modernGetDoc, {
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': 'get_doc',
+      });
+      await post(modernGetDoc, {
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': 'get_doc',
+        'MCP-Protocol-Version': '2026-07-28',
+      });
+
+      expect(
+        logged.filter(
+          (line) =>
+            line.message === 'MCP-Protocol-Version filled from the body',
+        ),
+      ).toStrictEqual([
+        {
+          level: 'info',
+          message: 'MCP-Protocol-Version filled from the body',
+          method: 'tools/call',
+        },
+      ]);
     });
 
     it('calls a tool', async () => {
