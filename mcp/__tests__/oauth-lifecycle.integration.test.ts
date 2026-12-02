@@ -307,6 +307,9 @@ logger.on('data', (info: { message: string }) => {
   logged.push(info.message);
 });
 
+const sloLines = () =>
+  logged.filter((line) => line.startsWith('[SLO] auth-callback'));
+
 const CLIENT_REDIRECT_URI = 'http://127.0.0.1:55667/callback';
 const CLIENT_STATE = `client-state-${crypto.randomUUID()}`;
 const CODE_VERIFIER = crypto.randomBytes(32).toString('base64url');
@@ -873,6 +876,8 @@ describe('OAuth connection lifecycle', () => {
       authTransactions.getById(transactionId),
     ).resolves.toMatchObject({ status: 'choosing_project' });
 
+    logged.length = 0;
+
     const chosen = await formPost(
       '/api/authorize/project',
       [
@@ -884,6 +889,11 @@ describe('OAuth connection lifecycle', () => {
     );
 
     expect(chosen.status).toBe(303);
+    expect(sloLines()).toStrictEqual([
+      expect.stringMatching(
+        /^\[SLO\] auth-callback outcome=success .*reason=project_picker/u,
+      ),
+    ]);
 
     const clientRedirect = locationOf(chosen);
 
@@ -949,6 +959,8 @@ describe('OAuth connection lifecycle', () => {
       fields: PROJECT_SCOPED_FIELDS,
     });
 
+    logged.length = 0;
+
     const cancelled = await formPost(
       '/api/authorize/project',
       [
@@ -959,6 +971,11 @@ describe('OAuth connection lifecycle', () => {
     );
 
     expect(cancelled.status).toBe(303);
+    expect(sloLines()).toStrictEqual([
+      expect.stringMatching(
+        /^\[SLO\] auth-callback outcome=correct_user_denied .*reason=project_picker/u,
+      ),
+    ]);
     expect(
       Object.fromEntries(locationOf(cancelled).searchParams),
     ).toStrictEqual({
@@ -1074,9 +1091,7 @@ describe('OAuth connection lifecycle', () => {
     );
 
     expect(approved.status).toBe(500);
-    expect(
-      logged.filter((line) => line.startsWith('[SLO] auth-callback')),
-    ).toStrictEqual([
+    expect(sloLines()).toStrictEqual([
       expect.stringMatching(
         /^\[SLO\] auth-callback outcome=internal_error .*reason=project_picker/u,
       ),

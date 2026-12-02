@@ -46,6 +46,8 @@ window: rolling 28 days
 
 When the user picked **One project** on consent, `/callback` hands the browser to the project picker (`/api/authorize/project`) instead of the client, and writes no SLO line. The picker writes the flow's terminal line, with `reason=project_picker`: `success` when it issues the code, `correct_user_denied` on Cancel, `internal_error` on a server failure. A picker the user abandons writes nothing, like an abandoned upstream login. Its `elapsedMs` covers the picker request only.
 
+The hand-off is the only `303` that `/callback` answers, so the Vercel request logs count the pickers opened: the share that finished is the `reason=project_picker` lines over the `/callback` requests answered `303` in the same window.
+
 ### Why this shape
 
 - **`correct_*` buckets are good, not bad.** When Hydra correctly rejects a flow for a well-understood reason (user clicked Cancel, the 30-minute consent TTL elapsed, a concurrent flow stomped the CSRF cookie, the auth code was already used), the user can retry and succeed without any change on our side. Counting these as failures sets an unachievable ceiling and conflates client-pattern friction with service-quality regressions. The classifier lives in `app/callback/route.ts:classifyUpstreamError`.
@@ -77,6 +79,7 @@ Same pattern as `ai-notes/refresh-slo.md` — pull per-bucket JSONL via the Verc
 for q in "outcome=success" "outcome=correct_user_denied" \
          "outcome=correct_consent_expired" "outcome=correct_csrf_mismatch" \
          "outcome=correct_invalid_grant" "outcome=correct_chatgpt_invalid_request" \
+         "outcome=correct_project_inaccessible" \
          "outcome=upstream_unmapped_error" "outcome=upstream_5xx" \
          "outcome=upstream_other_error" "outcome=state_decode_failed" \
          "outcome=bad_request" "outcome=internal_error"; do
