@@ -189,7 +189,8 @@ infrastructure.
 
 3. **Remote Transport (`app/api/[transport]/route.ts`)**
    - The route file forwards to the Effect web handler in `lib/http/mcp-app.ts`; `lib/http/routes/mcp.ts` checks the origin and grant params, authenticates, and hands the request to the `McpHandlers` service (`mcp/server/mcp-handlers.ts`)
-   - `McpHandlers` builds one MCP server per request with `mcp-handler` 2.x (MCP 2026-07-28 plus stateless 2025-era compatibility): `mcp/server/authenticated-handler.ts` and `mcp/server/docs-only-handler.ts`
+   - `McpHandlers` builds one MCP server per request with `mcp-handler` 2.x on `@modelcontextprotocol/server` 2.4 (MCP 2026-07-28 plus stateless 2025-era compatibility): `mcp/server/authenticated-handler.ts` and `mcp/server/docs-only-handler.ts`
+   - The SDK rejects a 2026-07-28 request without `MCP-Protocol-Version` (SEP-2243), which some clients omit. `mcp/utils/protocol-version-header.ts` sets the header to `2026-07-28` when the body's `_meta` envelope names that version, before the SDK sees the request. Each fill marks the request's root span with `mcp.protocol_version_header.missing: true`, and a filled request the server then serves logs `MCP-Protocol-Version filled from the body` at `info` with its `method`, so Vercel runtime logs show whether clients still omit the header. A body that names another version, or none, is passed on unchanged. Remove the fill once that log line has stopped for several days in a row; Vercel keeps about two days of runtime logs, so check more than once. A 2025-era batch over 100 messages gets the SDK's 400.
    - Rejects untrusted `Origin` headers before docs-only or authenticated handling
 
 4. **OAuth System (`lib/oauth/` and `mcp/oauth/`)**
