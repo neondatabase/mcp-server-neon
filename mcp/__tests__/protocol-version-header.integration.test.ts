@@ -186,6 +186,25 @@ describe('MCP-Protocol-Version and batches through the route', () => {
       ]);
     });
 
+    it('logs a method it cannot vouch for as other', async () => {
+      logged.length = 0;
+
+      await post({ ...modernToolsList, method: 'x'.repeat(10_000) });
+
+      expect(
+        logged.filter(
+          (line) =>
+            line.message === 'MCP-Protocol-Version filled from the body',
+        ),
+      ).toStrictEqual([
+        {
+          level: 'info',
+          message: 'MCP-Protocol-Version filled from the body',
+          method: 'other',
+        },
+      ]);
+    });
+
     it('calls a tool', async () => {
       const res = await post(modernGetDoc, {
         'Mcp-Method': 'tools/call',

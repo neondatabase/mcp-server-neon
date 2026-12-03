@@ -10,6 +10,9 @@ const PROTOCOL_VERSION_HEADER = 'mcp-protocol-version';
 // and a body can name a version `Headers.set` throws on.
 const SERVED_VERSION = '2026-07-28';
 
+// The method comes from the client's body, which the SDK hasn't checked yet.
+const LOGGABLE_METHOD = /^[\u0021-\u007E]{1,64}$/u;
+
 // The MCP handler answers an unparseable body with its own 400.
 const jsonBody = (req: Request) =>
   Effect.promise(async (): Promise<Option.Option<unknown>> => {
@@ -56,7 +59,9 @@ export const withProtocolVersionHeader = Effect.fnUntraced(function* <E, R>(
       // At info, the line goes to stdout only (mcp/utils/logger.ts), which
       // Vercel's runtime logs record unsampled.
       yield* Effect.logInfo('MCP-Protocol-Version filled from the body').pipe(
-        Effect.annotateLogs({ method: method.value }),
+        Effect.annotateLogs({
+          method: LOGGABLE_METHOD.test(method.value) ? method.value : 'other',
+        }),
       );
     }
   }
