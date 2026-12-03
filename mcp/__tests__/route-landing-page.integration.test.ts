@@ -73,6 +73,26 @@ describe('landing page at the MCP URL', () => {
     expect(csp).toContain(`style-src 'self' 'nonce-${nonce}'`);
   });
 
+  it('serves every visit the same page under its own nonce', async () => {
+    const visit = async () => {
+      const response = await get(MCP_URL, { Accept: BROWSER_ACCEPT });
+
+      const nonce = String(
+        response.headers.get('Content-Security-Policy'),
+      ).replace(/^.*'nonce-(?<nonce>[^']+)'.*$/su, '$<nonce>');
+
+      return { nonce, body: await response.text() };
+    };
+
+    const first = await visit();
+    const second = await visit();
+
+    expect(second.nonce).not.toBe(first.nonce);
+    expect(second.body.replaceAll(second.nonce, 'NONCE')).toBe(
+      first.body.replaceAll(first.nonce, 'NONCE'),
+    );
+  });
+
   it('lists every tool once, in a category the parameter table links to', async () => {
     const response = await get(MCP_URL, { Accept: BROWSER_ACCEPT });
     const body = await response.text();
