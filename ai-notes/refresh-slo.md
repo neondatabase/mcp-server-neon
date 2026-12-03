@@ -67,7 +67,7 @@ Buckets emitted: `success_fresh | success_cache_replay | correct_invalid_grant |
 
 ### 2. How to compute it from logs
 
-The `[SLO] refresh outcome=…` lines are emitted at INFO level and stay in Vercel's log retention (~3 days). Pull them with the CLI and aggregate with the snippet below. The dominant `success` bucket eats the `--limit 5000` cap quickly; for windows longer than a few minutes, **issue one targeted query per outcome bucket** — rare buckets fit comfortably under the cap and expose the full window.
+The `[SLO] refresh outcome=…` lines are emitted at INFO level (a replay rejected after the grace period at WARN) and stay in Vercel's log retention (~3 days). Pull them with the CLI and aggregate with the snippet below. The dominant `success` bucket eats the `--limit 5000` cap quickly; for windows longer than a few minutes, **issue one targeted query per outcome bucket** — rare buckets fit comfortably under the cap and expose the full window.
 
 ```bash
 # Run from the repo root so the Vercel project is detected.
@@ -91,9 +91,17 @@ Aggregate the per-bucket JSONL into:
 
 The denominator query (`outcome=success`) is also subject to the cap — sample a known time slice (e.g. a 5-min window via `--since`/`--until`) to estimate the rate-per-minute, then project to the full window. Recent good-event rate has been ~22 events/min.
 
+### Refreshes that finish after the 503
+
+A refresh still waiting on Hydra after 4.5 s is answered `transient_upstream_5xx`, and the exchange keeps running for up to 25 s (`mcp/oauth/refresh-cutoff.ts`). When it succeeds, the client's retry is served the stored pair and logs `outcome=success reason=cache_replay_after_error`. When it fails, it logs one more line in the bucket it ended in, with `reason=after_cutoff`:
+
+```
+[SLO] refresh outcome=cliff_upstream elapsedMs=9120 clientId=EADFzgU3 reason=after_cutoff upstreamOauthError=token_inactive
+```
+
 ### Replays after the grace period
 
-A rotated refresh token returns the pair its rotation issued for 5 minutes (`REFRESH_REPLAY_GRACE_MS` in `mcp/oauth/refresh-result.ts`), and after that for as long as the refresh token in that pair is unused and the cached row exists (7 days). The served `expires_in` is never negative: clients built on oauth2-rs, such as Codex, reject a negative value and never store the pair. Each late serve logs `Served a late replay of a live rotation` with `clientId`, `replayAgeMs`, and `clientApplication`.
+A rotated refresh token returns the pair its rotation issued for 5 minutes (`REFRESH_REPLAY_GRACE_MS` in `mcp/oauth/refresh-result.ts`), and after that for as long as the refresh token in that pair is unused and the cached row exists (7 days). The served `expires_in` is never negative: clients built on oauth2-rs, such as Codex, reject a negative value and never store the pair. Each late serve logs `Served a late replay of a live rotation` at warn, so it reaches Sentry Logs, with `clientId`, `replayAgeMs`, and `clientApplication`.
 
 Once the issued refresh token was rotated again or revoked, a replay after the grace period gets `400 invalid_grant` and the client must sign in again. Every rejected attempt logs:
 
@@ -103,7 +111,7 @@ Once the issued refresh token was rotated again or revoked, a replay after the g
 
 `replayAgeMs` is the time since the rotation. `replayNext` is the state of the refresh token that rotation issued: `rotated` when another copy of the chain (another process, or whoever holds a leaked token) moved on, `gone` when it was revoked, expired, or never persisted. A `live` token is served, not rejected.
 
-Retries count as separate lines. The impact is the number of distinct clients, which approximates the installations that had to sign in again. The line carries `clientId`, `replayAgeMs`, `replayNext`, and `clientApplication` as Sentry Logs attributes, so in Sentry Explore > Logs:
+Retries count as separate lines. The impact is the number of distinct clients, which approximates the installations that had to sign in again. The line is logged at warn, the one `[SLO] refresh` line that reaches Sentry Logs (info stays in Vercel's logs). It carries `clientId`, `replayAgeMs`, `replayNext`, and `clientApplication` as attributes, so in Sentry Explore > Logs:
 
 ```
 message:"*reason=replay_after_grace*"

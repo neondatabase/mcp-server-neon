@@ -36,6 +36,9 @@ type OAuthToken = NonNullable<
 
 // The stored token's account and client fields, as the token route saves them.
 const storedTokenFields = z.object({
+  // Missing on tokens saved before the upstream field existed, whose key is
+  // the upstream token itself.
+  upstreamAccessToken: z.string().optional(),
   expires_at: z.number().nullish(),
   user: z.object({
     id: z.string(),
@@ -54,7 +57,7 @@ export const lookupOAuthToken = (bearerToken: string) =>
   }).pipe(
     Effect.map(Option.fromNullishOr),
     Effect.tapError(({ cause }) =>
-      Effect.logWarning('OAuth token lookup failed, trying API key path').pipe(
+      Effect.logWarning('OAuth token lookup failed').pipe(
         Effect.annotateLogs({ error: cause }),
       ),
     ),
@@ -81,15 +84,13 @@ const readGrant = (token: OAuthToken) =>
 
 const toAuthInfo = ({
   token,
-  fields: { expires_at: expiresAt, user, client },
+  fields: { upstreamAccessToken, expires_at: expiresAt, user, client },
   grant,
-  bearerToken,
   userAgent,
 }: {
   token: OAuthToken;
   fields: z.infer<typeof storedTokenFields>;
   grant: GrantContext;
-  bearerToken: string;
   userAgent: string | undefined;
 }): AuthenticatedAuthInfo => ({
   token: token.accessToken,
@@ -109,7 +110,7 @@ const toAuthInfo = ({
       email: user.email ?? undefined,
       isOrg: user.isOrg ?? false,
     },
-    apiKey: bearerToken,
+    apiKey: upstreamAccessToken ?? token.accessToken,
     readOnly: isReadOnly({ scope: token.scope }),
     grant,
     client: { id: token.client.id, name: client.client_name ?? undefined },
@@ -124,7 +125,6 @@ const toAuthInfo = ({
  */
 export const oauthAuthInfo = Effect.fnUntraced(function* (
   token: OAuthToken,
-  bearerToken: string,
   req: Request,
 ) {
   const grant = yield* readGrant(token);
@@ -155,7 +155,6 @@ export const oauthAuthInfo = Effect.fnUntraced(function* (
         new URL(req.url).searchParams,
         req.headers.get(SECRETS_HEADER),
       ),
-      bearerToken,
       userAgent: req.headers.get('user-agent') ?? undefined,
     }),
   );

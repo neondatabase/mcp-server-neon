@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events';
 import pg from 'pg';
 import { logger } from '../utils/logger';
-import type { AuthorizationCode, Client, Token } from 'oauth2-server';
+import type { Client } from 'oauth2-server';
 import Keyv from 'keyv';
 import { AuthContext } from '../types/auth';
 import { AuthDetailsResponse } from '../neon-client';
 import { KvStoreWriteError } from './kv-store-write-error';
+import { assert } from '../../lib/assert';
+import { isOpaqueToken } from './opaque-tokens';
 
 const SCHEMA = 'mcpauth';
 
@@ -38,7 +40,15 @@ let pool: pg.Pool | null = null;
 
 const getPool = (): pg.Pool => {
   if (!pool) {
-    pool = new pg.Pool({ connectionString: process.env.OAUTH_DATABASE_URL });
+    // pg would otherwise connect to localhost:5432, and a refused connect
+    // there fails with an AggregateError that has no message.
+    const connectionString = process.env.OAUTH_DATABASE_URL;
+
+    if (connectionString === undefined || connectionString === '') {
+      throw new Error('OAUTH_DATABASE_URL is required for the OAuth store');
+    }
+
+    pool = new pg.Pool({ connectionString });
     // An idle client whose connection the server ends (a compute restart)
     // errors on the pool; without a listener that is an uncaught exception.
     pool.on('error', (err) => {
@@ -51,27 +61,15 @@ const getPool = (): pg.Pool => {
   return pool;
 };
 
-// unique_violation on pg_type's index, or duplicate_object ("type ... already
-// exists") when the winner commits between the IF NOT EXISTS check and the
-// row type's creation.
-const LOST_CREATE_RACE_CODES = new Set(['23505', '42710']);
-
-const lostCreateRace = (err: unknown): boolean =>
-  typeof err === 'object' &&
-  err !== null &&
-  'code' in err &&
-  typeof err.code === 'string' &&
-  LOST_CREATE_RACE_CODES.has(err.code);
-
 /**
  * Keyv store on one mcpauth table, with the table layout and SQL of
  * @keyv/postgres 2.1.2 so rows written by either read back in the other.
+ * The table comes from the migrations in `migrations/`.
  */
 export class PostgresStore extends EventEmitter {
   readonly opts: { table: string };
   namespace?: string;
   private readonly qualifiedTable: string;
-  private ready: Promise<void> | null = null;
 
   constructor(table: string) {
     super();
@@ -79,33 +77,8 @@ export class PostgresStore extends EventEmitter {
     this.qualifiedTable = `${SCHEMA}.${table}`;
   }
 
-  private async createTable(): Promise<void> {
-    const ddl = `CREATE SCHEMA IF NOT EXISTS ${SCHEMA}; CREATE TABLE IF NOT EXISTS ${this.qualifiedTable}(key VARCHAR(255) PRIMARY KEY, value TEXT)`;
-    try {
-      await getPool().query(ddl);
-    } catch (err) {
-      // Concurrent CREATE ... IF NOT EXISTS can lose the race and roll back
-      // before the table exists; by now the winner has committed, so the
-      // second run is a no-op.
-      if (!lostCreateRace(err)) throw err;
-      await getPool().query(ddl);
-    }
-  }
-
-  private async query<Row extends pg.QueryResultRow>(
-    text: string,
-    values: unknown[],
-  ): Promise<pg.QueryResult<Row>> {
-    this.ready ??= this.createTable().catch((err: unknown) => {
-      this.ready = null;
-      throw err;
-    });
-    await this.ready;
-    return getPool().query<Row>(text, values);
-  }
-
   async get(key: string): Promise<string | undefined> {
-    const { rows } = await this.query<{ value: string }>(
+    const { rows } = await getPool().query<{ value: string }>(
       `SELECT value FROM ${this.qualifiedTable} WHERE key = $1`,
       [key],
     );
@@ -113,24 +86,32 @@ export class PostgresStore extends EventEmitter {
   }
 
   async set(key: string, value: string): Promise<void> {
-    await this.query(
+    await getPool().query(
       `INSERT INTO ${this.qualifiedTable} (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
       [key, value],
     );
   }
 
   async delete(key: string): Promise<boolean> {
-    const { rowCount } = await this.query(
+    const { rowCount } = await getPool().query(
       `DELETE FROM ${this.qualifiedTable} WHERE key = $1`,
       [key],
     );
     return (rowCount ?? 0) > 0;
   }
 
+  async query<Row extends pg.QueryResultRow>(
+    text: string,
+    values: unknown[],
+  ): Promise<pg.QueryResult<Row>> {
+    return getPool().query<Row>(text, values);
+  }
+
   async clear(): Promise<void> {
-    await this.query(`DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`, [
-      this.namespace ? `${this.namespace}:%` : '%',
-    ]);
+    await getPool().query(
+      `DELETE FROM ${this.qualifiedTable} WHERE key LIKE $1`,
+      [this.namespace ? `${this.namespace}:%` : '%'],
+    );
   }
 }
 
@@ -197,23 +178,29 @@ const createLazyKeyv = <T>(table: string, errorLabel: string) => {
 };
 
 export const getClients = createLazyKeyv<Client>('clients', 'Clients');
-export const getTokens = createLazyKeyv<Token>('tokens', 'Tokens');
 
 export type RefreshToken = {
   refreshToken: string;
   refreshTokenExpiresAt?: Date | undefined;
   accessToken: string;
+  /** Missing on records saved before the upstream field existed. */
+  upstreamRefreshToken?: string;
 };
 
-export const getRefreshTokens = createLazyKeyv<RefreshToken>(
-  'refresh_tokens',
-  'Refresh tokens',
-);
+// A record saved before the upstream field existed is keyed by the upstream
+// refresh token the client holds.
+export const upstreamRefreshTokenOf = (record: RefreshToken): string => {
+  assert(
+    record.upstreamRefreshToken !== undefined ||
+      !isOpaqueToken(record.refreshToken),
+    'An opaque refresh token record has no upstream refresh token',
+  );
 
-export const getAuthorizationCodes = createLazyKeyv<AuthorizationCode>(
-  'authorization_codes',
-  'Authorization codes',
-);
+  return record.upstreamRefreshToken ?? record.refreshToken;
+};
+
+export const holdsUpstreamRefreshToken = (record: RefreshToken): boolean =>
+  !isOpaqueToken(record.refreshToken);
 
 export type ClientRegisterHeadersRecord = {
   headers: Record<string, string>;
@@ -236,11 +223,6 @@ export type RefreshResult = {
   scope?: string | string[];
 };
 
-export const getRefreshResults = createLazyKeyv<RefreshResult>(
-  'refresh_results',
-  'Refresh results (cached refresh token exchange outcome)',
-);
-
 /**
  * Cached upstream rejection for a refresh token. Lets us short-circuit retry
  * storms (clients have been observed firing 100–500 retries in sub-second
@@ -255,15 +237,7 @@ export type RefreshFailure = {
   oauthErrorDescription?: string;
 };
 
-export const getRefreshFailures = createLazyKeyv<RefreshFailure>(
-  'refresh_failures',
-  'Refresh failures (cached dead refresh token rejections)',
-);
-
 export type ApiKeyRecord = {
-  apiKey: string;
   authMethod: AuthDetailsResponse['auth_method'];
   account: AuthContext['extra']['account'];
 };
-
-export const getApiKeys = createLazyKeyv<ApiKeyRecord>('api_keys', 'API keys');

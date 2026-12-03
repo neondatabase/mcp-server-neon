@@ -3,6 +3,10 @@ import { HttpServerResponse } from 'effect/http';
 import type { AuthorizationCode, Client, Token } from 'oauth2-server';
 import { Analytics } from '../../../mcp/analytics/analytics-service';
 import { OAuthStore } from '../../../mcp/oauth/oauth-store';
+import {
+  mintOpaqueAccessToken,
+  mintOpaqueRefreshToken,
+} from '../../../mcp/oauth/opaque-tokens';
 import { toSeconds } from '../../../mcp/oauth/refresh-token-result';
 import { UpstreamRefreshTokenMissing } from '../../oauth/upstream-refresh-token-missing';
 import {
@@ -17,6 +21,9 @@ const IssuedTokens = Schema.Struct({
     access_token: Schema.String,
     access_token_expires_at: Schema.Finite,
     refresh_token: Schema.optional(Schema.NullOr(Schema.String)),
+    // Missing on codes saved before /callback minted the opaque pair.
+    mcp_access_token: Schema.optional(Schema.String),
+    mcp_refresh_token: Schema.optional(Schema.String),
   }),
   grant: Schema.optional(Schema.Unknown),
 });
@@ -77,7 +84,43 @@ const tokenResponse = (input: {
     }),
   );
 
-/** Issues the code's upstream tokens to `client` and consumes the code. */
+const saveOpaquePair = Effect.fnUntraced(function* (input: {
+  readonly client: Client;
+  readonly code: AuthorizationCode;
+  readonly issued: typeof IssuedTokens.Type;
+  readonly upstreamRefreshToken: string;
+}) {
+  const { client, code, issued } = input;
+  const store = yield* OAuthStore;
+
+  const accessToken =
+    issued.token.mcp_access_token ??
+    (yield* Effect.sync(mintOpaqueAccessToken));
+
+  const refreshToken =
+    issued.token.mcp_refresh_token ??
+    (yield* Effect.sync(mintOpaqueRefreshToken));
+
+  return yield* store.saveTokenPair({
+    token: {
+      accessToken,
+      refreshToken,
+      expires_at: issued.token.access_token_expires_at,
+      client,
+      user: code.user,
+      scope: code.scope,
+      grant: issued.grant,
+    },
+    upstreamAccessToken: issued.token.access_token,
+    refreshToken,
+    upstreamRefreshToken: input.upstreamRefreshToken,
+  });
+});
+
+/**
+ * Issues `client` an opaque pair for the code's upstream tokens and consumes
+ * the code. The upstream pair stays in the stored token.
+ */
 const issueTokens = Effect.fnUntraced(function* (input: {
   readonly client: Client;
   readonly code: AuthorizationCode;
@@ -108,17 +151,11 @@ const issueTokens = Effect.fnUntraced(function* (input: {
 
   yield* Effect.logInfo('Saving token for authorization_code grant');
 
-  const token = yield* store.saveTokenPair({
-    token: {
-      accessToken: issued.token.access_token,
-      refreshToken: upstreamRefreshToken,
-      expires_at: issued.token.access_token_expires_at,
-      client,
-      user: code.user,
-      scope: code.scope,
-      grant: issued.grant,
-    },
-    refreshToken: upstreamRefreshToken,
+  const token = yield* saveOpaquePair({
+    client,
+    code,
+    issued,
+    upstreamRefreshToken,
   });
 
   yield* identifyUser({ client, user });

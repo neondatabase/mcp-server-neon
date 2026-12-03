@@ -7,10 +7,12 @@ import { RefreshRotations } from './refresh-rotations';
 import type { RefreshTokenResult } from './refresh-token-result';
 import type { Rotation } from './refresh-upstream-failure';
 
-/** The pair upstream issued, as the client will receive it. */
+/** The opaque pair the client will receive, and the upstream pair behind it. */
 export type IssuedPair = {
   readonly accessToken: string;
   readonly refreshToken: string;
+  readonly upstreamAccessToken: string;
+  readonly upstreamRefreshToken: string;
   readonly expiresAt: number;
   readonly result: RefreshTokenResult;
 };
@@ -70,7 +72,9 @@ const saveIssuedPair = (input: {
         scope: oldToken.scope,
         grant,
       },
+      upstreamAccessToken: pair.upstreamAccessToken,
       refreshToken: pair.refreshToken,
+      upstreamRefreshToken: pair.upstreamRefreshToken,
     });
 
     if (!saved.accessToken) {

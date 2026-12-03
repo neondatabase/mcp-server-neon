@@ -10,18 +10,24 @@
 
 import { createServer, type Server } from 'node:http';
 import { gunzipSync } from 'node:zlib';
+import { z } from 'zod';
 
 const SENTRY_FIXTURE_PORT = process.env.E2E_SENTRY_PORT ?? '3102';
 const SENTRY_FIXTURE_URL = `http://127.0.0.1:${SENTRY_FIXTURE_PORT}`;
 export const SENTRY_FIXTURE_DSN = `http://e2e@127.0.0.1:${SENTRY_FIXTURE_PORT}/1`;
 export const SENTRY_FIXTURE_ITEMS_URL = `${SENTRY_FIXTURE_URL}/items`;
 
-export type EnvelopeItem = { type: string; payload: unknown };
+const EnvelopeHeader = z.object({ trace: z.unknown().optional() });
+
+/** `trace` is the envelope header's dynamic sampling context. */
+export type EnvelopeItem = { type: string; payload: unknown; trace?: unknown };
 
 // An envelope is newline-delimited JSON: the envelope header, then an item
 // header and its payload per item. The SDK only sends JSON payloads here.
 function parseEnvelope(body: string): EnvelopeItem[] {
   const lines = body.split('\n').filter((line) => line.length > 0);
+  const { trace } = EnvelopeHeader.parse(JSON.parse(lines[0] ?? '{}'));
+
   const items: EnvelopeItem[] = [];
   for (let i = 1; i + 1 < lines.length; i += 2) {
     const header: unknown = JSON.parse(lines[i]);
@@ -29,7 +35,7 @@ function parseEnvelope(body: string): EnvelopeItem[] {
       typeof header === 'object' && header !== null && 'type' in header
         ? String(header.type)
         : 'unknown';
-    items.push({ type, payload: JSON.parse(lines[i + 1]) });
+    items.push({ type, payload: JSON.parse(lines[i + 1]), trace });
   }
   return items;
 }

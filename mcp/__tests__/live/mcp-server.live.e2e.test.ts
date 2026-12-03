@@ -166,7 +166,7 @@ function holdTableLock(uri: string, table: string, marker: string) {
   ]);
 }
 
-describe.sequential('MCP server live Neon lifecycle', () => {
+describe('MCP server live Neon lifecycle', { concurrent: false }, () => {
   let client: Client | undefined;
   let server: McpServer | undefined;
   let readOnlyClient: Client | undefined;
@@ -695,6 +695,22 @@ describe.sequential('MCP server live Neon lifecycle', () => {
       );
       expect(bytea).toEqual([
         { payload: { type: 'Buffer', data: [222, 173, 190, 239] } },
+      ]);
+
+      const [dates] = jsonBlocks(
+        'run_sql',
+        await runSql({
+          sql: "SELECT '2026-11-25'::date AS d, '2026-11-25 10:00:00.123456'::timestamp AS ts, 'infinity'::timestamp AS inf, ARRAY['2026-11-25'::date] AS ds",
+        }),
+      );
+
+      expect(dates).toStrictEqual([
+        {
+          d: '2026-11-25',
+          ts: '2026-11-25 10:00:00.123456',
+          inf: 'infinity',
+          ds: ['2026-11-25'],
+        },
       ]);
 
       const [writeRows, writeSummaries] = jsonBlocks(

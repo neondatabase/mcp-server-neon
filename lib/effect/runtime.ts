@@ -30,7 +30,7 @@ export type McpCallbackServices = Layer.Success<typeof McpCallbackLayer>;
 
 /**
  * Runs `effect` after the response on the shared runtime, keeping a serverless
- * function alive until it settles. The one place work outlives its request.
+ * function alive until it settles.
  */
 export const runAfterResponse = (
   effect: Effect.Effect<void, never, McpCallbackServices>,

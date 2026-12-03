@@ -510,9 +510,14 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to add tools. Tool arguments ar
 ### Local Development
 
 ```bash
+# Create or update the OAuth tables in OAUTH_DATABASE_URL (read from the environment or .env.local)
+pnpm db:migrate
+
 # Start the Next.js dev server (for the remote MCP server)
 pnpm dev
 ```
+
+The server never creates its tables. Against a database that `pnpm db:migrate` has not run on, OAuth requests fail with `relation "mcpauth.<table>" does not exist`.
 
 ### Linting and Type Checking
 
@@ -531,7 +536,6 @@ Required for remote server runtime:
 | `UPSTREAM_OAUTH_HOST` | Neon OAuth provider URL               |
 | `CLIENT_ID`           | OAuth client ID                       |
 | `CLIENT_SECRET`       | OAuth client secret                   |
-| `KV_URL`              | Upstash Redis URL (transitional lock) |
 | `OAUTH_DATABASE_URL`  | Postgres URL for token storage        |
 
 Optional:
@@ -576,11 +580,13 @@ Testing strategy:
 
 Vercel deploys the remote server automatically from the repository branch configuration. Preview environments are available for pull requests.
 
+The Vercel build command in `vercel.json` is `pnpm run build && pnpm db:migrate`, so each deployment migrates the `OAUTH_DATABASE_URL` of its own environment before it serves traffic, and a failed migration fails the deployment. Self-hosted deployments run `pnpm db:migrate` with the same variable before starting the new version, from a full `pnpm install`: the migration step uses `tsx` and `drizzle-orm`, which are devDependencies.
+
 ## Telemetry
 
 The Neon MCP server collects product analytics and error reports to help us understand usage and improve reliability:
 
 - **Product analytics (Segment):** when you connect with an authenticated account, the server sends an `identify` event with your Neon account ID, name, and email address. It also tracks session start (`server_init`), each tool call (`tool_call`), and unexpected server errors (`server_error`). A tool-call event includes the tool name, auth method, and client, not the tool arguments or query results. Docs-only tool calls without an account are tracked anonymously. The page shown after authorization reports that it was shown (`auth_complete_viewed`, with the outcome and client) and which of its buttons and links were used (`auth_complete_action`); the browser only sends a random page view ID, never the authorization code or your identity. Events go to `track.neon.tech`, Neon's own analytics endpoint.
-- **Error reporting, traces, and logs (Sentry):** unexpected server errors are reported with stack traces and the request's method and path. Request headers, bodies, cookies, and query strings are not sent. Each request and tool call is traced with the tool name, client name, account ID, and whether the call failed, plus the session id the server assigns to 2025-era clients and the conversation id a client sends in `_meta.threadId`. Traces carry no tool arguments or results. The server's logs go to Sentry as well.
+- **Error reporting, traces, and logs (Sentry):** unexpected server errors are reported with stack traces and the request's method and path. Request headers, bodies, cookies, and query strings are not sent. Each tool call and each request that fails on the server is traced, along with a sample of other requests, with the tool name, client name, account ID, and whether the call failed, plus the session id the server assigns to 2025-era clients and the conversation id a client sends in `_meta.threadId`. Traces carry no tool arguments or results. The server's warnings and errors go to Sentry as well.
 
 This collection is covered by the [Neon Privacy Policy](https://neon.com/privacy-policy). To disable analytics when running the server yourself, set `NEON_MCP_DISABLE_ANALYTICS=1`. That flag does not disable Sentry.

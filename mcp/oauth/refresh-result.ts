@@ -74,7 +74,9 @@ export const resolveRotation = async (
     return { kind: 'reject', replay };
   }
 
-  logger.info('Served a late replay of a live rotation', {
+  // Warn, so it reaches Sentry Logs: a late replay is how a leaked refresh
+  // token is redeemed.
+  logger.warn('Served a late replay of a live rotation', {
     clientId: client.id,
     replayAgeMs: replay.ageMs,
     clientApplication: detectClientApplication(client.client_name),

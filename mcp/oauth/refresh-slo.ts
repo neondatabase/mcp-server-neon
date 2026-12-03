@@ -113,9 +113,10 @@ export const emitRefreshSlo = Effect.fnUntraced(function* (input: {
     return;
   }
 
-  // Sentry Logs attributes, so replays can be counted per client and app.
-  // Names containing "auth" or "token" are scrubbed to [Filtered].
-  yield* Effect.logInfo(line).pipe(
+  // Warn, so a rejected replay, which signs the client out, reaches Sentry
+  // Logs; its attributes count replays per client and app. Names containing
+  // "auth" or "token" are scrubbed to [Filtered].
+  yield* Effect.logWarning(line).pipe(
     Effect.annotateLogs({
       clientId: input.clientId,
       replayAgeMs: replay.ageMs,

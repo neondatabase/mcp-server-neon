@@ -11,6 +11,7 @@ import winston from 'winston';
 import { flush, httpIntegration, init, startSpan } from '@sentry/node';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { assert } from '../../lib/assert';
 import { ensureTestOauthDatabase } from './ensure-test-oauth-database';
 
 process.env.E2E_SENTRY_PORT = '3115';
@@ -24,8 +25,10 @@ const {
 const databaseUrl = await ensureTestOauthDatabase();
 
 const { model } = await import('../oauth/model');
+const { hashSecret } = await import('../oauth/secret-keys');
 const { logger } = await import('../utils/logger');
 const { app } = await import('../../lib/http/app');
+const { SERVER_HOST } = await import('../../lib/config');
 
 const Items = z.array(z.object({ type: z.string(), payload: z.unknown() }));
 
@@ -133,12 +136,93 @@ const VALID_PAYLOAD = {
   token_endpoint_auth_method: 'client_secret_post',
 };
 
-const sendRegistration = async (body: string) =>
+const READ_ONLY_HEADERS = { 'x-read-only': 'true' };
+
+const sendRegistration = async (
+  body: string,
+  headers: Record<string, string> = READ_ONLY_HEADERS,
+) =>
   send('/api/register', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-read-only': 'true' },
+    headers: { 'content-type': 'application/json', ...headers },
     body,
   });
+
+const StoredRow = z.object({ value: z.record(z.string(), z.unknown()) });
+
+const queryTestDatabase = async <Row extends pg.QueryResultRow>(
+  text: string,
+  values: unknown[],
+) => {
+  const db = new pg.Client({ connectionString: databaseUrl });
+
+  await db.connect();
+
+  try {
+    const { rows } = await db.query<Row>(text, values);
+
+    return rows;
+  } finally {
+    await db.end();
+  }
+};
+
+/** The row an mcpauth table holds for `clientId`, as stored. */
+const storedRow = async (table: string, clientId: string) => {
+  const rows = await queryTestDatabase<{ value: string }>(
+    `SELECT value FROM mcpauth.${table} WHERE key = $1`,
+    [`keyv:${clientId}`],
+  );
+
+  return rows[0]?.value;
+};
+
+/** The value Keyv stored for `clientId`, and the row's raw text. */
+const storedValue = async (table: string, clientId: string) => {
+  const raw = await storedRow(table, clientId);
+
+  assert(raw !== undefined, `no ${table} row for ${clientId}`);
+
+  return { raw, value: StoredRow.parse(JSON.parse(raw)).value };
+};
+
+/** How many stored clients contain `marker`. */
+const clientsContaining = async (marker: string) => {
+  const rows = await queryTestDatabase<{ count: number }>(
+    "SELECT count(*)::int AS count FROM mcpauth.clients WHERE value LIKE '%' || $1 || '%'",
+    [marker],
+  );
+
+  return rows[0]?.count;
+};
+
+/** Whether the consent page for `clientId` starts with writes selected. */
+const consentWritesChecked = async (clientId: string) => {
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: VALID_PAYLOAD.redirect_uris[0] ?? '',
+    scope: 'read write',
+    state: 'register-test',
+  });
+
+  const response = await app.handler(
+    new Request(`${SERVER_HOST}/api/authorize?${params.toString()}`),
+  );
+
+  expect(response.status).toBe(200);
+
+  const html = await response.text();
+
+  const writeInput =
+    /<input\s+type="radio"\s+name="scopes"\s+value="write"[\s\S]*?\/>/u.exec(
+      html,
+    )?.[0];
+
+  expect(writeInput).toBeDefined();
+
+  return /\schecked\b/u.test(writeInput ?? '');
+};
 
 const revoke = async (fields: Record<string, string>) =>
   send('/api/revoke', {
@@ -214,9 +298,23 @@ describe('OAuth client routes', () => {
   );
 
   describe('POST /api/register', () => {
-    it('stores the client with the headers it registered with', async () => {
+    it('stores only the client metadata and the read-only header the server reads', async () => {
       const { response, name } = await sendRegistration(
-        JSON.stringify(VALID_PAYLOAD),
+        JSON.stringify({
+          ...VALID_PAYLOAD,
+          client_uri: 'https://codex.example',
+          logo_uri: 'https://codex.example/logo.png',
+          contacts: ['dev@codex.example'],
+          software_statement: 'header.payload.signature',
+          extra_field: 'not-stored',
+        }),
+        {
+          'x-read-only': 'true',
+          authorization: 'Bearer register-test-token',
+          cookie: 'session=register-test-cookie',
+          'x-forwarded-for': '203.0.113.7',
+          'x-vercel-ip-city': 'Register%20Test%20City',
+        },
       );
 
       expect(response.status).toBe(200);
@@ -230,18 +328,43 @@ describe('OAuth client routes', () => {
         token_endpoint_auth_method: 'client_secret_post',
       });
 
-      await expect(model.getClient(body.client_id, '')).resolves.toMatchObject({
-        id: body.client_id,
-        secret: body.client_secret,
-        client_name: 'Codex',
-        tokenEndpointAuthMethod: 'client_secret_post',
-      });
+      const client = await storedValue('clients', body.client_id);
 
-      const registerHeaders = await model.getClientRegisterHeaders(
+      const registerHeaders = await storedValue(
+        'client_register_headers',
         body.client_id,
       );
 
-      expect(registerHeaders?.headers['x-read-only']).toBe('true');
+      const { registrationDate, ...clientFields } = client.value;
+      const { createdAt, ...headerFields } = registerHeaders.value;
+
+      expect(clientFields).toStrictEqual({
+        client_name: 'Codex',
+        client_uri: 'https://codex.example',
+        response_types: ['code'],
+        redirect_uris: VALID_PAYLOAD.redirect_uris,
+        grants: ['authorization_code', 'refresh_token'],
+        id: body.client_id,
+        secret: hashSecret(body.client_secret),
+        tokenEndpointAuthMethod: 'client_secret_post',
+      });
+      expect(registrationDate).toBeTypeOf('number');
+      expect(headerFields).toStrictEqual({
+        headers: { 'x-read-only': 'true' },
+      });
+      expect(createdAt).toBeTypeOf('number');
+
+      for (const sent of [
+        body.client_secret,
+        'register-test-token',
+        'register-test-cookie',
+        '203.0.113.7',
+        'Register%20Test%20City',
+        'not-stored',
+      ]) {
+        expect(`${client.raw}${registerHeaders.raw}`).not.toContain(sent);
+      }
+
       await expect(oauthSpans(name)).resolves.toStrictEqual([
         {
           description: 'OAuthRegister.register',
@@ -268,6 +391,129 @@ describe('OAuth client routes', () => {
         spanAttribute(name, 'OAuthRegister.register', 'oauth.client_id'),
       ).resolves.toBe(body.client_id);
     });
+
+    it.each([
+      ['x-read-only: false', { 'x-read-only': 'false' }],
+      ['no x-read-only header', {}],
+    ])('stores no register headers for %s', async (_case, headers) => {
+      const { response } = await sendRegistration(
+        JSON.stringify(VALID_PAYLOAD),
+        headers,
+      );
+
+      const body = Registration.parse(await response.json());
+
+      await expect(
+        storedRow('client_register_headers', body.client_id),
+      ).resolves.toBeUndefined();
+    });
+
+    it('keeps the keys a private_key_jwt client registered', async () => {
+      const jwks = { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'abc' }] };
+
+      const { response } = await sendRegistration(
+        JSON.stringify({
+          ...VALID_PAYLOAD,
+          token_endpoint_auth_method: 'private_key_jwt',
+          jwks_uri: 'https://codex.example/jwks.json',
+          jwks,
+        }),
+      );
+
+      const body = Registration.parse(await response.json());
+
+      await expect(model.getClient(body.client_id, '')).resolves.toMatchObject({
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwks_uri: 'https://codex.example/jwks.json',
+        jwks,
+      });
+    });
+
+    it.each([
+      ['x-read-only: true', false, { 'x-read-only': 'true' }],
+      ['x-read-only: false', true, { 'x-read-only': 'false' }],
+      ['no x-read-only header', true, {}],
+    ])(
+      'starts consent for a client registered with %s with writes checked: %s',
+      async (_case, writesChecked, headers) => {
+        const { response } = await sendRegistration(
+          JSON.stringify(VALID_PAYLOAD),
+          headers,
+        );
+
+        const body = Registration.parse(await response.json());
+
+        await expect(consentWritesChecked(body.client_id)).resolves.toBe(
+          writesChecked,
+        );
+      },
+    );
+
+    it('keeps the read-only consent default of a client registered with every header stored', async () => {
+      const clientId = `legacy-${crypto.randomUUID()}`;
+
+      await model.saveClient({
+        ...VALID_PAYLOAD,
+        id: clientId,
+        secret: 'legacy-secret',
+        grants: VALID_PAYLOAD.grant_types,
+        tokenEndpointAuthMethod: 'client_secret_post',
+      });
+      await model.saveClientRegisterHeaders(clientId, {
+        authorization: 'Bearer legacy-token',
+        'content-type': 'application/json',
+        'x-read-only': 'true',
+      });
+
+      await expect(consentWritesChecked(clientId)).resolves.toBe(false);
+    });
+
+    it.each([
+      ['a body', (payload: string) => payload],
+      [
+        'a streamed body',
+        (payload: string) =>
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(payload));
+              controller.close();
+            },
+          }),
+      ],
+    ])(
+      'answers %s over 16 KiB with 413 and stores nothing',
+      async (_case, toBody) => {
+        const eventsBefore = await errorEventCount();
+        const marker = `oversize-${crypto.randomUUID()}`;
+
+        const payload = JSON.stringify({
+          ...VALID_PAYLOAD,
+          client_name: marker.padEnd(16 * 1024, 'x'),
+        });
+
+        const { response, name } = await send('/api/register', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: toBody(payload),
+          duplex: 'half',
+        });
+
+        expect(response.status).toBe(413);
+        await expect(response.json()).resolves.toStrictEqual({
+          error: 'invalid_request',
+          error_description: 'Request body must not exceed 16384 bytes',
+        });
+        await expect(oauthSpans(name)).resolves.toStrictEqual([
+          {
+            description: 'OAuthRegister.register',
+            status: 'ok',
+            errorType: 'BodyTooLarge',
+          },
+        ]);
+        await expect(clientsContaining(marker)).resolves.toBe(0);
+        await expect(errorEventCount()).resolves.toBe(eventsBefore);
+      },
+    );
 
     it.each([
       ['invalid JSON', '{', 'Invalid JSON in request body'],
@@ -351,7 +597,7 @@ describe('OAuth client routes', () => {
       // Holds the access token's row, so the revocation's first delete waits.
       await locker.query(
         'SELECT 1 FROM mcpauth.tokens WHERE key = $1 FOR UPDATE',
-        [`keyv:${accessToken}`],
+        [hashSecret(accessToken)],
       );
 
       const abort = new AbortController();
