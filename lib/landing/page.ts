@@ -93,10 +93,11 @@ const tabsHtml = INSTALL_TABS.map(
     `<button type="button" class="tab" role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${label}</button>`,
 ).join('');
 
-const panelsHtml = INSTALL_TABS.map(
-  ({ id, body }, index) =>
-    `<div role="tabpanel" id="panel-${id}" aria-labelledby="tab-${id}"${index === 0 ? '' : ' hidden'}>${prose(body)}</div>`,
-).join('');
+const panelsHtml = (): string =>
+  INSTALL_TABS.map(
+    ({ id, body }, index) =>
+      `<div role="tabpanel" id="panel-${id}" aria-labelledby="tab-${id}"${index === 0 ? '' : ' hidden'}>${prose(body)}</div>`,
+  ).join('');
 
 const FOOTER = `
   <footer class="footer">
@@ -108,14 +109,24 @@ const FOOTER = `
     </nav>
   </footer>`;
 
-const BODY = `<div class="layout">
+const lazily = (render: () => string) => {
+  let html: string | null = null;
+
+  return () => (html ??= render());
+};
+
+// Rendering the Markdown is most of the time it takes to import this module,
+// which every cold /mcp instance does; only a browser visit reads the result.
+const layoutBody = lazily(
+  () => `<div class="layout">
   ${FRAME}
   ${HERO}
-  ${card(INSTALL_SECTION, `<div class="tabs-row" role="tablist" aria-label="MCP clients">${tabsHtml}</div>${panelsHtml}`)}
+  ${card(INSTALL_SECTION, `<div class="tabs-row" role="tablist" aria-label="MCP clients">${tabsHtml}</div>${panelsHtml()}`)}
   ${BLOCKS.map((block) => card(block, prose(block.body))).join('')}
   ${card(TOOLS_SECTION, TOOL_GROUPS_HTML)}
   ${FOOTER}
-</div>`;
+</div>`,
+);
 
 const TITLE = 'Neon MCP Server — Connect with Claude Code, Cursor & VS Code';
 
@@ -144,7 +155,7 @@ ${HEAD}
 <style nonce="${nonce}">${LANDING_PAGE_CSS}</style>
 </head>
 <body>
-${BODY}
+${layoutBody()}
 <script nonce="${nonce}">${HERO_VIDEO_SCRIPT}</script>
 <script nonce="${nonce}">${INTERACTION_SCRIPT}</script>
 </body>

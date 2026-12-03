@@ -57,6 +57,26 @@ describe('landing page at the MCP URL', () => {
     expect(csp).toContain(`'nonce-${[...nonces].join('')}'`);
   });
 
+  it('serves every visit the same page under its own nonce', async () => {
+    const visit = async () => {
+      const response = await get(MCP_URL, { Accept: BROWSER_ACCEPT });
+
+      const nonce = String(
+        response.headers.get('Content-Security-Policy'),
+      ).replace(/^.*'nonce-(?<nonce>[^']+)'.*$/su, '$<nonce>');
+
+      return { nonce, body: await response.text() };
+    };
+
+    const first = await visit();
+    const second = await visit();
+
+    expect(second.nonce).not.toBe(first.nonce);
+    expect(second.body.replaceAll(second.nonce, 'NONCE')).toBe(
+      first.body.replaceAll(first.nonce, 'NONCE'),
+    );
+  });
+
   it('serves the docs-only URL the same way', async () => {
     const response = await get(`${MCP_URL}?category=docs`, {
       Accept: BROWSER_ACCEPT,
