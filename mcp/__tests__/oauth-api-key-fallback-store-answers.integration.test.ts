@@ -43,12 +43,15 @@ await ensureTestOauthDatabase();
 
 const { POST, HEAD } = await import('../../app/api/[transport]/route');
 const { OAuthStore } = await import('../oauth/oauth-store');
+const { getApiKeys } = await import('../oauth/secret-tables');
 
 const uniqueId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
-const saveOAuthToken = async (scope: string, grant: GrantContext) => {
-  const accessToken = uniqueId('oauth-bearer');
-
+const saveOAuthToken = async (
+  scope: string,
+  grant: GrantContext,
+  accessToken = uniqueId('oauth-bearer'),
+) => {
   await Effect.runPromise(
     OAuthStore.pipe(
       Effect.flatMap((store) =>
@@ -129,6 +132,59 @@ describe('OAuth bearer on the API-key path while the token store answers', () =>
     expect(hit.res.status).toBe(200);
     expect(identified(accountId)).toHaveLength(1);
     expect(neon.requestedWith(apiKey)).toStrictEqual(['/auth', '/users/me']);
+  });
+
+  it('serves a cached API key without reading the token store', async () => {
+    const apiKey = uniqueId('napi-cached');
+
+    neon.callers.set(apiKey, {
+      authMethod: 'api_key_org',
+      accountId: uniqueId('org'),
+    });
+
+    const miss = await listTools(apiKey);
+
+    expect(miss.res.status).toBe(200);
+
+    const verified = neon.requestedWith(apiKey);
+
+    // A read-only token record under the key would win if the token store
+    // were read first.
+    await saveOAuthToken('read', { projectId: null, scopes: null }, apiKey);
+
+    const hit = await listTools(apiKey);
+
+    expect(hit.res.status).toBe(200);
+    expect(listedToolNames(hit.body)).toContain('create_project');
+    expect(neon.requestedWith(apiKey)).toStrictEqual(verified);
+  });
+
+  it('keeps the stored grant of an OAuth bearer an older build cached as an API key', async () => {
+    const bearer = await saveOAuthToken('read', {
+      projectId: null,
+      scopes: null,
+    });
+
+    const unknown = uniqueId('oauth-unknown');
+
+    await Promise.all(
+      [bearer, unknown].map(async (cached) =>
+        getApiKeys().set(cached, {
+          authMethod: 'oauth',
+          account: { id: 'user-1', name: 'User', isOrg: false },
+        }),
+      ),
+    );
+
+    const stored = await listTools(bearer, '?readonly=false');
+    const missing = await listTools(unknown);
+
+    expect(stored.res.status).toBe(200);
+    expect(listedToolNames(stored.body)).toContain('run_sql');
+    expect(listedToolNames(stored.body)).not.toContain('create_project');
+    expect(missing.res.status).toBe(401);
+    expect(neon.requestedWith(bearer)).toStrictEqual([]);
+    expect(neon.requestedWith(unknown)).toStrictEqual([]);
   });
 
   it('answers 401 with the OAuth challenge when the store has no record', async () => {
