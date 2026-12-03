@@ -6,7 +6,7 @@ A tool call that fails with `NeonNetworkError` (no response from the Neon API, f
 
 When Neon's OAuth server takes longer than 4.5 s to refresh a token, `/api/token` still answers `503 server_error` at 4.5 s, but the refresh keeps running for up to 25 s and the client's retry gets the new tokens. Before, the server abandoned the refresh; when Neon's OAuth server had already rotated the token, the retry failed with `400 invalid_grant` and the user had to sign in again.
 
-A 2025-era JSON-RPC batch of more than 100 messages is answered `400` with `-32600` (`Invalid Request: Batch must not exceed 100 messages`). Before, every message was served. A 2026-07-28 request without the `MCP-Protocol-Version` header is still served, with the version its `_meta` envelope names. Requires `@modelcontextprotocol/server` 2.4.0.
+A 2025-era JSON-RPC batch of more than 100 messages is answered `400` with `-32600` (`Invalid Request: Batch must not exceed 100 messages`). Before, every message was served. Requires `@modelcontextprotocol/server` 2.4.0.
 
 `run_sql` and `run_sql_transaction` return `date` and `timestamp` (without time zone) values, and arrays of them, as the text Postgres sends, such as `"2026-11-25"` and `"2026-11-25 10:00:00.123456"`. Before, they were ISO strings built in the server's time zone, such as `"2026-11-25T00:00:00.000Z"`. `timestamptz` values are unchanged. `inspect_database` reports a role that cannot log in with the driver's `NeonDbError` instead of as an `InspectDiagnosticError`. The `create_auth_user` description says the created user has no password. Requires `@neon/tools` 2.21.4 and `@neon/sdk` 7.19.1.
 

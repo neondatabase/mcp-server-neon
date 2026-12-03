@@ -22,7 +22,6 @@ const jsonBody = (req: Request) =>
     }
   });
 
-/** The method of a request whose `_meta` envelope names `SERVED_VERSION`. */
 const servedVersionMethod = (outcome: InboundClassificationOutcome) =>
   outcome.kind === 'modern' &&
   outcome.messageKind === 'request' &&

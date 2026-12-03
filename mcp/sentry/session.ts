@@ -19,7 +19,10 @@ type SessionAttributes = Partial<
 // Kept on the request's root span, which belongs to exactly one request.
 // Isolation-scope data outlives its request whenever that request runs on
 // the default scope (see instrumentation.ts).
-function setOnRequest(key: string, value: string | boolean): void {
+function setOnRequest(
+  key: keyof SessionAttributes | 'mcp.protocol_version_header.missing',
+  value: string | boolean,
+): void {
   const active = getActiveSpan();
   if (active) getRootSpan(active).setAttribute(key, value);
 }
