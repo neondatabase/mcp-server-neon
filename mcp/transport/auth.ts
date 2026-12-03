@@ -17,7 +17,7 @@ import {
   withRequestSecrets,
 } from '../utils/secrets';
 import { isReadOnly } from '../utils/read-only';
-import { fetchAccountDetails } from './api-key';
+import { cachedApiKey, fetchAccountDetails } from './api-key';
 import {
   logGrantDifferences,
   lookupOAuthToken,
@@ -110,10 +110,26 @@ const storedTokenAuthInfo = Effect.fnUntraced(function* (
   return info;
 });
 
-/** Token verification with two paths: stored OAuth tokens, then API keys. */
-const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
+// A Neon OAuth token, such as one issued before MCP tokens were opaque, passes
+// the API-key check. Its grant lives only in the token store; a URL grant
+// here would drop what the user chose at consent.
+const refuseOAuthBearer = Effect.fnUntraced(function* (
+  tokenLookupFailed: boolean,
+) {
+  yield* Effect.logWarning(
+    'OAuth bearer reached the API key path; refusing URL grant',
+  ).pipe(Effect.annotateLogs({ tokenLookupFailed }));
+
+  return tokenLookupFailed
+    ? yield* TokenStoreUnavailable.make({})
+    : Option.none<AuthenticatedAuthInfo>();
+});
+
+/** The stored OAuth token path, then the Neon API-key check. */
+const verifyUncached = Effect.fnUntraced(function* (
   req: Request,
   bearerToken: string,
+  cached: Option.Option<ApiKeyRecord>,
 ) {
   const lookup = yield* Effect.result(lookupOAuthToken(bearerToken));
 
@@ -134,32 +150,44 @@ const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
 
   yield* Effect.logInfo('Trying API key verification path');
 
-  const apiKeyRecord = yield* fetchAccountDetails(bearerToken).pipe(
-    Effect.catchTag('ApiKeyVerificationUnavailable', ({ cause }) =>
-      brokeVerifying('No authorization provided', cause),
-    ),
-  );
+  // A cached row left here is one an older build cached for an OAuth bearer.
+  const apiKeyRecord = Option.isSome(cached)
+    ? 'oauth'
+    : yield* fetchAccountDetails(bearerToken).pipe(
+        Effect.catchTag('ApiKeyVerificationUnavailable', ({ cause }) =>
+          brokeVerifying('No authorization provided', cause),
+        ),
+      );
 
   if (apiKeyRecord === null) {
     return Option.none();
   }
 
-  // A Neon OAuth token, such as one issued before MCP tokens were opaque, passes
-  // the API-key check. Its grant lives only in the token store; a URL grant
-  // here would drop what the user chose at consent.
-  if (apiKeyRecord === 'oauth') {
-    const tokenLookupFailed = Result.isFailure(lookup);
+  return apiKeyRecord === 'oauth'
+    ? yield* refuseOAuthBearer(Result.isFailure(lookup))
+    : Option.some(apiKeyAuthInfo(req, bearerToken, apiKeyRecord));
+});
 
-    yield* Effect.logWarning(
-      'OAuth bearer reached the API key path; refusing URL grant',
-    ).pipe(Effect.annotateLogs({ tokenLookupFailed }));
+/** Token verification with two paths: stored OAuth tokens, then API keys. */
+const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
+  req: Request,
+  bearerToken: string,
+) {
+  // A key is cached only after Neon said it is not an OAuth token, so no token
+  // record is stored under it and a cache hit skips the token lookup.
+  const cached = isOpaqueToken(bearerToken)
+    ? Option.none<ApiKeyRecord>()
+    : yield* cachedApiKey(bearerToken);
 
-    return tokenLookupFailed
-      ? yield* TokenStoreUnavailable.make({})
-      : Option.none();
+  if (Option.isSome(cached) && cached.value.authMethod !== 'oauth') {
+    yield* Effect.logInfo('API key cache hit').pipe(
+      Effect.annotateLogs({ accountId: cached.value.account.id }),
+    );
+
+    return Option.some(apiKeyAuthInfo(req, bearerToken, cached.value));
   }
 
-  return Option.some(apiKeyAuthInfo(req, bearerToken, apiKeyRecord));
+  return yield* verifyUncached(req, bearerToken, cached);
 });
 
 const bearerTokenOf = (req: Request): string | undefined => {
