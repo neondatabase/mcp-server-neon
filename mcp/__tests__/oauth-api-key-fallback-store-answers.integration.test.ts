@@ -6,7 +6,7 @@
  */
 import { Effect } from 'effect';
 import type { GrantContext } from '../utils/grant-context';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   collectKeepalives,
   segmentCollector,
@@ -43,14 +43,15 @@ await ensureTestOauthDatabase();
 
 const { POST, HEAD } = await import('../../app/api/[transport]/route');
 const { OAuthStore } = await import('../oauth/oauth-store');
-const { model } = await import('../oauth/model');
 const { getApiKeys } = await import('../oauth/secret-tables');
 
 const uniqueId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
-const saveOAuthToken = async (scope: string, grant: GrantContext) => {
-  const accessToken = uniqueId('oauth-bearer');
-
+const saveOAuthToken = async (
+  scope: string,
+  grant: GrantContext,
+  accessToken = uniqueId('oauth-bearer'),
+) => {
   await Effect.runPromise(
     OAuthStore.pipe(
       Effect.flatMap((store) =>
@@ -146,18 +147,15 @@ describe('OAuth bearer on the API-key path while the token store answers', () =>
     expect(miss.res.status).toBe(200);
 
     const verified = neon.requestedWith(apiKey);
-    const tokenLookups = vi.spyOn(model, 'getAccessToken');
 
-    try {
-      const { res, body } = await listTools(apiKey, '?projectId=proj-1');
+    // A read-only token record under the key would win if the token store
+    // were read first.
+    await saveOAuthToken('read', { projectId: null, scopes: null }, apiKey);
 
-      expect(res.status).toBe(200);
-      expect(listedToolNames(body)).not.toContain('list_projects');
-      expect(tokenLookups).not.toHaveBeenCalled();
-    } finally {
-      tokenLookups.mockRestore();
-    }
+    const hit = await listTools(apiKey);
 
+    expect(hit.res.status).toBe(200);
+    expect(listedToolNames(hit.body)).toContain('create_project');
     expect(neon.requestedWith(apiKey)).toStrictEqual(verified);
   });
 
