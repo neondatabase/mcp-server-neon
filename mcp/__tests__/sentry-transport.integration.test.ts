@@ -7,7 +7,7 @@ import { flush, startSpan } from '@sentry/node';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-process.env.E2E_SENTRY_PORT = '3130';
+process.env.E2E_SENTRY_PORT = '3133';
 
 const {
   SENTRY_FIXTURE_DSN,
