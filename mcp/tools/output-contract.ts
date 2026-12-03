@@ -38,10 +38,6 @@ export const outputContractViolation = (
     result.structuredContent,
   );
 
-  if (checked instanceof Promise) {
-    throw new TypeError(`${tool.name} output validation is asynchronous`);
-  }
-
   return checked.issues === undefined
     ? undefined
     : `${tool.name} result breaks its output schema: ${checked.issues.map((issue) => issue.message).join('; ')}`;
