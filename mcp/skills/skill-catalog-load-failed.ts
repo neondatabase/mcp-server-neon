@@ -1,16 +1,24 @@
 import { Schema } from 'effect';
 
-/** The installed skill packages could not be loaded into a catalog. */
+/**
+ * The installed skill packages could not be loaded into a catalog. It fails
+ * the route itself, and `next dev` assigns `message` when it logs a route's
+ * error, so `message` is a field: with a getter the log shows only a
+ * TypeError.
+ */
 export class SkillCatalogLoadFailed extends Schema.TaggedError<
   SkillCatalogLoadFailed,
   { readonly brand: unique symbol }
 >()('SkillCatalogLoadFailed', {
+  message: Schema.String,
   cause: Schema.Unknown,
 }) {
-  override get message(): string {
-    const reason =
-      this.cause instanceof Error ? this.cause.message : String(this.cause);
+  static fromCause(cause: unknown): SkillCatalogLoadFailed {
+    const reason = cause instanceof Error ? cause.message : String(cause);
 
-    return `The skill catalog could not be loaded: ${reason}`;
+    return SkillCatalogLoadFailed.make({
+      message: `The skill catalog could not be loaded: ${reason}`,
+      cause,
+    });
   }
 }

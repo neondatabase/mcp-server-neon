@@ -16,7 +16,7 @@ const serve = (request: Request, handler: McpRequestHandler) =>
 
 const skillCatalog = Effect.tryPromise({
   try: loadSkillCatalog,
-  catch: (cause) => SkillCatalogLoadFailed.make({ cause }),
+  catch: (cause) => SkillCatalogLoadFailed.fromCause(cause),
 }).pipe(Effect.withSpan('McpHandlers.loadSkillCatalog'));
 
 /**
