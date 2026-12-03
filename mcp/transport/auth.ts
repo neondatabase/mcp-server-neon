@@ -125,7 +125,7 @@ const refuseOAuthBearer = Effect.fnUntraced(function* (
 const verifyUncached = Effect.fnUntraced(function* (
   req: Request,
   bearerToken: string,
-  cached: Option.Option<ApiKeyRecord>,
+  cachedAsOAuth: boolean,
 ) {
   const lookup = yield* Effect.result(lookupOAuthToken(bearerToken));
 
@@ -146,8 +146,7 @@ const verifyUncached = Effect.fnUntraced(function* (
 
   yield* Effect.logInfo('Trying API key verification path');
 
-  // A cached row left here is one an older build cached for an OAuth bearer.
-  const apiKeyRecord = Option.isSome(cached)
+  const apiKeyRecord = cachedAsOAuth
     ? 'oauth'
     : yield* fetchAccountDetails(bearerToken).pipe(
         Effect.catchTag('ApiKeyVerificationUnavailable', ({ cause }) =>
@@ -164,13 +163,14 @@ const verifyUncached = Effect.fnUntraced(function* (
     : Option.some(apiKeyAuthInfo(req, bearerToken, apiKeyRecord));
 });
 
-/** Token verification with two paths: stored OAuth tokens, then API keys. */
+/** The API-key cache, then stored OAuth tokens, then Neon's API-key check. */
 const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
   req: Request,
   bearerToken: string,
 ) {
-  // A key is cached only after Neon said it is not an OAuth token, so no token
-  // record is stored under it and a cache hit skips the token lookup.
+  // No token record is stored under a key Neon reported as a non-OAuth
+  // credential, so such a cache row skips the token lookup. An `oauth` row
+  // still goes through the token store.
   const cached = isOpaqueToken(bearerToken)
     ? Option.none<ApiKeyRecord>()
     : yield* cachedApiKey(bearerToken);
@@ -183,7 +183,7 @@ const verifyToken = Effect.fn('McpAuth.verifyToken')(function* (
     return Option.some(apiKeyAuthInfo(req, bearerToken, cached.value));
   }
 
-  return yield* verifyUncached(req, bearerToken, cached);
+  return yield* verifyUncached(req, bearerToken, Option.isSome(cached));
 });
 
 const bearerTokenOf = (req: Request): string | undefined => {
