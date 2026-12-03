@@ -1,10 +1,12 @@
 import { Context, Effect, Layer } from 'effect';
+import { loadSkillCatalog } from '../skills/catalog';
 import type { AuthenticatedAuthInfo } from '../transport/oauth-token';
 import { withMcpSession } from '../utils/mcp-session';
 import { withProtocolVersionHeader } from '../utils/protocol-version-header';
 import { createAuthenticatedMcpHandler } from './authenticated-handler';
 import { createDocsOnlyMcpHandler } from './docs-only-handler';
 import type { McpRequestHandler } from './mcp-request';
+import { docsOnlySkills, grantSkills } from './served-skills';
 
 // No span of its own: one opened around mcp-handler becomes the parent of the
 // request's tool spans, which run on the MCP runtime and outlive it when the
@@ -16,12 +18,13 @@ const serve = (request: Request, handler: McpRequestHandler) =>
  * The MCP servers a request is handed to once it is accepted, built per
  * request with `mcp-handler`. A request's session id is recorded around it,
  * and a 2026-07-28 request without `MCP-Protocol-Version` gets the header
- * from its body.
+ * from its body. The skills are loaded once, when the layer is built; a load
+ * failure fails the layer.
  */
 export class McpHandlers extends Context.Service<
   McpHandlers,
   {
-    /** `?category=docs`: no account, docs tools only. */
+    /** `?category=docs`: no account, docs tools and skills only. */
     readonly serveDocsOnly: (input: {
       readonly request: Request;
     }) => Effect.Effect<Response>;
@@ -32,31 +35,42 @@ export class McpHandlers extends Context.Service<
     }) => Effect.Effect<Response>;
   }
 >()('@neondatabase/mcp-server-neon/mcp/server/mcp-handlers/McpHandlers', {
-  make: Effect.succeed({
-    serveDocsOnly: Effect.fnUntraced(function* ({
-      request,
-    }: {
-      readonly request: Request;
-    }) {
-      const handler = createDocsOnlyMcpHandler(
-        request.headers.get('user-agent') ?? undefined,
-      );
+  make: loadSkillCatalog.pipe(
+    Effect.map((catalog) => ({
+      serveDocsOnly: Effect.fnUntraced(function* ({
+        request,
+      }: {
+        readonly request: Request;
+      }) {
+        const userAgent = request.headers.get('user-agent') ?? undefined;
 
-      return yield* serve(request, handler);
-    }),
-    serveAuthenticated: Effect.fnUntraced(function* ({
-      request,
-      authInfo,
-    }: {
-      readonly request: Request;
-      readonly authInfo: AuthenticatedAuthInfo;
-    }) {
-      // mcp-handler hands `request.auth` to the SDK as `ctx.http.authInfo`.
-      request.auth = authInfo;
+        const handler = createDocsOnlyMcpHandler(
+          userAgent,
+          docsOnlySkills(catalog, userAgent),
+        );
 
-      return yield* serve(request, createAuthenticatedMcpHandler(authInfo));
-    }),
-  }),
+        return yield* serve(request, handler);
+      }),
+      serveAuthenticated: Effect.fnUntraced(function* ({
+        request,
+        authInfo,
+      }: {
+        readonly request: Request;
+        readonly authInfo: AuthenticatedAuthInfo;
+      }) {
+        // mcp-handler hands `request.auth` to the SDK as `ctx.http.authInfo`.
+        request.auth = authInfo;
+
+        return yield* serve(
+          request,
+          createAuthenticatedMcpHandler(
+            authInfo,
+            grantSkills(catalog, authInfo),
+          ),
+        );
+      }),
+    })),
+  ),
 }) {
   static readonly layer = Layer.effect(this, this.make);
 }

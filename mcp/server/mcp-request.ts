@@ -42,6 +42,18 @@ export const requestClientName = (
     : undefined;
 };
 
+/**
+ * The skills one request's server serves: attached before it connects, and
+ * told of each JSON-RPC request it receives, to record skill reads.
+ */
+export type RequestSkills = {
+  readonly attach: (server: McpServer) => void;
+  readonly received: (request: {
+    readonly method: string;
+    readonly parameters?: unknown;
+  }) => void;
+};
+
 type McpHandlerSetup = {
   readonly initialize: (server: McpServer) => void;
   readonly capabilities: ServerOptions['capabilities'];

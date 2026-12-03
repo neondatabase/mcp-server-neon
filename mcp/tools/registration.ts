@@ -30,8 +30,8 @@ import type { ToolHandler, ToolHandlerExtraParams } from './types';
 /**
  * `McpServer` advertises `listChanged: true` for tools and resources unless it
  * is explicitly `false`. Every request builds a server whose tools are fixed by
- * the grant and which registers no resources, so no server ever sends a
- * list-changed notification.
+ * the grant and whose only resources are the skills, which change only with a
+ * deploy, so no server ever sends a list-changed notification.
  */
 export const NO_LIST_CHANGED = { listChanged: false };
 

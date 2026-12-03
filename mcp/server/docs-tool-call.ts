@@ -3,22 +3,24 @@ import { assert } from '../../lib/assert';
 import { Analytics } from '../analytics/analytics-service';
 import { toolSpanClientAttributes } from '../sentry/tool-span';
 import { NEON_HANDLERS } from '../tools/tools';
+import { identifyClient } from '../utils/client-application';
 import type { IdentifiedClient } from '../utils/client-application';
 import { DEFAULT_SECRETS } from '../utils/secrets';
 import { appContext } from './mcp-request';
 import type { ToolCall } from './register-tools';
 import { renderToolCall } from './tool-call';
 
-const ANONYMOUS_DOCS_USER_ID = 'anonymous-docs';
+export const ANONYMOUS_DOCS_USER_ID = 'anonymous-docs';
 
-const docsToolProperties = (
-  toolName: string,
-  agent: IdentifiedClient,
-  traceId: string,
-) => ({
+/** The client of an anonymous `?category=docs` request. */
+export const docsAgent = (userAgent: string | undefined): IdentifiedClient => ({
+  clientName: 'anonymous-docs',
+  clientApplication: identifyClient(userAgent).clientApplication,
+});
+
+/** The analytics properties of every anonymous `?category=docs` event. */
+export const docsCallerProperties = (agent: IdentifiedClient) => ({
   authMethod: 'anonymous',
-  toolName,
-  tool_name: toolName,
   readOnly: 'true',
   projectScoped: 'false',
   customScopes: 'docs',
@@ -26,8 +28,18 @@ const docsToolProperties = (
   secrets: DEFAULT_SECRETS,
   clientName: agent.clientName,
   clientApplication: agent.clientApplication,
-  traceId,
   docsOnly: 'true',
+});
+
+const docsToolProperties = (
+  toolName: string,
+  agent: IdentifiedClient,
+  traceId: string,
+) => ({
+  ...docsCallerProperties(agent),
+  toolName,
+  tool_name: toolName,
+  traceId,
 });
 
 const runDocsTool = (

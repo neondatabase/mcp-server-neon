@@ -15,6 +15,7 @@ import {
   grantAnalyticsProperties,
   normalizeStoredGrant,
 } from '../utils/grant-context';
+import type { GrantContext } from '../utils/grant-context';
 import { appContext, requestClientName } from './mcp-request';
 
 /** Who the client is, as far as this request has learned. */
@@ -112,19 +113,39 @@ export const authenticatedCall = (
 
 type AuthenticatedCall = ReturnType<typeof authenticatedCall>;
 
+/** Who called, as every authenticated analytics event records it. */
+export const callerProperties = ({
+  authMethod,
+  grant,
+  readOnly,
+  agent,
+}: {
+  readonly authMethod: ServerContext['authMethod'];
+  readonly grant: GrantContext;
+  readonly readOnly: boolean;
+  readonly agent: IdentifiedClient;
+}) => ({
+  authMethod,
+  readOnly: String(readOnly),
+  ...grantAnalyticsProperties(grant),
+  clientName: agent.clientName,
+  clientApplication: agent.clientApplication,
+});
+
 /** The `tool_call` event properties, which are also the tool call's log fields. */
 export const toolCallProperties = (
   toolName: string,
   { context, grant, readOnly, agent }: AuthenticatedCall,
   traceId: string,
 ) => ({
-  authMethod: context.authMethod,
+  ...callerProperties({
+    authMethod: context.authMethod,
+    grant,
+    readOnly,
+    agent,
+  }),
   toolName,
   tool_name: toolName,
-  readOnly: String(readOnly),
-  ...grantAnalyticsProperties(grant),
-  clientName: agent.clientName,
-  clientApplication: agent.clientApplication,
   traceId,
 });
 
