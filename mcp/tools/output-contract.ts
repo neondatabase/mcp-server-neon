@@ -1,9 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { fromJsonSchema } from '@modelcontextprotocol/server';
+import { jsonSchemaContract } from './json-schema-contract';
 import type { ToolId } from './operations';
 import type { NeonTool } from './tool-definition';
 
-const contracts = new Map<ToolId, ReturnType<typeof fromJsonSchema>>();
+const contracts = new Map<ToolId, ReturnType<typeof jsonSchemaContract>>();
 
 /** The tool's `outputSchema`, compiled once with the SDK's validator. */
 export const outputContract = (tool: NeonTool) => {
@@ -13,7 +13,7 @@ export const outputContract = (tool: NeonTool) => {
     return cached;
   }
 
-  const contract = fromJsonSchema(tool.outputSchema);
+  const contract = jsonSchemaContract(tool.outputSchema);
 
   contracts.set(tool.id, contract);
 
