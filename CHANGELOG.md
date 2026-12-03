@@ -2,7 +2,7 @@
 
 # [NEXT]
 
-The `add_auth_oauth_provider` description says only Google can use Neon's shared credentials, and only for development and pre-production testing, and that every other provider, and Google in production, needs your own `client_id` and `client_secret`. Before, it named only Microsoft, Apple, and Discord as needing your own, though GitHub and Vercel do too. The `update_auth_oauth_provider` description says Neon Auth starts with Google on the shared credentials that sending your own `client_id` and `client_secret` replaces them, and that production needs your own.
+The `add_auth_oauth_provider` description says only Google can use Neon's shared credentials, and only for development and pre-production testing, and that every other provider, and Google in production, needs your own `client_id` and `client_secret`. Before, it named only Microsoft, Apple, and Discord as needing your own, though GitHub and Vercel do too. The `update_auth_oauth_provider` description says Neon Auth starts with Google on the shared credentials, that sending your own `client_id` and `client_secret` replaces them, and that production needs your own.
 
 `get_doc` rejects a slug that contains a NUL character with `NeonClientError: Invalid doc slug: NUL characters are not allowed` before requesting the page, so the call is reported as the caller's mistake. Before, it requested the page, neon.com answered 400, and the call failed as a server error. Requires `@neon/tools` 2.21.5 and `@neon/sdk` 7.20.0.
 
