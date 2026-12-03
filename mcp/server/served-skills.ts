@@ -3,8 +3,7 @@ import { Effect } from 'effect';
 import { Analytics } from '../analytics/analytics-service';
 import { skillRequest } from '../skills/skill-request';
 import { identifyClient } from '../utils/client-application';
-import { grantAnalyticsProperties } from '../utils/grant-context';
-import { toolListContext } from './authenticated-session';
+import { callerProperties, toolListContext } from './authenticated-session';
 import type { AuthenticatedServer } from './authenticated-session';
 import {
   ANONYMOUS_DOCS_USER_ID,
@@ -83,11 +82,12 @@ const trackGrantSkillRequest = (
       userId: extra.account.id,
       event: 'skill_request',
       properties: {
-        authMethod: extra.authMethod,
-        readOnly: String(readOnly),
-        ...grantAnalyticsProperties(grant),
-        clientName: agent.clientName,
-        clientApplication: agent.clientApplication,
+        ...callerProperties({
+          authMethod: extra.authMethod,
+          grant,
+          readOnly,
+          agent,
+        }),
         ...read.request,
       },
       context: {

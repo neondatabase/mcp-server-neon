@@ -81,7 +81,7 @@ export const loadSkillCatalog = Effect.tryPromise({
     }),
   catch: (cause) => SkillCatalogLoadFailed.fromCause(cause),
 }).pipe(
-  Effect.withSpan('loadSkillCatalog'),
+  Effect.withSpan('SkillCatalog.load'),
   Effect.tapError((error) =>
     ErrorReporter.report(Cause.fail(error)).pipe(Effect.andThen(flushSentry)),
   ),

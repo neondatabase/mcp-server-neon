@@ -180,7 +180,12 @@ describe('skill_request', { concurrent: false }, () => {
         skillPath: 'references/branching.md',
         authMethod: 'oauth',
         clientName: 'route-test-client',
+        clientApplication: 'cursor',
         readOnly: 'false',
+        customScopes: 'all',
+        projectScoped: 'false',
+        rolePinned: 'false',
+        secrets: 'setup',
       },
     });
   });
@@ -198,6 +203,20 @@ describe('skill_request', { concurrent: false }, () => {
       skillMethod: 'resources/directory/read',
       skill: 'neon-postgres',
       skillPath: 'references',
+    });
+  });
+
+  it('records an unnormalized URI as the file it reads', async () => {
+    await docsClient(async (client) =>
+      client.readResource({ uri: 'skill://neon/references/../SKILL.md' }),
+    );
+
+    const event = await nextSkillRequest();
+
+    expect(event.properties).toMatchObject({
+      skillMethod: 'resources/read',
+      skill: 'neon',
+      skillPath: 'SKILL.md',
     });
   });
 

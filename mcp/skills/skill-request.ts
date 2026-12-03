@@ -46,12 +46,19 @@ const pathIn = (root: string, uri: string): string =>
 /**
  * Where `uri` falls in the catalog. Both values come from the catalog, never
  * from the URI the client wrote, so a URI the catalog doesn't hold is
- * `unknown`.
+ * `unknown`. The URI is normalized first, as the SDK does before it serves
+ * one, so `skill://neon/./SKILL.md` is the `SKILL.md` it reads.
  */
 const locate = (
   entries: SkillCatalog['entries'],
-  uri: string,
+  requested: string,
 ): Pick<SkillRequest, 'skill' | 'skillPath'> => {
+  if (!URL.canParse(requested)) {
+    return UNKNOWN;
+  }
+
+  const uri = new URL(requested).href;
+
   const entry = entries.find(({ uri: skillUri }) => {
     const root = skillUri.slice(0, -'/SKILL.md'.length);
 
