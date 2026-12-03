@@ -9,10 +9,12 @@ import { McpRoutes } from './routes/mcp';
 
 // The MCP transport's own web handler, so the other route files don't load
 // mcp-handler and the MCP server factories. It shares the app's memo map.
+// McpHandlers builds with the app layer so its skill catalog load gets the
+// Sentry tracer and error reporter.
 export const mcpApp = HttpRouter.toWebHandler(
   Layer.mergeAll(
     McpRoutes,
-    McpHandlers.layer,
+    McpHandlers.layer.pipe(Layer.provide(AppLayer)),
     NeonAccounts.layer,
     Analytics.layer,
     AppLayer,

@@ -1,8 +1,11 @@
 import { SkillCatalog } from '@modelcontextprotocol/server/ext/skills';
 import type { SkillFiles } from '@modelcontextprotocol/server/ext/skills';
 import { nodeSkillFiles } from '@modelcontextprotocol/server/ext/skills/node';
+import { Cause, Effect, ErrorReporter } from 'effect';
+import { flushSentry } from '../sentry/flush';
 import { logger } from '../utils/logger';
 import { SKILL_ROOTS } from './roots';
+import { SkillCatalogLoadFailed } from './skill-catalog-load-failed';
 
 /**
  * Every client gets the same files, and they change only with a deploy. A
@@ -16,12 +19,10 @@ const SKILL_CACHE_HINT = {
 /**
  * The SDK serves one skills extension per server, so the roots are combined
  * behind one adapter. Paths start with the skill's folder name, which routes
- * them to the root that holds it; the walk from `''` records which one that
- * is. A root that is missing or holds nothing fails the walk: the SDK only
- * warns when it finds no skills.
+ * them to the root that holds it.
  */
 const combinedSkillFiles = (roots: readonly string[]): SkillFiles => {
-  const sources = roots.map((root) => ({ root, files: nodeSkillFiles(root) }));
+  const sources = roots.map((root) => nodeSkillFiles(root));
   const owners = new Map<string, SkillFiles>();
 
   const ownerOf = (path: string): SkillFiles => {
@@ -38,12 +39,8 @@ const combinedSkillFiles = (roots: readonly string[]): SkillFiles => {
     owners.clear();
 
     const listings = await Promise.all(
-      sources.map(async ({ root, files }) => {
+      sources.map(async (files) => {
         const children = await files.list('');
-
-        if (children.length === 0) {
-          throw new Error(`${root} holds no skills`);
-        }
 
         return children.map((child) => ({ child, files }));
       }),
@@ -69,13 +66,23 @@ const combinedSkillFiles = (roots: readonly string[]): SkillFiles => {
 /**
  * Builds the catalog from the installed skill packages. `strict` makes any
  * skill problem, such as a name that differs from its folder, fail the load
- * instead of dropping that skill.
+ * instead of dropping that skill. The load runs while a layer builds, before
+ * any request fiber, so Effect's HTTP server never reports its failure; it
+ * reports it itself.
  */
-export const loadSkillCatalog = async (): Promise<SkillCatalog> =>
-  SkillCatalog.load(combinedSkillFiles(SKILL_ROOTS), {
-    strict: true,
-    cacheHint: SKILL_CACHE_HINT,
-    onWarning: ({ path, message }) => {
-      logger.warn('Skill catalog warning', { path, message });
-    },
-  });
+export const loadSkillCatalog = Effect.tryPromise({
+  try: async () =>
+    SkillCatalog.load(combinedSkillFiles(SKILL_ROOTS), {
+      strict: true,
+      cacheHint: SKILL_CACHE_HINT,
+      onWarning: ({ path, message }) => {
+        logger.warn('Skill catalog warning', { path, message });
+      },
+    }),
+  catch: (cause) => SkillCatalogLoadFailed.fromCause(cause),
+}).pipe(
+  Effect.withSpan('loadSkillCatalog'),
+  Effect.tapError((error) =>
+    ErrorReporter.report(Cause.fail(error)).pipe(Effect.andThen(flushSentry)),
+  ),
+);
