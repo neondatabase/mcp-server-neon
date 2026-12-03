@@ -1,4 +1,4 @@
-import { fromJsonSchema } from '@modelcontextprotocol/server';
+import { jsonSchemaContract } from './json-schema-contract';
 import { toListedInputSchema } from './listed-schema';
 import type { ToolInputSchema } from './tool-definition';
 
@@ -7,7 +7,7 @@ import type { ToolInputSchema } from './tool-definition';
 // request.
 const contracts = new WeakMap<
   ToolInputSchema,
-  ReturnType<typeof fromJsonSchema>
+  ReturnType<typeof jsonSchemaContract>
 >();
 
 /** The published form of `inputSchema`, compiled once with the SDK's validator. */
@@ -19,7 +19,7 @@ export const inputContract = (inputSchema: ToolInputSchema) => {
   }
 
   const listed = toListedInputSchema(inputSchema);
-  const contract = fromJsonSchema(listed);
+  const contract = jsonSchemaContract(listed);
 
   contracts.set(inputSchema, contract);
 
