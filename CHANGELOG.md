@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+`get_doc` rejects a slug that contains a NUL character with `NeonClientError: Invalid doc slug: NUL characters are not allowed` before requesting the page, so the call is reported as the caller's mistake. Before, it requested the page, neon.com answered 400, and the call failed as a server error. Requires `@neon/tools` 2.21.5 and `@neon/sdk` 7.20.0.
+
 A tool call that fails with `NeonNetworkError` (no response from the Neon API, for example after a connection timeout or reset) now ends its error text with the tool's name and the next step. A read-only tool's result says the Neon MCP server already retried it and to call it again in a moment. Any other tool's result says the call may have taken effect, so the Neon MCP server did not run it again, and to check with the matching `list_`, `get_`, or `describe_` tool before calling it again. `complete_query_tuning` reports such failures as its own error and gets no such sentence.
 
 When Neon's OAuth server takes longer than 4.5 s to refresh a token, `/api/token` still answers `503 server_error` at 4.5 s, but the refresh keeps running for up to 25 s and the client's retry gets the new tokens. Before, the server abandoned the refresh; when Neon's OAuth server had already rotated the token, the retry failed with `400 invalid_grant` and the user had to sign in again.
