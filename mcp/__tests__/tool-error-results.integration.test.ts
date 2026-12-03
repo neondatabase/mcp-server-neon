@@ -98,6 +98,25 @@ const ROUTES = new Map<string, Json>([
   [SQL_BRANCH, { branch: BRANCH }],
   [`${SQL_BRANCH}/databases`, { databases: [DATABASE_RECORD] }],
   [`${SQL_BRANCH}/databases/${DATABASE}`, { database: DATABASE_RECORD }],
+  [
+    `/projects/${PROJECT.unavailable}/branches`,
+    {
+      branch: { ...BRANCH, id: 'br-new-123', project_id: PROJECT.unavailable },
+      operations: [
+        {
+          id: 'op-create-123',
+          project_id: PROJECT.unavailable,
+          branch_id: 'br-new-123',
+          action: 'create_branch',
+          status: 'running',
+          failures_count: 0,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          total_duration_ms: 0,
+        },
+      ],
+    },
+  ],
 ]);
 
 const FAILING_PROJECTS = new Map<
@@ -128,6 +147,7 @@ const FAILING_PROJECTS = new Map<
       headers: { 'cf-ray': CF_RAY, 'x-neon-ret-request-id': 'req-500' },
     },
   ],
+  // ROUTES accepts the create; this answers the poll of its operation.
   [
     PROJECT.unavailable,
     {
@@ -410,7 +430,7 @@ const CASES = {
     name: 'create_branch',
     arguments: { project_id: PROJECT.badGateway },
   },
-  'Neon API 503 on a tool that changes resources': {
+  'Neon API 503 polling the operation of a create that went through': {
     query: '',
     name: 'create_branch',
     arguments: { project_id: PROJECT.unavailable },

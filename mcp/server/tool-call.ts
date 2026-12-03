@@ -49,21 +49,13 @@ const withGuidance = (
   ),
 });
 
-// Of the 5xx responses, only a 503 is sent again (by `@neon/sdk`), because Neon
-// documents it as no work performed. After any other 5xx, a call that changes
-// resources may have been applied before the API failed. The published
-// annotation, which the client also sees, says whether the tool only reads.
-const repeatAfterServerFailure = (tool: NeonTool, status: number) => {
-  if (tool.annotations.readOnlyHint === true) {
-    return `${tool.name} only reads, so call it again in a moment.`;
-  }
-
-  if (status === 503) {
-    return `A 503 means the Neon API made no change, so call ${tool.name} again in a moment.`;
-  }
-
-  return `${tool.name} may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call ${tool.name} again.`;
-};
+// After a 5xx, a call that changes resources may have been applied before the
+// API failed. The published annotation, which the client also sees, says
+// whether the tool only reads.
+const repeatAfterServerFailure = (tool: NeonTool) =>
+  tool.annotations.readOnlyHint === true
+    ? `${tool.name} only reads, so call it again in a moment.`
+    : `${tool.name} may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call ${tool.name} again.`;
 
 const withServerFailureGuidance = (
   result: CallToolResult,
@@ -73,7 +65,7 @@ const withServerFailureGuidance = (
   cause instanceof NeonApiError && cause.status >= 500
     ? withGuidance(
         result,
-        `The Neon API failed on its side while running ${tool.name}. ${repeatAfterServerFailure(tool, cause.status)} If it keeps failing, call list_incidents to see whether Neon has an open incident.`,
+        `The Neon API failed on its side while running ${tool.name}. ${repeatAfterServerFailure(tool)} If it keeps failing, call list_incidents to see whether Neon has an open incident.`,
       )
     : result;
 

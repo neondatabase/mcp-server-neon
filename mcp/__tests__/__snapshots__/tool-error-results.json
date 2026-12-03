@@ -389,7 +389,7 @@
       "errorType": "NeonApiError"
     }
   },
-  "Neon API 503 on a tool that changes resources": {
+  "Neon API 503 polling the operation of a create that went through": {
     "tool": "create_branch",
     "query": "",
     "arguments": {
@@ -402,7 +402,7 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonApiError: service unavailable\nHTTP status: 503\nRequest ID: req-503\n\nThe Neon API failed on its side while running create_branch. A 503 means the Neon API made no change, so call create_branch again in a moment. If it keeps failing, call list_incidents to see whether Neon has an open incident."
+              "text": "NeonApiError: service unavailable\nHTTP status: 503\nRequest ID: req-503\n\nThe Neon API failed on its side while running create_branch. create_branch may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again. If it keeps failing, call list_incidents to see whether Neon has an open incident."
             }
           ],
           "isError": true,
