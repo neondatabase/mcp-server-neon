@@ -27,6 +27,8 @@ const PROJECT = {
   forbidden: 'proj-forbidden',
   serverError: 'proj-server-error',
   edgeTimeout: 'proj-edge-timeout',
+  badGateway: 'proj-bad-gateway',
+  unavailable: 'proj-unavailable',
   network: 'proj-network',
   reset: 'proj-reset',
   sql: 'proj-sql',
@@ -96,6 +98,25 @@ const ROUTES = new Map<string, Json>([
   [SQL_BRANCH, { branch: BRANCH }],
   [`${SQL_BRANCH}/databases`, { databases: [DATABASE_RECORD] }],
   [`${SQL_BRANCH}/databases/${DATABASE}`, { database: DATABASE_RECORD }],
+  [
+    `/projects/${PROJECT.unavailable}/branches`,
+    {
+      branch: { ...BRANCH, id: 'br-new-123', project_id: PROJECT.unavailable },
+      operations: [
+        {
+          id: 'op-create-123',
+          project_id: PROJECT.unavailable,
+          branch_id: 'br-new-123',
+          action: 'create_branch',
+          status: 'running',
+          failures_count: 0,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          total_duration_ms: 0,
+        },
+      ],
+    },
+  ],
 ]);
 
 const FAILING_PROJECTS = new Map<
@@ -124,6 +145,15 @@ const FAILING_PROJECTS = new Map<
       status: 500,
       body: { message: 'internal server error' },
       headers: { 'cf-ray': CF_RAY, 'x-neon-ret-request-id': 'req-500' },
+    },
+  ],
+  // ROUTES accepts the create; this answers the poll of its operation.
+  [
+    PROJECT.unavailable,
+    {
+      status: 503,
+      body: { message: 'service unavailable' },
+      headers: { 'x-neon-ret-request-id': 'req-503' },
     },
   ],
   // A 4xx, so the case shows the completion wrapper turning a client-level
@@ -172,6 +202,13 @@ const answerApi = (req: IncomingMessage, res: ServerResponse) => {
   if (projectId === PROJECT.edgeTimeout) {
     res.writeHead(524, { 'content-type': 'text/html', 'cf-ray': CF_RAY });
     res.end('<html><body>A timeout occurred</body></html>');
+
+    return;
+  }
+
+  if (projectId === PROJECT.badGateway) {
+    res.writeHead(502, { 'content-type': 'text/html', 'cf-ray': CF_RAY });
+    res.end('<html><body>Bad gateway</body></html>');
 
     return;
   }
@@ -387,6 +424,16 @@ const CASES = {
     query: '',
     name: 'describe_project',
     arguments: { project_id: PROJECT.edgeTimeout },
+  },
+  'Neon API 502 on a tool that changes resources': {
+    query: '',
+    name: 'create_branch',
+    arguments: { project_id: PROJECT.badGateway },
+  },
+  'Neon API 503 polling the operation of a create that went through': {
+    query: '',
+    name: 'create_branch',
+    arguments: { project_id: PROJECT.unavailable },
   },
   'network failure': {
     query: '',
