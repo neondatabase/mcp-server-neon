@@ -1,9 +1,9 @@
 /**
  * A new instance's first request registers every tool its grant allows. The
  * SDK's validator compiles a schema into code and keeps it for the life of the
- * instance, so compiling every tool's input and output validator up front cost
- * that first request hundreds of milliseconds and about 3.5 MiB of heap, for
- * validators of tools it never calls.
+ * instance, so registering must not compile: that would cost the first request
+ * hundreds of milliseconds and about 3.5 MiB of heap for validators of tools it
+ * never calls. `tool-validators.test.ts` compiles every one instead.
  */
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
