@@ -53,8 +53,7 @@ init({
     httpIntegration({ dropSpansForIncomingRequestStatusCodes: [404] }),
   ],
 
-  // The transport otherwise opens a new TLS connection for every envelope,
-  // three per tool call.
+  // The transport otherwise opens a new TLS connection for every envelope.
   transportOptions: { keepAlive: true },
 
   // Setting this option to true will send default PII data to Sentry.
