@@ -745,7 +745,7 @@ describe('transport dynamic tool composition', () => {
     });
   });
 
-  it('ignores runtime URL grant params for OAuth tokens', async () => {
+  it('scopes an unscoped OAuth grant to the URL projectId', async () => {
     const { bearer } = await saveOAuthToken({
       scope: 'read write',
       grant: { projectId: null, scopes: null },
@@ -771,8 +771,29 @@ describe('transport dynamic tool composition', () => {
       queryString: '?projectId=proj_123',
     });
 
-    // If query params were merged at runtime, run_sql would receive injected project_id.
-    // OAuth must only use the grant persisted from authorize/token flow.
+    // The URL may tighten the consent grant, so run_sql gets the URL project.
+    expect(neon.connectionUriRequests()).toMatchObject([
+      { path: '/projects/proj_123/connection_uri' },
+    ]);
+    expect(neon.sql).toMatchObject([{ queries: ['select 1'] }]);
+  });
+
+  it('answers 403 to a URL projectId other than the granted one', async () => {
+    const { bearer } = await saveOAuthToken({
+      scope: 'read write',
+      grant: { projectId: 'proj_123', scopes: null },
+    });
+
+    const call = await mcpCall({
+      bearerToken: bearer,
+      method: 'tools/call',
+      id: 12,
+      params: runSqlCall,
+      queryString: '?projectId=proj_other',
+    });
+
+    expect(call.status).toBe(403);
+    expect(call.body).toMatchObject({ error: 'insufficient_scope' });
     expect(neon.connectionUriRequests()).toStrictEqual([]);
     expect(neon.sql).toStrictEqual([]);
   });
