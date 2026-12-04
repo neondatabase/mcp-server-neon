@@ -81,6 +81,12 @@ const readGrant = (token: OAuthToken) =>
     ),
   );
 
+// The stored expiry, in ms, as the seconds `AuthInfo.expiresAt` carries.
+const expiresAtSeconds = (expiresAt: number | null | undefined) =>
+  expiresAt === undefined || expiresAt === null || expiresAt === 0
+    ? undefined
+    : Math.floor(expiresAt / 1000);
+
 const toAuthInfo = ({
   token,
   fields: { upstreamAccessToken, expires_at: expiresAt, user, client },
@@ -99,10 +105,7 @@ const toAuthInfo = ({
     ? token.scope
     : (token.scope?.split(' ') ?? ['read', 'write']),
   clientId: token.client.id,
-  expiresAt:
-    expiresAt === undefined || expiresAt === null || expiresAt === 0
-      ? undefined
-      : Math.floor(expiresAt / 1000),
+  expiresAt: expiresAtSeconds(expiresAt),
   extra: {
     authMethod: 'oauth',
     account: {
@@ -147,7 +150,14 @@ export const oauthAuthInfo = Effect.fnUntraced(function* (
     return Option.none<AuthenticatedAuthInfo>();
   }
 
-  const access = yield* requestAccess(grant.value, token.scope, req);
+  const access = yield* requestAccess(
+    {
+      grant: grant.value,
+      scope: token.scope,
+      expiresAt: expiresAtSeconds(fields.data.expires_at),
+    },
+    req,
+  );
 
   return Option.some(
     toAuthInfo({

@@ -140,8 +140,8 @@ export function getAccessControlNotices(
         'If the user requests changes to Neon resources, inform them about the read-only configuration. ' +
         'Connection strings are unavailable in this mode because they carry a privileged role password; ' +
         `if the user needs a DATABASE_URL, tell them to copy it from https://console.neon.tech. Other secrets in tool results show as ${REDACTED_SECRET}. ` +
-        'The user can remove read-only mode by removing the readonly query param from the MCP server URL, ' +
-        'then authorizing again when using OAuth.',
+        'The user can remove read-only mode by removing the readonly query param from the MCP server URL. ' +
+        'With OAuth, read-only mode chosen when the connection was authorized stays until the user authorizes again and allows writes.',
     );
   } else {
     const hasExposedDestructive = getFilteredTools(grant, false).some(
@@ -163,8 +163,8 @@ export function getAccessControlNotices(
         'A connection scoped to one project supplies it automatically when omitted; an explicit value must match the granted project. ' +
         'A project-scoped connection also hides project management tools such as list_projects and create_project. ' +
         'To change project scope, change or remove the projectId query param in the MCP server URL and reconnect. ' +
-        'With OAuth, the project is fixed when the connection is authorized: log out and authorize again, ' +
-        'and choose "All projects you can access" on the consent page to remove scoping.',
+        'With OAuth, a project chosen when the connection was authorized stays fixed: to remove it, log out, authorize again, ' +
+        'and choose "All projects you can access" on the consent page.',
     );
   }
   if (grant.roleName !== undefined) {
@@ -174,8 +174,8 @@ export function getAccessControlNotices(
         'Its grants decide what you can read and change; a permission error means the role lacks that privilege. ' +
         'Do not pass a different `role_name`; it is rejected. ' +
         'Connection strings are unavailable on a pinned connection. ' +
-        'The user can change the role by editing the roleName query param on the MCP server URL, ' +
-        'or, with OAuth, by authorizing again and changing the Postgres role on the consent page.',
+        'The user can change the role by editing the roleName query param on the MCP server URL. ' +
+        'With OAuth, a role chosen when the connection was authorized stays pinned until the user authorizes again and changes the Postgres role on the consent page.',
     );
   }
   if (grant.unknownCategories?.length) {

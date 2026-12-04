@@ -112,7 +112,17 @@ const authenticated = (
       TokenStoreUnavailable: () =>
         Effect.succeed(tokenStoreUnavailableResponse()),
       GrantExceedsConsent: (conflict) =>
-        Effect.succeed(grantExceedsConsentResponse(conflict)),
+        Effect.gen(function* () {
+          const { serverHost } = yield* ServerConfig;
+
+          return grantExceedsConsentResponse(
+            conflict,
+            buildResourceMetadataUrlForResourceRequest(
+              resourceRequest,
+              serverHost,
+            ),
+          );
+        }),
     }),
   );
 

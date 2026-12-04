@@ -1,4 +1,9 @@
-import { Effect, Result, Schema } from 'effect';
+import {
+  bearerAuthChallengeResponse,
+  OAuthError,
+  OAuthErrorCode,
+} from '@modelcontextprotocol/server';
+import { Clock, Effect, Result, Schema } from 'effect';
 import type { GrantContext } from '../utils/grant-context';
 import { isReadOnly } from '../utils/read-only';
 import { withRequestGrant } from '../utils/request-grant';
@@ -14,12 +19,17 @@ class GrantExceedsConsent extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('GrantExceedsConsent', { description: Schema.String }) {}
 
-export const grantExceedsConsentResponse = ({
-  description,
-}: GrantExceedsConsent): Response =>
-  Response.json(
-    { error: 'insufficient_scope', error_description: description },
-    { status: 403 },
+/**
+ * The `403 insufficient_scope` challenge, with `resource_metadata` so a client
+ * that supports step-up authorization can authorize again with the URL.
+ */
+export const grantExceedsConsentResponse = (
+  { description }: GrantExceedsConsent,
+  resourceMetadataUrl: string,
+): Response =>
+  bearerAuthChallengeResponse(
+    new OAuthError(OAuthErrorCode.InsufficientScope, description),
+    { resourceMetadataUrl },
   );
 
 /**
@@ -28,23 +38,35 @@ export const grantExceedsConsentResponse = ({
  * access, never widen it, so `readonly=true` and `projectId` hold on an OAuth
  * connection as they do on an API-key one.
  */
-export const requestAccess = (
-  grant: GrantContext,
-  scope: string | string[] | undefined,
+export const requestAccess = Effect.fnUntraced(function* (
+  {
+    grant,
+    scope,
+    expiresAt,
+  }: {
+    grant: GrantContext;
+    scope: string | string[] | undefined;
+    /** Seconds, as `AuthInfo.expiresAt`. */
+    expiresAt: number | undefined;
+  },
   req: Request,
-) => {
+) {
   const { searchParams } = new URL(req.url);
   const tightened = withRequestGrant(grant, searchParams);
+  const now = yield* Clock.currentTimeMillis;
 
-  if (Result.isFailure(tightened)) {
-    return Effect.fail(
-      GrantExceedsConsent.make({ description: tightened.failure }),
-    );
+  // `authentication` answers an expired token 401 so its client refreshes;
+  // a conflicting URL must not turn that into a 403 the client cannot recover
+  // from by refreshing.
+  const expired = expiresAt !== undefined && expiresAt < now / 1000;
+
+  if (Result.isFailure(tightened) && !expired) {
+    return yield* GrantExceedsConsent.make({ description: tightened.failure });
   }
 
-  return Effect.succeed({
+  return {
     grant: withRequestSecrets(
-      tightened.success,
+      Result.getOrElse(tightened, () => grant),
       searchParams,
       req.headers.get(SECRETS_HEADER),
     ),
@@ -54,5 +76,5 @@ export const requestAccess = (
         queryParamValue: searchParams.get('readonly'),
         headerValue: req.headers.get('x-read-only'),
       }),
-  });
-};
+  };
+});
