@@ -745,7 +745,7 @@ describe('transport dynamic tool composition', () => {
     });
   });
 
-  it('ignores runtime URL grant params for OAuth tokens', async () => {
+  it('scopes an all-projects OAuth token to the URL projectId', async () => {
     const { bearer } = await saveOAuthToken({
       scope: 'read write',
       grant: { projectId: null, scopes: null },
@@ -771,10 +771,9 @@ describe('transport dynamic tool composition', () => {
       queryString: '?projectId=proj_123',
     });
 
-    // If query params were merged at runtime, run_sql would receive injected project_id.
-    // OAuth must only use the grant persisted from authorize/token flow.
-    expect(neon.connectionUriRequests()).toStrictEqual([]);
-    expect(neon.sql).toStrictEqual([]);
+    expect(neon.connectionUriRequests()).toStrictEqual([
+      expect.objectContaining({ path: '/projects/proj_123/connection_uri' }),
+    ]);
   });
 
   it('ignores runtime readonly query param for OAuth tokens', async () => {

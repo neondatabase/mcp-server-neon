@@ -18,7 +18,11 @@ import {
 } from '../utils/secrets';
 import { isReadOnly } from '../utils/read-only';
 import { fetchAccountDetails } from './api-key';
-import { lookupOAuthToken, oauthAuthInfo } from './oauth-token';
+import {
+  logGrantDifferences,
+  lookupOAuthToken,
+  oauthAuthInfo,
+} from './oauth-token';
 import type { AuthenticatedAuthInfo } from './oauth-token';
 import type { ApiKeyRecord } from '../oauth/kv-store';
 import { isOpaqueToken } from '../oauth/opaque-tokens';
@@ -198,6 +202,8 @@ const authentication = Effect.fnUntraced(function* (req: Request) {
   if (expiresAt !== undefined && expiresAt < now / 1000) {
     return yield* rejected('Token has expired');
   }
+
+  yield* logGrantDifferences(authInfo.value);
 
   return authInfo.value;
 });

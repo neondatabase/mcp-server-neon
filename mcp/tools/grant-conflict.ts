@@ -1,0 +1,63 @@
+import { Effect } from 'effect';
+import { ZodObject } from 'zod';
+import { InvalidArgumentError } from '../server/errors';
+import type { RequestGrantDifference } from '../utils/url-grant';
+import { PACKAGE_TOOLS } from './definitions';
+import type { NeonTool } from './tool-definition';
+
+const touchesProject = (tool: NeonTool) =>
+  tool.projectScoped &&
+  tool.inputSchema instanceof ZodObject &&
+  'project_id' in tool.inputSchema.shape;
+
+const runsSql = (tool: NeonTool) =>
+  PACKAGE_TOOLS[tool.id].metadata.method === 'SQL';
+
+const REAUTHORIZE =
+  'the user must authorize the connection again: sign out of the Neon MCP server in the MCP client, then sign in';
+
+const refusal = (
+  tool: NeonTool,
+  difference: RequestGrantDifference,
+): string | undefined => {
+  if (difference.kind !== 'conflict') {
+    return undefined;
+  }
+
+  const { param, requested, granted } = difference;
+
+  if (param === 'projectId' && touchesProject(tool)) {
+    return (
+      `This connection is authorized for project "${granted}", but its MCP server URL sets projectId=${requested}, so ${tool.name} did not run. ` +
+      `To work on project "${requested}", ${REAUTHORIZE}, choosing that project or "All projects you can access" on the consent page. ` +
+      `To keep using project "${granted}", set projectId=${granted} in the URL.`
+    );
+  }
+
+  if (param === 'roleName' && runsSql(tool)) {
+    return (
+      `This connection is authorized to run SQL as the Postgres role "${granted}", but its MCP server URL sets roleName=${requested}, so ${tool.name} did not run. ` +
+      `To run SQL as "${requested}", ${REAUTHORIZE}. ` +
+      `To keep using "${granted}", set roleName=${granted} in the URL.`
+    );
+  }
+
+  return undefined;
+};
+
+/**
+ * Fails when the connection's URL names a different project or Postgres role
+ * than the one authorized and the tool would act on the authorized one.
+ */
+export const checkGrantConflicts = (
+  tool: NeonTool,
+  differences: readonly RequestGrantDifference[],
+): Effect.Effect<void, InvalidArgumentError> => {
+  const message = differences
+    .map((difference) => refusal(tool, difference))
+    .find((text) => text !== undefined);
+
+  return message === undefined
+    ? Effect.void
+    : Effect.fail(InvalidArgumentError.make({ message }));
+};

@@ -3,6 +3,7 @@ import { Analytics } from '../analytics/analytics-service';
 import { ApiRoutes, CallApiRequest } from '../analytics/api-routes';
 import { toolSpanClientAttributes } from '../sentry/tool-span';
 import { setSentryTags } from '../sentry/utils';
+import { checkGrantConflicts } from '../tools/grant-conflict';
 import { invokeTool } from '../tools/registration';
 import {
   authenticatedCall,
@@ -79,13 +80,20 @@ export const authenticatedToolCall =
       yield* recordToolCall(caller, properties);
 
       const outcome = yield* renderToolCall(
-        invokeTool(tool.name, args, grant, {
-          account: context.account,
-          readOnly,
-          clientApplication: agent.clientApplication,
-          apiKey: context.apiKey,
-          userAgent,
-        }),
+        checkGrantConflicts(
+          tool,
+          server.authInfo.extra?.grantDifferences ?? [],
+        ).pipe(
+          Effect.andThen(() =>
+            invokeTool(tool.name, args, grant, {
+              account: context.account,
+              readOnly,
+              clientApplication: agent.clientApplication,
+              apiKey: context.apiKey,
+              userAgent,
+            }),
+          ),
+        ),
         { properties, traceId, agent, tool },
       );
 

@@ -236,16 +236,22 @@ describe('pinned role through the MCP route', () => {
       await expect(everythingRecorded()).resolves.not.toContain(PASSWORD);
     });
 
-    it('ignores a roleName on the URL; the token grant decides', async () => {
+    it('refuses SQL when the URL names another role than the pinned one', async () => {
       const token = await saveOAuthToken('read write', {
         projectId: null,
         scopes: null,
         roleName: PINNED,
       });
 
-      await runSql(token, { sql: 'SELECT 1' }, `?roleName=${OWNER}`);
+      const { result } = await runSql(
+        token,
+        { sql: 'SELECT 1' },
+        `?roleName=${OWNER}`,
+      );
 
-      expect(neon.requestedRoles()).toStrictEqual([PINNED]);
+      expect(result?.isError).toBe(true);
+      expect(neon.connectionUriRequests()).toStrictEqual([]);
+      expect(neon.sql).toStrictEqual([]);
     });
 
     it('rejects a role_name argument that differs from the pin', async () => {
