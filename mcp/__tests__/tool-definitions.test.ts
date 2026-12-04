@@ -517,7 +517,7 @@ describe('generated tool interface', () => {
   it('keeps deploy_function zip and first-deployment constraints', () => {
     const { description } = byName('deploy_function');
     expect(description).toContain('zip');
-    expect(description).toContain('first deployment');
+    expect(description).toContain('the first needs zip');
   });
 
   it('exposes functions custom-domain tools under the functions category', () => {

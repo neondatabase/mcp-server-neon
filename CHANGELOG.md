@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+`search` searches at most 20 projects at a time. Before, it requested every project of an organization at once, which could fail with `EMFILE` for accounts with many projects and break other requests on the same instance. `deploy_function` takes a `config` input for config variables whose values the API returns, `environment` is described as the write-only secret variables it sets, and the result adds `secrets` and `config`. `query_logs` and `list_log_field_values` accept `source: ai_gateway`. Requires `@neon/tools` 2.22.0 and `@neon/sdk` 7.21.0.
+
 The `add_auth_oauth_provider` description says only Google can use Neon's shared credentials, and only for development and pre-production testing, and that every other provider, and Google in production, needs your own `client_id` and `client_secret`. Before, it named only Microsoft, Apple, and Discord as needing your own, though GitHub and Vercel do too. The `update_auth_oauth_provider` description says Neon Auth starts with Google on the shared credentials, that sending your own `client_id` and `client_secret` replaces them, and that production needs your own.
 
 `get_doc` rejects a slug that contains a NUL character with `NeonClientError: Invalid doc slug: NUL characters are not allowed` before requesting the page, so the call is reported as the caller's mistake. Before, it requested the page, neon.com answered 400, and the call failed as a server error. Requires `@neon/tools` 2.21.5 and `@neon/sdk` 7.20.0.
