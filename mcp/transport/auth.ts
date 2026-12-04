@@ -26,6 +26,8 @@ import { TokenStoreUnavailable } from './token-store-unavailable';
 
 export { tokenStoreUnavailableResponse } from './token-store-unavailable';
 
+export { grantExceedsConsentResponse } from './request-access';
+
 /** The bearer is missing, unknown, or expired; the client must authenticate. */
 class McpAuthRejected extends Schema.TaggedError<
   McpAuthRejected,

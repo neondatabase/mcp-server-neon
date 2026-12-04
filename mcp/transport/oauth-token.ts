@@ -5,9 +5,8 @@ import { model } from '../oauth/model';
 import type { AuthContext } from '../types/auth';
 import type { AppContext } from '../types/context';
 import { resolveGrantFromToken } from '../utils/grant-context';
-import { SECRETS_HEADER, withRequestSecrets } from '../utils/secrets';
 import type { GrantContext } from '../utils/grant-context';
-import { isReadOnly } from '../utils/read-only';
+import { requestAccess } from './request-access';
 import { StoredGrantInvalid } from './stored-grant-invalid';
 
 export type AuthenticatedAuthInfo = AuthInfo & {
@@ -86,11 +85,13 @@ const toAuthInfo = ({
   token,
   fields: { upstreamAccessToken, expires_at: expiresAt, user, client },
   grant,
+  readOnly,
   userAgent,
 }: {
   token: OAuthToken;
   fields: z.infer<typeof storedTokenFields>;
   grant: GrantContext;
+  readOnly: boolean;
   userAgent: string | undefined;
 }): AuthenticatedAuthInfo => ({
   token: token.accessToken,
@@ -111,7 +112,7 @@ const toAuthInfo = ({
       isOrg: user.isOrg ?? false,
     },
     apiKey: upstreamAccessToken ?? token.accessToken,
-    readOnly: isReadOnly({ scope: token.scope }),
+    readOnly,
     grant,
     client: { id: token.client.id, name: client.client_name ?? undefined },
     transport: 'stream',
@@ -121,7 +122,7 @@ const toAuthInfo = ({
 
 /**
  * The caller a stored OAuth token authenticates, with the grant chosen at
- * consent. The request's secrets param and header may tighten that grant.
+ * consent. The request's URL and headers may tighten that grant, never widen it.
  */
 export const oauthAuthInfo = Effect.fnUntraced(function* (
   token: OAuthToken,
@@ -146,15 +147,13 @@ export const oauthAuthInfo = Effect.fnUntraced(function* (
     return Option.none<AuthenticatedAuthInfo>();
   }
 
+  const access = yield* requestAccess(grant.value, token.scope, req);
+
   return Option.some(
     toAuthInfo({
       token,
       fields: fields.data,
-      grant: withRequestSecrets(
-        grant.value,
-        new URL(req.url).searchParams,
-        req.headers.get(SECRETS_HEADER),
-      ),
+      ...access,
       userAgent: req.headers.get('user-agent') ?? undefined,
     }),
   );

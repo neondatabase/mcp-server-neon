@@ -6,6 +6,7 @@ import {
   authChallengeResponse,
   authenticate,
   tokenStoreUnavailableResponse,
+  grantExceedsConsentResponse,
 } from '../../../mcp/transport/auth';
 import { isDocsOnlyRequest } from '../../../mcp/utils/grant-context';
 import { ServerConfig } from '../../config';
@@ -110,6 +111,8 @@ const authenticated = (
         }),
       TokenStoreUnavailable: () =>
         Effect.succeed(tokenStoreUnavailableResponse()),
+      GrantExceedsConsent: (conflict) =>
+        Effect.succeed(grantExceedsConsentResponse(conflict)),
     }),
   );
 
