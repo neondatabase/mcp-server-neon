@@ -172,8 +172,8 @@ const paramsOf = (
 
 /**
  * One line per request whose URL or headers differ from its token's grant.
- * Warn, so it reaches Sentry Logs, where these lines count the connections
- * whose URL no longer matches what was authorized.
+ * Warn, so it reaches Sentry Logs, where these lines count the requests whose
+ * URL no longer matches what was authorized.
  */
 export const logGrantDifferences = ({
   clientId,

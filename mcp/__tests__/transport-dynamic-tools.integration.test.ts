@@ -776,7 +776,7 @@ describe('transport dynamic tool composition', () => {
     ]);
   });
 
-  it('ignores runtime readonly query param for OAuth tokens', async () => {
+  it('keeps an OAuth read token read-only with ?readonly=false', async () => {
     const { bearer } = await saveOAuthToken({ scope: 'read' });
 
     await mcpCall({

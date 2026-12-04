@@ -3,7 +3,7 @@ import {
   SCOPE_CATEGORIES,
 } from './grant-context';
 import type { GrantContext, ScopeCategory } from './grant-context';
-import { isReadOnly } from './read-only';
+import { isReadOnly, parseReadOnlyHeader } from './read-only';
 import { SECRETS_HEADER, withRequestSecrets } from './secrets';
 
 /** A grant param an OAuth connection's URL or headers can tighten. */
@@ -36,30 +36,27 @@ type NarrowedScopes = {
   readonly differences: RequestGrantDifference[];
 };
 
-const requestsReadOnly = (value: string | null) =>
-  value?.trim().toLowerCase() === 'true';
-
 const narrowReadOnly = (
   readOnly: boolean,
   params: URLSearchParams,
   headers: Headers,
 ): RequestGrantDifference[] => {
   const differences: RequestGrantDifference[] = [];
-  const value = params.get('readonly');
+  const value = parseReadOnlyHeader(params.get('readonly'));
 
   if (readOnly) {
-    if (value !== null && !requestsReadOnly(value)) {
+    if (value === false) {
       differences.push({ param: 'readonly', kind: 'ignored' });
     }
 
     return differences;
   }
 
-  if (requestsReadOnly(value)) {
+  if (value === true) {
     differences.push({ param: 'readonly', kind: 'narrowed' });
   }
 
-  if (requestsReadOnly(headers.get('x-read-only'))) {
+  if (parseReadOnlyHeader(headers.get('x-read-only')) === true) {
     differences.push({ param: 'x-read-only', kind: 'narrowed' });
   }
 
@@ -141,10 +138,9 @@ const narrowedGrant = (
 /**
  * The access an OAuth request gets: the token's grant and scope, tightened by
  * the request's `readonly`, `projectId`, `category`, `roleName` and `secrets`
- * params and its `x-read-only` and `x-neon-secrets` headers. Nothing on the
- * request widens the grant. A `projectId` or `roleName` other than the
- * authorized one keeps the token's value and is reported as a conflict, so the
- * tools it affects can refuse to run.
+ * params and its `x-read-only` and `x-neon-secrets` headers. A `projectId` or
+ * `roleName` other than the authorized one keeps the token's value and is
+ * reported as a conflict, so the tools it affects can refuse to run.
  */
 export const narrowGrantToRequest = (
   token: {
