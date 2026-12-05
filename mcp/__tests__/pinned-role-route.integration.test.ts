@@ -236,16 +236,47 @@ describe('pinned role through the MCP route', () => {
       await expect(everythingRecorded()).resolves.not.toContain(PASSWORD);
     });
 
-    it('ignores a roleName on the URL; the token grant decides', async () => {
+    it('refuses SQL when the URL names another role than the pinned one', async () => {
       const token = await saveOAuthToken('read write', {
         projectId: null,
         scopes: null,
         roleName: PINNED,
       });
 
-      await runSql(token, { sql: 'SELECT 1' }, `?roleName=${OWNER}`);
+      const { result } = await runSql(
+        token,
+        { sql: 'SELECT 1' },
+        `?roleName=${OWNER}`,
+      );
+
+      expect(result?.isError).toBe(true);
+      expect(neon.connectionUriRequests()).toStrictEqual([]);
+      expect(neon.sql).toStrictEqual([]);
+    });
+
+    it('reports the grant the URL narrowed to on tool_call', async () => {
+      const token = await saveOAuthToken('read write', {
+        projectId: null,
+        scopes: null,
+      });
+
+      await runSql(
+        token,
+        { sql: 'SELECT 1' },
+        `?readonly=true&projectId=${PROJECT_ID}&category=querying&roleName=${PINNED}`,
+      );
+
+      const toolCall = analytics.delivered.find(
+        ({ event }) => event === 'tool_call',
+      );
 
       expect(neon.requestedRoles()).toStrictEqual([PINNED]);
+      expect(toolCall?.properties).toMatchObject({
+        readOnly: 'true',
+        projectScoped: 'true',
+        customScopes: 'querying',
+        rolePinned: 'true',
+      });
     });
 
     it('rejects a role_name argument that differs from the pin', async () => {

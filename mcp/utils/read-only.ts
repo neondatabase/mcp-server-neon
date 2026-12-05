@@ -42,7 +42,7 @@ function isScopeReadOnly(scope: string | string[] | null | undefined): boolean {
   return !hasWriteScope(scopes);
 }
 
-function parseReadOnlyHeader(
+export function parseReadOnlyHeader(
   headerValue: string | null | undefined,
 ): boolean | undefined {
   if (headerValue === null || headerValue === undefined) {

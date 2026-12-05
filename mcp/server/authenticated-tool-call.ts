@@ -3,6 +3,7 @@ import { Analytics } from '../analytics/analytics-service';
 import { ApiRoutes, CallApiRequest } from '../analytics/api-routes';
 import { toolSpanClientAttributes } from '../sentry/tool-span';
 import { setSentryTags } from '../sentry/utils';
+import { checkGrantConflicts } from '../tools/grant-conflict';
 import { invokeTool } from '../tools/registration';
 import {
   authenticatedCall,
@@ -54,13 +55,40 @@ const logToolError = ({ result }: ToolCallOutcome, properties: Properties) =>
     }),
   );
 
+const runTool = ({
+  server,
+  caller: { context, grant, readOnly, agent, userAgent },
+  tool,
+  args,
+}: {
+  readonly server: AuthenticatedServer;
+  readonly caller: Caller;
+  readonly tool: Parameters<ToolCall>[0]['tool'];
+  readonly args: unknown;
+}) =>
+  checkGrantConflicts({
+    tool,
+    differences: server.authInfo.extra?.grantDifferences ?? [],
+    clientId: server.authInfo.clientId,
+  }).pipe(
+    Effect.andThen(() =>
+      invokeTool(tool.name, args, grant, {
+        account: context.account,
+        readOnly,
+        clientApplication: agent.clientApplication,
+        apiKey: context.apiKey,
+        userAgent,
+      }),
+    ),
+  );
+
 /** One authenticated tool call: tracked, logged, tagged, and run with the caller's key. */
 export const authenticatedToolCall =
   (server: AuthenticatedServer): ToolCall =>
   ({ tool, args, ctx, traceId }) =>
     Effect.gen(function* () {
       const caller = yield* Effect.sync(() => authenticatedCall(server, ctx));
-      const { context, grant, readOnly, agent, userAgent } = caller;
+      const { agent } = caller;
 
       yield* trackServerInit(caller, server.state);
 
@@ -79,13 +107,7 @@ export const authenticatedToolCall =
       yield* recordToolCall(caller, properties);
 
       const outcome = yield* renderToolCall(
-        invokeTool(tool.name, args, grant, {
-          account: context.account,
-          readOnly,
-          clientApplication: agent.clientApplication,
-          apiKey: context.apiKey,
-          userAgent,
-        }),
+        runTool({ server, caller, tool, args }),
         { properties, traceId, agent, tool },
       );
 
