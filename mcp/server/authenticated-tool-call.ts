@@ -55,8 +55,6 @@ const logToolError = ({ result }: ToolCallOutcome, properties: Properties) =>
     }),
   );
 
-// A call the connection URL's project or role conflicts with never reaches
-// the handler.
 const runTool = ({
   server,
   caller: { context, grant, readOnly, agent, userAgent },
