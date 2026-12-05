@@ -1,4 +1,9 @@
-import { NeonApiError, NeonClientError } from '@neon/sdk';
+import {
+  NeonApiError,
+  NeonClientError,
+  NeonOperationError,
+  NeonWaitTimeoutError,
+} from '@neon/sdk';
 import { NeonDbError } from '@neondatabase/serverless';
 import { Schema } from 'effect';
 import { ZodError } from 'zod';
@@ -42,6 +47,13 @@ class ToolCallCancelledError extends Schema.TaggedError<
 function isClientError(error: unknown): boolean {
   return error instanceof ZodError || error instanceof NeonClientError;
 }
+
+// Neon accepted the request; an operation it started failed, was cancelled,
+// or outlasted the wait. The SDK's message says what to check next.
+const isAcceptedOperationOutcome = (
+  error: unknown,
+): error is NeonOperationError | NeonWaitTimeoutError =>
+  error instanceof NeonOperationError || error instanceof NeonWaitTimeoutError;
 
 const POSTGRES_ERROR_FIELDS = [
   ['code', 'SQLSTATE'],
@@ -221,7 +233,8 @@ const apiClientErrorResponse = (error: NeonApiError) => {
 /**
  * Whether an error a package tool or a step threw is the server's failure
  * rather than a mistake in the call (bad input, a statement Postgres rejected,
- * a 4xx from the Neon API). Only these mark the tool span as failed.
+ * a 4xx from the Neon API) or an operation Neon accepted that failed, was
+ * cancelled, or outlasted the wait. Only these mark the tool span as failed.
  */
 export function isServerError(error: unknown): boolean {
   // The driver copies a SQLSTATE only from Postgres's answer; a NeonDbError
@@ -229,6 +242,7 @@ export function isServerError(error: unknown): boolean {
   if (error instanceof NeonDbError) return !error.code;
   return !(
     isClientError(error) ||
+    isAcceptedOperationOutcome(error) ||
     (error instanceof NeonApiError && error.status < 500)
   );
 }
@@ -250,6 +264,7 @@ export function handleToolError(
 ) {
   if (
     isClientError(error) ||
+    isAcceptedOperationOutcome(error) ||
     (error instanceof NeonDbError && !isSqlEndpointFailure(error))
   ) {
     return errorResponse(error);
