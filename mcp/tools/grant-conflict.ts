@@ -14,7 +14,7 @@ const runsSql = (tool: NeonTool) =>
   PACKAGE_TOOLS[tool.id].metadata.method === 'SQL';
 
 const REAUTHORIZE =
-  'the user must authorize the connection again: sign out of the Neon MCP server in the MCP client, then sign in';
+  'they log out of the Neon MCP server in the MCP client and authorize again';
 
 const refusal = (
   tool: NeonTool,
@@ -29,16 +29,18 @@ const refusal = (
   if (param === 'projectId' && touchesProject(tool)) {
     return (
       `This connection is authorized for project "${granted}", but its MCP server URL sets projectId=${requested}, so ${tool.name} did not run. ` +
-      `To work on project "${requested}", ${REAUTHORIZE}, choosing that project or "All projects you can access" on the consent page. ` +
-      `To keep using project "${granted}", set projectId=${granted} in the URL.`
+      'Every tool that takes project_id fails the same way, whatever project_id you pass, until the user changes the connection. Ask the user which project they want: ' +
+      `to work on project "${requested}", ${REAUTHORIZE}, approving project "${requested}" or "All projects you can access" on the consent page; ` +
+      `to keep using project "${granted}", they change projectId to ${granted} in the MCP server URL.`
     );
   }
 
   if (param === 'roleName' && runsSql(tool)) {
     return (
       `This connection is authorized to run SQL as the Postgres role "${granted}", but its MCP server URL sets roleName=${requested}, so ${tool.name} did not run. ` +
-      `To run SQL as "${requested}", ${REAUTHORIZE}. ` +
-      `To keep using "${granted}", set roleName=${granted} in the URL.`
+      "Every SQL tool fails the same way until the user changes the connection; tools that don't run SQL still work. Ask the user which role they want: " +
+      `to run SQL as "${requested}", ${REAUTHORIZE}, entering "${requested}" as the Postgres role on the consent page if asked; ` +
+      `to keep using "${granted}", they change roleName to ${granted} in the MCP server URL.`
     );
   }
 
