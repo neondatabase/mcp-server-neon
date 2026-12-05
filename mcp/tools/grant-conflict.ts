@@ -47,17 +47,34 @@ const refusal = (
 
 /**
  * Fails when the connection's URL names a different project or Postgres role
- * than the one authorized and the tool would act on the authorized one.
+ * than the one authorized and the tool would act on the authorized one. Warns
+ * on each refusal, so Sentry Logs count the calls and users it stops.
  */
-export const checkGrantConflicts = (
-  tool: NeonTool,
-  differences: readonly RequestGrantDifference[],
-): Effect.Effect<void, InvalidArgumentError> => {
-  const message = differences
-    .map((difference) => refusal(tool, difference))
-    .find((text) => text !== undefined);
+export const checkGrantConflicts = ({
+  tool,
+  differences,
+  clientId,
+}: {
+  readonly tool: NeonTool;
+  readonly differences: readonly RequestGrantDifference[];
+  readonly clientId: string;
+}): Effect.Effect<void, InvalidArgumentError> => {
+  for (const difference of differences) {
+    const message = refusal(tool, difference);
 
-  return message === undefined
-    ? Effect.void
-    : Effect.fail(InvalidArgumentError.make({ message }));
+    if (message !== undefined) {
+      return Effect.logWarning(
+        'OAuth tool call refused: connection URL conflicts with the token grant',
+      ).pipe(
+        Effect.annotateLogs({
+          clientId,
+          toolName: tool.name,
+          param: difference.param,
+        }),
+        Effect.andThen(Effect.fail(InvalidArgumentError.make({ message }))),
+      );
+    }
+  }
+
+  return Effect.void;
 };

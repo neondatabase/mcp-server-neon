@@ -69,6 +69,8 @@ const LoggedLine = z
     narrowed: z.array(z.string()).optional(),
     ignored: z.array(z.string()).optional(),
     conflicts: z.array(z.string()).optional(),
+    toolName: z.string().optional(),
+    param: z.string().optional(),
   })
   .loose();
 
@@ -83,6 +85,15 @@ const differenceLines = () =>
   logged.flatMap(({ message, clientId, narrowed, ignored, conflicts }) =>
     message === 'OAuth connection URL differs from the token grant'
       ? [{ clientId, narrowed, ignored, conflicts }]
+      : [],
+  );
+
+/** The fields of each refused tool call logged since the test started. */
+const refusalLines = () =>
+  logged.flatMap(({ message, clientId, toolName, param }) =>
+    message ===
+    'OAuth tool call refused: connection URL conflicts with the token grant'
+      ? [{ clientId, toolName, param }]
       : [],
   );
 
@@ -429,6 +440,13 @@ describe('OAuth connection URL grant params', () => {
           );
           expect(neon.api).toStrictEqual([]);
           expect(neon.sql).toStrictEqual([]);
+          expect(refusalLines()).toStrictEqual([
+            {
+              clientId: 'url-grant-client',
+              toolName: name,
+              param: 'projectId',
+            },
+          ]);
         },
       );
 
@@ -530,6 +548,13 @@ describe('OAuth connection URL grant params', () => {
           );
           expect(neon.connectionUriRequests()).toStrictEqual([]);
           expect(neon.sql).toStrictEqual([]);
+          expect(refusalLines()).toStrictEqual([
+            {
+              clientId: 'url-grant-client',
+              toolName: 'run_sql',
+              param: 'roleName',
+            },
+          ]);
           expect(differenceLines()).toContainEqual({
             clientId: 'url-grant-client',
             narrowed: [],

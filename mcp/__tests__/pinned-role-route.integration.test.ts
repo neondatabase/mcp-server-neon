@@ -254,6 +254,31 @@ describe('pinned role through the MCP route', () => {
       expect(neon.sql).toStrictEqual([]);
     });
 
+    it('reports the grant the URL narrowed to on tool_call', async () => {
+      const token = await saveOAuthToken('read write', {
+        projectId: null,
+        scopes: null,
+      });
+
+      await runSql(
+        token,
+        { sql: 'SELECT 1' },
+        `?readonly=true&projectId=${PROJECT_ID}&category=querying&roleName=${PINNED}`,
+      );
+
+      const toolCall = analytics.delivered.find(
+        ({ event }) => event === 'tool_call',
+      );
+
+      expect(neon.requestedRoles()).toStrictEqual([PINNED]);
+      expect(toolCall?.properties).toMatchObject({
+        readOnly: 'true',
+        projectScoped: 'true',
+        customScopes: 'querying',
+        rolePinned: 'true',
+      });
+    });
+
     it('rejects a role_name argument that differs from the pin', async () => {
       const token = await saveOAuthToken('read write', {
         projectId: null,
