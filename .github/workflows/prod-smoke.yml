@@ -1,0 +1,28 @@
+name: Production Smoke
+
+# Verifies live https://mcp.neon.tech OAuth discovery metadata, unauthenticated
+# 401 challenge, and authenticated MCP initialize + tools/list handshake.
+
+on:
+  schedule:
+    - cron: '15 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prod-smoke:
+    name: Smoke https://mcp.neon.tech
+    runs-on:
+      group: databricks-ghec-untrusted-runner-group
+      labels: linux-ubuntu-latest-untrusted-2core-8gb
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Run production smoke checks
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_TEST_API_KEY }}
+        run: node scripts/prod-smoke.mjs --require-auth
