@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   prod-smoke:
@@ -22,7 +23,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      - name: Setup environment
+        uses: ./.github/actions/setup
+
       - name: Run production smoke checks
         env:
           NEON_API_KEY: ${{ secrets.NEON_TEST_API_KEY }}
-        run: node scripts/prod-smoke.mjs --require-auth
+        run: pnpm smoke:prod
