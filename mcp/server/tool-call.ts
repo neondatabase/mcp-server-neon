@@ -36,10 +36,43 @@ const renderedFailure = (
 ): Effect.Effect<ToolCallOutcome> =>
   Effect.annotateCurrentSpan('error.type', errorType).pipe(Effect.map(render));
 
+// In the first text block, because some clients pass the model only that one.
+const withGuidance = (
+  result: CallToolResult,
+  guidance: string,
+): CallToolResult => ({
+  ...result,
+  content: result.content.map((block, index) =>
+    index === 0 && block.type === 'text'
+      ? { ...block, text: `${block.text}\n\n${guidance}` }
+      : block,
+  ),
+});
+
+// After a 5xx, a call that changes resources may have been applied before the
+// API failed. The published annotation, which the client also sees, says
+// whether the tool only reads.
+const repeatAfterServerFailure = (tool: NeonTool) =>
+  tool.annotations.readOnlyHint === true
+    ? `${tool.name} only reads, so call it again in a moment.`
+    : `${tool.name} may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call ${tool.name} again.`;
+
+const withServerFailureGuidance = (
+  result: CallToolResult,
+  cause: unknown,
+  tool: NeonTool,
+) =>
+  cause instanceof NeonApiError && cause.status >= 500
+    ? withGuidance(
+        result,
+        `The Neon API failed on its side while running ${tool.name}. ${repeatAfterServerFailure(tool)} If it keeps failing, call list_incidents to see whether Neon has an open incident.`,
+      )
+    : result;
+
 /** Renders what a package tool or a step threw, or a defect, by its type. */
 const renderThrown = (
   cause: unknown,
-  { properties, traceId, agent }: ToolErrorReport,
+  { properties, traceId, agent, tool }: ToolErrorReport,
 ) =>
   (cause instanceof NeonApiError
     ? Effect.annotateCurrentSpan(neonApiSpanAttributes(cause))
@@ -47,31 +80,24 @@ const renderThrown = (
   ).pipe(
     Effect.andThen(
       renderedFailure(cause instanceof Error ? cause.name : 'unknown', () => ({
-        result: handleToolError(cause, properties, traceId, agent),
+        result: withServerFailureGuidance(
+          handleToolError(cause, properties, traceId, agent),
+          cause,
+          tool,
+        ),
         kind: isServerError(cause) ? 'server-error' : 'client-error',
       })),
     ),
   );
 
-// In the first text block, because some clients pass the model only that one.
-const withNoResponseGuidance = (
-  result: CallToolResult,
-  tool: NeonTool,
-): CallToolResult => {
-  const guidance = noResponseGuidance({
-    name: tool.name,
-    readOnly: PACKAGE_TOOLS[tool.id].annotations.readOnlyHint,
-  });
-
-  return {
-    ...result,
-    content: result.content.map((block, index) =>
-      index === 0 && block.type === 'text'
-        ? { ...block, text: `${block.text}\n\n${guidance}` }
-        : block,
-    ),
-  };
-};
+const withNoResponseGuidance = (result: CallToolResult, tool: NeonTool) =>
+  withGuidance(
+    result,
+    noResponseGuidance({
+      name: tool.name,
+      readOnly: PACKAGE_TOOLS[tool.id].annotations.readOnlyHint,
+    }),
+  );
 
 const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
   Match.value(error).pipe(
