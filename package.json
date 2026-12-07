@@ -32,16 +32,17 @@
     "test:e2e:live": "vitest run mcp/__tests__/live/*.e2e.test.ts",
     "test:e2e:web": "tsx scripts/e2e-setup.ts && playwright test",
     "test:ci": "pnpm test:unit && pnpm test:integration && pnpm test:e2e:mcp",
-    "test:e2e": "pnpm test:e2e:mcp && pnpm test:e2e:web"
+    "test:e2e": "pnpm test:e2e:mcp && pnpm test:e2e:web",
+    "smoke:prod": "tsx scripts/prod-smoke.ts"
   },
   "dependencies": {
     "@effect/opentelemetry": "4.1.4",
     "@keyv/serialize": "1.1.1",
     "@modelcontextprotocol/sdk": "1.25.3",
-    "@modelcontextprotocol/server": "2.0.0",
-    "@neon/effect": "0.5.13",
-    "@neon/sdk": "7.19.1",
-    "@neon/tools": "2.21.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@neon/effect": "0.5.15",
+    "@neon/sdk": "7.21.0",
+    "@neon/tools": "2.22.0",
     "@neondatabase/serverless": "1.0.0",
     "@opentelemetry/api": "1.9.1",
     "@segment/analytics-node": "2.2.1",
@@ -67,7 +68,7 @@
   "devDependencies": {
     "@effect/tsgo": "0.67.1",
     "@effect/vitest": "4.1.4",
-    "@modelcontextprotocol/client": "2.0.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@oxlint/plugins": "1.91.0",
     "@playwright/test": "1.58.2",
     "@tailwindcss/postcss": "4.1.7",

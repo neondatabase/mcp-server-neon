@@ -9534,7 +9534,7 @@
   {
     "name": "add_auth_oauth_provider",
     "title": "Add an OAuth provider",
-    "description": "Adds a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) to a branch's Neon Auth. Microsoft, Apple, and Discord have no shared app, so they need your own `client_id` and `client_secret`. Apple and Discord work only on Better Auth projects, not legacy Stack Auth. For Apple, `client_id` is the Services ID, `client_secret` is the `.p8` private key, and `apple_team_id` and `apple_key_id` are required. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
+    "description": "Adds a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) to a branch's Neon Auth. Only Google can use Neon's shared credentials (omit `client_id` and `client_secret`), and only for development and pre-production testing; every other provider, and Google in production, needs your own `client_id` and `client_secret`. Apple and Discord work only on Better Auth projects, not legacy Stack Auth. For Apple, `client_id` is the Services ID, `client_secret` is the `.p8` private key, and `apple_team_id` and `apple_key_id` are required. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -9653,7 +9653,7 @@
   {
     "name": "update_auth_oauth_provider",
     "title": "Update OAuth provider",
-    "description": "Updates a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) on a branch's Neon Auth. For Apple, a new `client_secret` (`.p8` key) must be sent with its `apple_key_id`. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
+    "description": "Updates a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) on a branch's Neon Auth. Neon Auth starts with Google on Neon's shared credentials, which are for development and pre-production testing only; sending your own `client_id` and `client_secret` replaces them; production needs your own. For Apple, a new `client_secret` (`.p8` key) must be sent with its `apple_key_id`. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12251,13 +12251,14 @@
           "description": "Order matching records by timestamp."
         },
         "source": {
-          "description": "Only this Neon service's records. neon_auth 404s telemetry_not_enabled when the project's Neon Auth logs are off.",
+          "description": "Only this service's records; neon_auth and ai_gateway 404 telemetry_not_enabled when their logs are off.",
           "type": "string",
           "enum": [
             "function",
             "storage",
             "pg_endpoint",
-            "neon_auth"
+            "neon_auth",
+            "ai_gateway"
           ]
         },
         "service_name": {
@@ -12483,13 +12484,14 @@
           "description": "Exclusive end of the lookup window."
         },
         "source": {
-          "description": "Only consider records emitted by this Neon service. neon_auth returns 404 telemetry_not_enabled when the project's Neon Auth logs are not enabled, even when other sources return logs.",
+          "description": "Only this service's records; neon_auth and ai_gateway 404 telemetry_not_enabled when their logs are off.",
           "type": "string",
           "enum": [
             "function",
             "storage",
             "pg_endpoint",
-            "neon_auth"
+            "neon_auth",
+            "ai_gateway"
           ]
         },
         "limit": {
@@ -13028,7 +13030,7 @@
   {
     "name": "deploy_function",
     "title": "Deploy code to a function",
-    "description": "Deploys a function version from any of zip, environment, and runtime; omitted ones keep the latest value, and the first deployment needs zip. It can return while still pending.",
+    "description": "Deploys a function from any of zip, environment, config, and runtime; omitted ones carry over from the last successful one, and the first needs zip. It can return while pending.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -13053,7 +13055,7 @@
           "format": "base64",
           "contentEncoding": "base64",
           "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-          "description": "Base64-encoded ZIP of the function source. Omit to reuse the latest bundle; required for the first deployment."
+          "description": "Base64 ZIP of the function source; required for the first deployment."
         },
         "runtime": {
           "description": "The Node.js runtime for the deployment.",
@@ -13063,8 +13065,12 @@
           ]
         },
         "environment": {
-          "type": "string",
-          "description": "Optional JSON object (a string-to-string map) of environment variables for the deployment, e.g. {\"KEY\":\"VALUE\"}."
+          "description": "JSON map of write-only secret variables; an empty value deletes one.",
+          "type": "string"
+        },
+        "config": {
+          "description": "JSON map of config variables, readable through the API, so never secrets. A current secret's name 409s.",
+          "type": "string"
         }
       },
       "required": [
@@ -13106,6 +13112,25 @@
                 {
                   "type": "null"
                 }
+              ]
+            },
+            "secrets": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "config": {
+              "type": [
+                "object",
+                "null"
               ]
             },
             "error": {

@@ -9,6 +9,8 @@
  *    and its error event and error log carry the session id
  *  - A 2026-07-28 request is never given a session id, and a client's
  *    `_meta.threadId` lands on the span as `gen_ai.conversation.id`
+ *  - A 2026-07-28 request without `MCP-Protocol-Version` is marked on its
+ *    request span
  *  - Every tool call is traced, without Next.js spans; other requests, 401s
  *    included, only when their trace falls in the sample
  *  - Spans from Effect routes nest under the request's HTTP server span
@@ -138,7 +140,11 @@ function toolSpan(
 const Transaction = z.object({
   type: z.literal('transaction'),
   contexts: z.object({
-    trace: z.object({ trace_id: z.string(), op: z.string() }),
+    trace: z.object({
+      trace_id: z.string(),
+      op: z.string(),
+      data: z.record(z.string(), z.unknown()).optional(),
+    }),
   }),
   spans: z.array(
     z.object({
@@ -153,6 +159,15 @@ const transactionOf = (items: EnvelopeItem[], traceId: string) =>
   items
     .map((item) => Transaction.safeParse(item.payload).data)
     .find((payload) => payload?.contexts.trace.trace_id === traceId);
+
+/** Each trace's transaction, once every one has arrived. */
+const transactionsOf = (items: EnvelopeItem[], traceIds: string[]) => {
+  const found = traceIds.flatMap(
+    (traceId) => transactionOf(items, traceId) ?? [],
+  );
+
+  return found.length === traceIds.length ? found : undefined;
+};
 
 const MCP_HEADERS = {
   'Content-Type': 'application/json',
@@ -451,6 +466,73 @@ test.describe('Session tracing', () => {
     expect(transaction.contexts.trace.op).toBe('http.server');
     expect(transaction.spans.map(({ description }) => description)).toContain(
       'Health.check',
+    );
+  });
+
+  test('a 2026-07-28 request without MCP-Protocol-Version is marked on its request span', async ({
+    request,
+  }) => {
+    const missing = newTrace();
+    const sent = newTrace();
+
+    const getDoc = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'get_doc',
+        arguments: { slug: 'docs/reference/glossary' },
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': {
+            name: 'session-tracing-header',
+            version: '1.0.0',
+          },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    };
+
+    const headers = {
+      ...MCP_HEADERS,
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': 'get_doc',
+    };
+
+    const responses = await Promise.all([
+      request.post('/mcp?category=docs', {
+        headers: { ...headers, ...missing.headers },
+        data: getDoc,
+      }),
+      request.post('/mcp?category=docs', {
+        headers: {
+          ...headers,
+          'MCP-Protocol-Version': '2026-07-28',
+          ...sent.headers,
+        },
+        data: getDoc,
+      }),
+    ]);
+
+    expect(responses.map((response) => response.status())).toStrictEqual([
+      200, 200,
+    ]);
+
+    const [missingRequest, sentRequest] = await eventually((items) =>
+      transactionsOf(items, [missing.traceId, sent.traceId]),
+    );
+
+    expect([
+      missingRequest?.contexts.trace.op,
+      sentRequest?.contexts.trace.op,
+    ]).toStrictEqual(['http.server', 'http.server']);
+    expect(
+      missingRequest?.contexts.trace.data?.[
+        'mcp.protocol_version_header.missing'
+      ],
+    ).toBe(true);
+    expect(sentRequest?.contexts.trace.data).not.toHaveProperty(
+      'mcp.protocol_version_header.missing',
     );
   });
 

@@ -386,9 +386,13 @@ const rpcResultOf = async (response: Response) => {
   return RpcResult.parse(JSON.parse(data ?? body)).result;
 };
 
-const mcpRequest = async (accessToken: string, message: Record<string, Json>) =>
+const mcpRequest = async (
+  accessToken: string,
+  message: Record<string, Json>,
+  query = '',
+) =>
   mcpApp.handler(
-    new Request(`${SERVER_HOST}/mcp`, {
+    new Request(`${SERVER_HOST}/mcp${query}`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -417,6 +421,22 @@ const listOrganizations = async (accessToken: string) => {
   const organizations: unknown = JSON.parse(result.content[0].text);
 
   return organizations;
+};
+
+const ToolsList = z.object({
+  tools: z.array(z.object({ name: z.string() })),
+});
+
+const toolNames = async (accessToken: string, query = '') => {
+  const response = await mcpRequest(
+    accessToken,
+    { method: 'tools/list', params: {} },
+    query,
+  );
+
+  return ToolsList.parse(await rpcResultOf(response)).tools.map(
+    (tool) => tool.name,
+  );
 };
 
 describe('OAuth connection lifecycle', () => {
@@ -655,6 +675,12 @@ describe('OAuth connection lifecycle', () => {
     await expect(
       listOrganizations(rotated.access_token),
     ).resolves.toStrictEqual([ORGANIZATION]);
+    await expect(toolNames(rotated.access_token)).resolves.toContain(
+      'create_project',
+    );
+    await expect(
+      toolNames(rotated.access_token, '?readonly=true'),
+    ).resolves.not.toContain('create_project');
 
     const revoked = await formPost('/api/revoke', {
       token: rotated.refresh_token,
