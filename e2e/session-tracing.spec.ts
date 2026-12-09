@@ -4,11 +4,15 @@
  *
  *  - A 2025-era client gets an `Mcp-Session-Id` on `initialize` and sends it
  *    back, so every tool call of that connection carries one `mcp.session.id`
- *  - Two concurrent sessions keep their own ids on spans and logs
+ *  - Two concurrent sessions keep their own ids on spans
  *  - An agent mistake leaves the span ok; a server failure marks it failed,
- *    and its error event carries the session id
+ *    and its error event and error log carry the session id
  *  - A 2026-07-28 request is never given a session id, and a client's
  *    `_meta.threadId` lands on the span as `gen_ai.conversation.id`
+ *  - A 2026-07-28 request without `MCP-Protocol-Version` is marked on its
+ *    request span
+ *  - Every tool call is traced, without Next.js spans; other requests, 401s
+ *    included, only when their trace falls in the sample
  *  - Spans from Effect routes nest under the request's HTTP server span
  */
 
@@ -25,6 +29,7 @@ import {
   SENTRY_FIXTURE_ITEMS_URL,
   type EnvelopeItem,
 } from './sentry-fixture.js';
+import { IN_SAMPLE, newTrace } from './trace-sample.js';
 
 const PORT = process.env.E2E_PORT ?? '3100';
 const DOCS_URL = new URL(`http://localhost:${PORT}/mcp?category=docs`);
@@ -132,22 +137,49 @@ function toolSpan(
   );
 }
 
-const HealthCheckTransaction = z.object({
+const Transaction = z.object({
   type: z.literal('transaction'),
   contexts: z.object({
-    trace: z.object({ trace_id: z.string(), op: z.string() }),
+    trace: z.object({
+      trace_id: z.string(),
+      op: z.string(),
+      data: z.record(z.string(), z.unknown()).optional(),
+    }),
   }),
-  spans: z.array(z.object({ description: z.string().optional() })),
+  spans: z.array(
+    z.object({
+      description: z.string().optional(),
+      op: z.string().optional(),
+      data: z.record(z.string(), z.unknown()).optional(),
+    }),
+  ),
 });
 
-const healthCheckTransaction = (items: EnvelopeItem[], traceId: string) =>
+const transactionOf = (items: EnvelopeItem[], traceId: string) =>
   items
-    .map((item) => HealthCheckTransaction.safeParse(item.payload).data)
-    .find(
-      (payload) =>
-        payload?.contexts.trace.trace_id === traceId &&
-        payload.spans.some(({ description }) => description === 'Health.check'),
-    );
+    .map((item) => Transaction.safeParse(item.payload).data)
+    .find((payload) => payload?.contexts.trace.trace_id === traceId);
+
+/** Each trace's transaction, once every one has arrived. */
+const transactionsOf = (items: EnvelopeItem[], traceIds: string[]) => {
+  const found = traceIds.flatMap(
+    (traceId) => transactionOf(items, traceId) ?? [],
+  );
+
+  return found.length === traceIds.length ? found : undefined;
+};
+
+const MCP_HEADERS = {
+  'Content-Type': 'application/json',
+  Accept: 'application/json, text/event-stream',
+};
+
+const SEARCH_DOCS_CALL = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'tools/call',
+  params: { name: 'search_docs', arguments: { query: 'lsn' } },
+};
 
 async function connectLegacyClient(name: string) {
   const transport = new LegacyStreamableHTTPClientTransport(DOCS_URL);
@@ -223,22 +255,58 @@ test.describe('Session tracing', () => {
       );
       expect(secondSpan.data['mcp.session.id']).toBe(second.sessionId);
 
-      const firstLog = await eventually((items) =>
-        logsFrom(items).find(
-          (log) =>
-            log.body === 'tool call (docs-only):' &&
-            log.attributes['mcp.session.id'] === first.sessionId &&
-            log.attributes.toolName === 'send_feedback',
-        ),
-      );
-      expect(firstLog.attributes['mcp.session.id']).toBe(first.sessionId);
-
       // Tool arguments stay out of Sentry: the README says traces carry none.
       expect(JSON.stringify(await sentryItems())).not.toContain(feedbackCanary);
     } finally {
       await first.client.close();
       await second.client.close();
     }
+  });
+
+  test('a tool call trace leaves out framework and duplicate spans', async ({
+    request,
+  }) => {
+    const { traceId, headers } = newTrace();
+
+    await request.post('/mcp?category=docs', {
+      headers: { ...MCP_HEADERS, ...headers },
+      data: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'get_doc',
+          arguments: { slug: 'docs/reference/glossary' },
+        },
+      },
+    });
+
+    const transaction = await eventually((items) =>
+      transactionOf(items, traceId),
+    );
+
+    expect(transaction.contexts.trace.op).toBe('http.server');
+    expect(transaction.spans.map((span) => span.description)).toEqual(
+      expect.arrayContaining(['tools/call get_doc', 'NeonTools.get_doc']),
+    );
+    expect(transaction.spans.map((span) => span.description)).not.toContain(
+      'Analytics.track',
+    );
+    expect(
+      transaction.spans.filter((span) => 'next.span_type' in (span.data ?? {})),
+    ).toEqual([]);
+
+    // One fetch: Next.js's fetch span duplicated the instrumentation's.
+    expect(
+      transaction.spans.filter((span) => span.op === 'http.client'),
+    ).toHaveLength(1);
+
+    // Per-request info lines stay on the console; the spans cover them.
+    const logs = logsFrom(await sentryItems());
+
+    expect(logs.filter((log) => log.body === 'tool call (docs-only):')).toEqual(
+      [],
+    );
   });
 
   test('an agent mistake keeps the span ok and a server failure does not', async () => {
@@ -283,6 +351,15 @@ test.describe('Session tracing', () => {
         ),
       );
       expect(errorEvent.type).toBe('event');
+
+      const errorLog = await eventually((items) =>
+        logsFrom(items).find(
+          (log) =>
+            log.body === 'Tool call error:' &&
+            log.attributes['mcp.session.id'] === sessionId,
+        ),
+      );
+      expect(errorLog.attributes.toolName).toBe('search_docs');
     } finally {
       await client.close();
     }
@@ -319,44 +396,144 @@ test.describe('Session tracing', () => {
     expect(status).toBe(401);
   });
 
-  test('a 401 response is still traced', async ({ request }) => {
-    const traceId = crypto.randomUUID().replaceAll('-', '');
-    const response = await request.post('/mcp', {
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1`,
-      },
-      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+  test('a request without a tool call is traced when its trace is in the sample', async ({
+    request,
+  }) => {
+    const sampled = {
+      listTools: newTrace(IN_SAMPLE),
+      rejected: newTrace(IN_SAMPLE),
+    };
+
+    const unsampled = {
+      listTools: newTrace(),
+      rejected: newTrace(),
+      health: newTrace(),
+    };
+
+    const toolCall = newTrace();
+
+    const listTools = async (path: string, trace: { headers: object }) =>
+      request.post(path, {
+        headers: { ...MCP_HEADERS, ...trace.headers },
+        data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+      });
+
+    const responses = await Promise.all([
+      listTools('/mcp', sampled.rejected),
+      listTools('/mcp', unsampled.rejected),
+      listTools('/mcp?category=docs', sampled.listTools),
+      listTools('/mcp?category=docs', unsampled.listTools),
+      request.get('/api/health', { headers: unsampled.health.headers }),
+    ]);
+
+    expect(responses.map((response) => response.status())).toStrictEqual([
+      401, 401, 200, 200, 200,
+    ]);
+
+    const called = await request.post('/mcp?category=docs', {
+      headers: { ...MCP_HEADERS, ...toolCall.headers },
+      data: SEARCH_DOCS_CALL,
     });
-    expect(response.status()).toBe(401);
-    const transaction = await eventually((items) =>
-      items.find(
-        (item) =>
-          item.type === 'transaction' &&
-          record(record(record(item.payload).contexts).trace).trace_id ===
-            traceId,
-      ),
-    );
-    expect(transaction.type).toBe('transaction');
+
+    expect(called.status()).toBe(200);
+
+    // Each request's transaction is sent or dropped once its response ends,
+    // so the earlier ones have been decided when the last one arrives.
+    await eventually((items) => transactionOf(items, toolCall.traceId));
+
+    const items = await sentryItems();
+
+    expect(transactionOf(items, sampled.rejected.traceId)).toBeDefined();
+    expect(transactionOf(items, sampled.listTools.traceId)).toBeDefined();
+    expect(transactionOf(items, unsampled.rejected.traceId)).toBeUndefined();
+    expect(transactionOf(items, unsampled.listTools.traceId)).toBeUndefined();
+    expect(transactionOf(items, unsampled.health.traceId)).toBeUndefined();
   });
 
   test('an Effect route span is a child of the request span', async ({
     request,
   }) => {
-    const traceId = crypto.randomUUID().replaceAll('-', '');
+    const { traceId, headers } = newTrace(IN_SAMPLE);
 
-    const response = await request.get('/api/health', {
-      headers: { 'sentry-trace': `${traceId}-${traceId.slice(0, 16)}-1` },
-    });
+    const response = await request.get('/api/health', { headers });
 
     expect(response.status()).toBe(200);
 
     const transaction = await eventually((items) =>
-      healthCheckTransaction(items, traceId),
+      transactionOf(items, traceId),
     );
 
     expect(transaction.contexts.trace.op).toBe('http.server');
+    expect(transaction.spans.map(({ description }) => description)).toContain(
+      'Health.check',
+    );
+  });
+
+  test('a 2026-07-28 request without MCP-Protocol-Version is marked on its request span', async ({
+    request,
+  }) => {
+    const missing = newTrace();
+    const sent = newTrace();
+
+    const getDoc = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'get_doc',
+        arguments: { slug: 'docs/reference/glossary' },
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': {
+            name: 'session-tracing-header',
+            version: '1.0.0',
+          },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    };
+
+    const headers = {
+      ...MCP_HEADERS,
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': 'get_doc',
+    };
+
+    const responses = await Promise.all([
+      request.post('/mcp?category=docs', {
+        headers: { ...headers, ...missing.headers },
+        data: getDoc,
+      }),
+      request.post('/mcp?category=docs', {
+        headers: {
+          ...headers,
+          'MCP-Protocol-Version': '2026-07-28',
+          ...sent.headers,
+        },
+        data: getDoc,
+      }),
+    ]);
+
+    expect(responses.map((response) => response.status())).toStrictEqual([
+      200, 200,
+    ]);
+
+    const [missingRequest, sentRequest] = await eventually((items) =>
+      transactionsOf(items, [missing.traceId, sent.traceId]),
+    );
+
+    expect([
+      missingRequest?.contexts.trace.op,
+      sentRequest?.contexts.trace.op,
+    ]).toStrictEqual(['http.server', 'http.server']);
+    expect(
+      missingRequest?.contexts.trace.data?.[
+        'mcp.protocol_version_header.missing'
+      ],
+    ).toBe(true);
+    expect(sentRequest?.contexts.trace.data).not.toHaveProperty(
+      'mcp.protocol_version_header.missing',
+    );
   });
 
   test('a 2026-07-28 request gets no session id but keeps its conversation id', async ({
@@ -375,15 +552,18 @@ test.describe('Session tracing', () => {
         arguments: { slug: 'docs/reference/glossary' },
         _meta: { threadId },
       });
+      // A server failure, so the call leaves an error log in Sentry.
+      await client.callTool({
+        name: 'search_docs',
+        arguments: { query: 'fixture-500' },
+        _meta: { threadId },
+      });
     } finally {
       await client.close();
     }
 
     const response = await request.post('/mcp?category=docs', {
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
+      headers: MCP_HEADERS,
       data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
     });
     expect(response.headers()['mcp-session-id']).toBeUndefined();

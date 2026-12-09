@@ -1,7 +1,7 @@
 import { Context, Effect, Layer } from 'effect';
 import type { AuthenticatedAuthInfo } from '../transport/oauth-token';
 import { withMcpSession } from '../utils/mcp-session';
-import { withSdkCompatRiskLog } from '../utils/sdk-compat-risks';
+import { withProtocolVersionHeader } from '../utils/protocol-version-header';
 import { createAuthenticatedMcpHandler } from './authenticated-handler';
 import { createDocsOnlyMcpHandler } from './docs-only-handler';
 import type { McpRequestHandler } from './mcp-request';
@@ -10,12 +10,13 @@ import type { McpRequestHandler } from './mcp-request';
 // request's tool spans, which run on the MCP runtime and outlive it when the
 // response streams.
 const serve = (request: Request, handler: McpRequestHandler) =>
-  withSdkCompatRiskLog(request, withMcpSession(request, handler(request)));
+  withProtocolVersionHeader(request, withMcpSession(request, handler(request)));
 
 /**
  * The MCP servers a request is handed to once it is accepted, built per
- * request with `mcp-handler`. A request's session id and SDK compatibility
- * risks are recorded around it.
+ * request with `mcp-handler`. A request's session id is recorded around it,
+ * and a 2026-07-28 request without `MCP-Protocol-Version` gets the header
+ * from its body.
  */
 export class McpHandlers extends Context.Service<
   McpHandlers,

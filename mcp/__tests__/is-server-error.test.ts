@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { NeonApiError, NeonClientError } from '@neon/sdk';
+import { NeonApiError, NeonClientError, NeonWaitTimeoutError } from '@neon/sdk';
 import { NeonDbError } from '@neondatabase/serverless';
 import { z } from 'zod';
-import {
-  InvalidArgumentError,
-  isServerError,
-  NotFoundError,
-} from '../server/errors';
+import { isServerError } from '../server/errors';
 
 function zodError() {
   const parsed = z.object({ sql: z.string() }).safeParse({});
@@ -22,11 +18,13 @@ describe('isServerError', () => {
         code: '42601',
       }),
     ],
-    ['invalid tool input', new InvalidArgumentError('bad slug')],
-    ['a missing resource', new NotFoundError('no such doc')],
     ['schema validation', zodError()],
     ['an SDK client error', new NeonClientError('no parent branch')],
     ['a Neon API 4xx', new NeonApiError('Not Found', { status: 404 })],
+    [
+      'operations still running when the wait ran out',
+      new NeonWaitTimeoutError('Timed out.', { timeoutMs: 1, operations: [] }),
+    ],
   ])('is false for %s', (_case, error) => {
     expect(isServerError(error)).toBe(false);
   });

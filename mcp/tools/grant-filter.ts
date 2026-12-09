@@ -1,6 +1,6 @@
 import { REDACTED_SECRET } from '@neon/tools';
+import { Result } from 'effect';
 import * as z from 'zod';
-import { InvalidArgumentError } from '../server/errors';
 import {
   SCOPE_CATEGORIES,
   type GrantContext,
@@ -46,6 +46,27 @@ export const PINNED_ROLE_WITHHELD_TOOLS: ReadonlySet<string> = new Set([
   'get_connection_string',
 ]);
 
+/**
+ * Tools only an unrestricted grant gets: every category, every project, no
+ * pinned role. call_api reaches any Neon API route, so a category, project,
+ * or role restriction cannot be enforced on it.
+ */
+export const UNRESTRICTED_GRANT_TOOLS: ReadonlySet<string> = new Set([
+  'call_api',
+]);
+
+export const isUnrestrictedGrant = ({
+  scopes,
+  projectId,
+  roleName,
+}: Pick<GrantContext, 'scopes' | 'projectId' | 'roleName'>): boolean => {
+  const everyCategory =
+    scopes === null ||
+    SCOPE_CATEGORIES.every((category) => scopes.includes(category));
+
+  return everyCategory && projectId === null && roleName === undefined;
+};
+
 export function filterToolsForGrant(
   tools: readonly NeonTool[],
   grant: GrantContext,
@@ -55,6 +76,12 @@ export function filterToolsForGrant(
   if (grant.roleName !== undefined) {
     filtered = filtered.filter(
       (tool) => !PINNED_ROLE_WITHHELD_TOOLS.has(tool.name),
+    );
+  }
+
+  if (!isUnrestrictedGrant(grant)) {
+    filtered = filtered.filter(
+      (tool) => !UNRESTRICTED_GRANT_TOOLS.has(tool.name),
     );
   }
   // Hosts can review and cache one schema independently of a user's grant.
@@ -237,31 +264,35 @@ function schemaHasProjectId(schema: NeonTool['inputSchema']): boolean {
   return schema instanceof z.ZodObject && 'project_id' in schema.shape;
 }
 
+/**
+ * The arguments with the grant's project filled in. Fails with the reason the
+ * `project_id` argument is invalid for this connection.
+ */
 export function injectProjectId(
   args: Record<string, unknown>,
   grant: GrantContext,
   tool?: Pick<NeonTool, 'projectScoped'> & {
     inputSchema?: NeonTool['inputSchema'];
   },
-): Record<string, unknown> {
-  if (tool && !tool.projectScoped) return args;
+): Result.Result<Record<string, unknown>, string> {
+  if (tool && !tool.projectScoped) return Result.succeed(args);
   if (tool?.inputSchema && !schemaHasProjectId(tool.inputSchema)) {
-    return args;
+    return Result.succeed(args);
   }
   if (!grant.projectId) {
     if (args.project_id === undefined && tool?.inputSchema) {
-      throw new InvalidArgumentError(
+      return Result.fail(
         'project_id is required because this connection is not scoped to a project. ' +
           'Pass the target project ID, for example one returned by list_projects.',
       );
     }
-    return args;
+    return Result.succeed(args);
   }
   if (args.project_id !== undefined && args.project_id !== grant.projectId) {
-    throw new InvalidArgumentError(
+    return Result.fail(
       `project_id "${String(args.project_id)}" does not match this connection's project "${grant.projectId}". ` +
         'Omit project_id to use that project. To work on another project, reconnect with access to it.',
     );
   }
-  return { ...args, project_id: grant.projectId };
+  return Result.succeed({ ...args, project_id: grant.projectId });
 }

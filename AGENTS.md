@@ -19,9 +19,17 @@ All commands should be run from the repository root. The project uses [pnpm](htt
 ```bash
 pnpm install
 
+# Create or update the OAuth tables in OAUTH_DATABASE_URL (environment or .env.local)
+pnpm db:migrate
+
 # Start the Next.js dev server (for the remote MCP server)
 pnpm dev
+
+# After editing mcp/oauth/schema.ts: write the migration, then review its SQL
+pnpm db:generate
 ```
+
+The server never runs DDL. The `mcpauth` tables come only from the Drizzle migrations in `mcp/oauth/migrations/`, which Vercel applies in the build (`vercel.json` `buildCommand`). A migration must keep the previous deployment working; the rules are in [CONTRIBUTING.md](CONTRIBUTING.md#oauth-database-schema).
 
 ### Formatting, Linting, and Type Checking
 
@@ -148,12 +156,12 @@ infrastructure.
 
 **E2E tests** use [Playwright](https://playwright.dev/) and live in `e2e/`. Configuration is in `playwright.config.ts`.
 
-- **Global setup** (`e2e/global-setup.ts`): Provisions an ephemeral Postgres database via [Instagres](https://instagres.com). The connection string is written to `.env.e2e` (gitignored) and passed to the Next.js dev server. It also starts the docs fixture server (see below).
+- **Global setup** (`e2e/global-setup.ts`): Provisions an ephemeral Postgres database via [Instagres](https://instagres.com) and runs the OAuth migrations on it (`ensureOauthDatabaseUrl` in `e2e/provision-oauth-db.ts`, which the Vitest suites share). The connection string is written to `.env.e2e` (gitignored) and passed to the Next.js dev server. It also starts the docs fixture server (see below). Vitest suites that use the real store get the database through `ensureTestOauthDatabase`, which connects as a role limited to reading and writing the `mcpauth` tables. It creates that role, `mcp_oauth_test_runtime`, on the test database's instance the first time, so the database URL's user needs `CREATEROLE` (Instagres and Neon owner roles have it); an `OAUTH_DATABASE_URL` exported in the shell takes precedence over `.env.e2e`.
 - **Docs fixture** (`e2e/docs-fixture.ts`): `search_docs`, `get_doc`, and `send_feedback` fetch server-side, so `request.route()` cannot intercept them, and a test calling them would otherwise depend on neon-agent, neon.com, and the feedback service being up — which merge-gating tests must not. Global setup serves canned site search responses (chosen by query), one page (`/docs/reference/glossary.md`), and a feedback endpoint on port `3101` (`E2E_DOCS_PORT` to change it, and it fails loudly if the port is taken). `playwright.config.ts` points the dev server's `NEON_SITE_SEARCH_URL`, `NEON_DOCS_BASE_URL`, and `NEON_FEEDBACK_URL` at it. Those URLs must be set in `webServer.env`, not in global setup: Playwright starts the web server as a plugin task, which runs **before** global setup, so anything global setup adds to `process.env` reaches the dev server too late.
 - **Sentry fixture** (`e2e/sentry-fixture.ts`): global setup also serves a Sentry ingestion stand-in on port `3102` (`E2E_SENTRY_PORT`), and `webServer.env` points `SENTRY_DSN` at it, so the suite's expected server errors never reach production Sentry. Tests read the spans and logs the server sent from `GET /items` (`e2e/session-tracing.spec.ts`).
 - **No secrets needed**: The e2e infrastructure is fully self-contained. Instagres databases expire after 72 hours; no explicit teardown is required.
 - **Reuse across runs**: If `.env.e2e` already exists, global-setup reuses it instead of re-provisioning. Delete the file to force a fresh database.
-- **CI**: `.github/workflows/pr.yml` runs `lint-build` (version sync, format, lint, knip, build) first. Then `test` (`pnpm test:ci`: unit, integration, MCP e2e) and `e2e-web` (`pnpm test:e2e:web`) run in parallel, then `e2e-live` (`pnpm test:e2e:live`) for same-repo PRs that are not from Dependabot. The required `lint-and-build` check passes only when all of them succeed; fork and Dependabot PRs skip `e2e-live`. Shared setup (JFrog npm mirror, Node, pnpm, install) is the local action `.github/actions/setup`.
+- **CI**: `.github/workflows/pr.yml` runs on pull requests, pushes to `main`, daily schedule, and manual dispatch: `lint-build` (version sync, format, lint, knip, build) runs first, then `test` (`pnpm test:ci`: unit, integration, MCP e2e) and `e2e-web` (`pnpm test:e2e:web`) run in parallel, then `e2e-live` (`pnpm test:e2e:live`) for `push`, `schedule`, `workflow_dispatch`, and same-repo non-Dependabot PRs. The required `lint-and-build` check passes only when all of them succeed; fork and Dependabot PRs skip `e2e-live`. `.github/workflows/prod-smoke.yml` runs `pnpm smoke:prod` (`scripts/prod-smoke.ts`) daily against `https://mcp.neon.tech`. Shared setup (JFrog npm mirror, Node, pnpm, install) is the local action `.github/actions/setup`.
 
 ## Architecture
 
@@ -181,22 +189,33 @@ infrastructure.
 
 3. **Remote Transport (`app/api/[transport]/route.ts`)**
    - The route file forwards to the Effect web handler in `lib/http/mcp-app.ts`; `lib/http/routes/mcp.ts` checks the origin and grant params, authenticates, and hands the request to the `McpHandlers` service (`mcp/server/mcp-handlers.ts`)
-   - `McpHandlers` builds one MCP server per request with `mcp-handler` 2.x (MCP 2026-07-28 plus stateless 2025-era compatibility): `mcp/server/authenticated-handler.ts` and `mcp/server/docs-only-handler.ts`
+   - `McpHandlers` builds one MCP server per request with `mcp-handler` 2.x on `@modelcontextprotocol/server` 2.4 (MCP 2026-07-28 plus stateless 2025-era compatibility): `mcp/server/authenticated-handler.ts` and `mcp/server/docs-only-handler.ts`
+   - The SDK rejects a 2026-07-28 request without `MCP-Protocol-Version` (SEP-2243), which some clients omit. `mcp/utils/protocol-version-header.ts` sets the header to `2026-07-28` when the body's `_meta` envelope names that version, before the SDK sees the request. Each fill marks the request's root span with `mcp.protocol_version_header.missing: true`, and a filled request the server then serves logs `MCP-Protocol-Version filled from the body` at `info` with its `method`, so Vercel runtime logs show whether clients still omit the header. A body that names another version, or none, is passed on unchanged. Remove the fill once that log line has stopped for several days in a row; Vercel keeps about two days of runtime logs, so check more than once. A 2025-era batch over 100 messages gets the SDK's 400.
    - Rejects untrusted `Origin` headers before docs-only or authenticated handling
 
 4. **OAuth System (`lib/oauth/` and `mcp/oauth/`)**
    - OAuth 2.0 server implementation for remote MCP authentication
    - Integrates with Neon's OAuth provider (UPSTREAM_OAUTH_HOST)
-   - Two client registration paths: Dynamic Client Registration (`/api/register`, client stored in KV) and Client ID Metadata Documents (an `https://` `client_id` resolved per request by `lib/oauth/client-id-metadata-document.ts`, nothing stored). `model.getClient` routes by the `https://` prefix; registered client IDs are generated server-side and never start with it. A document that declares `private_key_jwt` authenticates with a signed client assertion verified against its JWKS (`lib/oauth/client-assertion.ts`); `lib/oauth/client-credentials.ts` picks the method for token and revoke.
+   - Two client registration paths: Dynamic Client Registration (`/api/register`, client stored in KV; it keeps only the metadata fields in `STORED_METADATA` in `lib/http/routes/register.ts` and, of the request headers, only `x-read-only: true`, and refuses bodies over `MAX_BODY_SIZE` with 413) and Client ID Metadata Documents (an `https://` `client_id` resolved per request by `lib/oauth/client-id-metadata-document.ts`, nothing stored). `model.getClient` routes by the `https://` prefix; registered client IDs are generated server-side and never start with it. A document that declares `private_key_jwt` authenticates with a signed client assertion verified against its JWKS (`lib/oauth/client-assertion.ts`); `lib/oauth/client-credentials.ts` picks the method for token and revoke.
    - Token persistence using Keyv with Postgres backend
+   - Opaque MCP tokens (see below)
    - Cookie-based client approval tracking
 
 5. **Grant Context & Tool Filtering (`mcp/utils/grant-context.ts`, `mcp/tools/grant-filter.ts`)**
    - Fine-grained access control beyond plain read/write: per-category scopes (`projects`, `branches`, `endpoints`, `snapshots`, `schema`, `querying`, `neon_auth`, `data_api`, `observability`, `docs`, `functions`, `storage`, `realtime`) and optional project-scoping to a single `projectId`
    - Grant resolved from OAuth resource URI query params (authorize-time), OAuth token grant field (runtime), or direct MCP URL query params for API-key auth. Those URL params stay camelCase (`projectId`, `category`, `readonly`, `roleName`, `secrets`).
    - `secrets` (`mcp/utils/secrets.ts`) is stored on the grant like `roleName`: `all` or `none`, absent for the default `setup`. A request's `?secrets=` or `X-Neon-Secrets` can tighten any grant, OAuth included, never loosen it; `mcp/transport/auth.ts` applies that for both auth paths and rejects a malformed value before auth, and `lib/http/routes/list-tools.ts` does the same for the preview. Read-only connections use `none`. `invokeTool` passes the effective mode to `@neon/tools` as `secrets`, and `getFilteredTools` drops the tools `withheldUnderSecrets` names for it. A pinned role uses `none` for `list_postgres_roles` and `get_postgres_role` (`toolSecrets` in `grant-context.ts`).
+   - On an OAuth request, the URL's `readonly`, `projectId`, `category` and `roleName` and the `x-read-only` header also only tighten the token's grant (`narrowGrantToRequest` in `mcp/utils/url-grant.ts`). A `projectId` or `roleName` other than the authorized one is a conflict: the token's value stays, and the project tools or SQL tools it would affect fail with a reconnect message (`mcp/tools/grant-conflict.ts`).
    - `grant-filter.ts` filters `NEON_TOOLS` by scope category and hides project-agnostic tools in project-scoped mode. Project-aware published schemas keep `project_id` optional across grants; unscoped calls must supply it, while scoped calls can omit it or provide the matching grant ID. Injection precedes the original full handler schema validation.
    - Exposed publicly via `GET /api/list-tools` (stateless preview of tool visibility for a given grant)
+
+### Opaque MCP tokens
+
+`/api/token` issues its own access and refresh tokens (`nmcp_at_` and `nmcp_rt_` plus 256 random bits, `mcp/oauth/opaque-tokens.ts`), following the MCP spec on token audience validation and token passthrough. The upstream pair stays in the stored records: `upstreamAccessToken` on the token, `upstreamRefreshToken` on the refresh token, each keyed by the opaque token. `/callback` mints the opaque pair into the authorization code, so every redemption of one code saves and returns the same pair. An MCP request looks up its bearer and calls the Neon API with the stored upstream access token. A refresh sends the stored upstream refresh token upstream and returns a new opaque access token, with the upstream access token's lifetime. It returns a new opaque refresh token only when upstream rotated its own; otherwise the client keeps the one it has. An `nmcp_` bearer never reaches the API-key path: the Neon API has never seen one, so a failed store read answers 503 and a missing record 401.
+
+Records from builds that issued the upstream pair are keyed by the upstream token the client holds, with or without the upstream field. The bearer path, refresh, revoke, and cached refresh results all accept them. Such an access token is gone once it expires (one hour). Such a refresh token is replaced by an `nmcp_rt_` token at its next refresh that upstream rotates, which logs the warning `Moved an upstream refresh token onto opaque tokens` (it reaches Sentry Logs); one never presented again dies with the upstream refresh-token lifetime. Remove the fallbacks (the `upstreamAccessToken` default in `mcp/transport/oauth-token.ts`, `upstreamRefreshTokenOf` and `holdsUpstreamRefreshToken` in `mcp/oauth/kv-store.ts`) once that lifetime and the 7-day cached-result TTL have passed since the deploy and the log line has stopped. The redemption fallback that mints a pair for a code without one (`token-authorization-code.ts`) can go 10 minutes after the deploy, when every code saved before it has expired.
+
+Opaque tokens shipped in two deploys. The first accepted them and kept issuing the upstream pair; the second started issuing them. Rolling back from the second to the first keeps every opaque token working, and the first issues the upstream pair again. A build from before the first can't serve opaque records: it sends an `nmcp_at_` bearer to the Neon API as the key, so tool calls fail with a Neon 401 until the token expires (up to an hour), and the next refresh sends `nmcp_rt_` upstream, gets a 4xx, and deletes the records, so the user signs in again.
 
 ### Key Architectural Patterns
 
@@ -206,7 +225,7 @@ infrastructure.
 
 - **Stateless Design**: The server is designed for serverless deployment. Tools like migrations and query tuning create temporary branches but do NOT store state in memory. Instead, all context (branch IDs, migration SQL, etc.) is returned to the LLM, which passes it back to subsequent tool calls. This enables horizontal scaling on Vercel.
 
-- **Read-Only Mode** (`mcp/utils/read-only.ts`): Each `@neon/tools` tool states `metadata.readOnlySafe`. When the server runs in read-only mode, only tools marked as `readOnlySafe: true` are available, and the package refuses any other call made with `readOnly: true`. Read-only mode is determined by priority: `X-Neon-Read-Only` header > `x-read-only` header (legacy) > OAuth scope (only `read` scope = read-only) > default (false). The module also exports `SCOPE_DEFINITIONS` for human-readable scope labels and `hasWriteScope()` to check for write permissions.
+- **Read-Only Mode** (`mcp/utils/read-only.ts`): Each `@neon/tools` tool states `metadata.readOnlySafe`. When the server runs in read-only mode, only tools marked as `readOnlySafe: true` are available, and the package refuses any other call made with `readOnly: true`. With an API key, read-only mode is determined by priority: `readonly` query param > `x-read-only` header > default (false). With OAuth, the token's scope decides (only `read` scope = read-only), and `readonly=true` or `x-read-only: true` makes a write token read-only for that request. The module also exports `SCOPE_DEFINITIONS` for human-readable scope labels and `hasWriteScope()` to check for write permissions.
 
   A `readOnlySafe` tool that runs caller-supplied SQL must run exactly one caller-supplied statement, as a prepared query, in its own `READ ONLY` transaction, as `run_sql` does. `run_sql_transaction` is not `readOnlySafe` because its statements share one transaction, so a `COMMIT` or `SET TRANSACTION READ WRITE` statement can end the transaction or switch it to read-write.
 
@@ -221,9 +240,9 @@ infrastructure.
   - `idempotentHint`: Whether repeated calls produce the same result
   - `openWorldHint`: Whether the tool interacts with external systems
 
-- **Analytics & Observability**: Every tool call, resource access, and error is tracked through Segment analytics and Sentry. Each tool call gets one `tools/call <tool>` span (`mcp/sentry/tool-span.ts`) with OpenTelemetry MCP attributes; `tool_name` stays on it because existing Sentry dashboards query it. Only server failures (`isServerError` in `mcp/server/errors.ts`) mark it failed; agent mistakes set `error.type` only. Winston logs go to Sentry Logs too, so never log credentials, SQL, or request bodies. Effect routes (`lib/http/app.ts`) run with `SentryLayer` (`mcp/sentry/effect.ts`): their Effect spans nest under the request span, and unhandled failures reach Sentry through Effect's `ErrorReporter`.
+- **Analytics & Observability**: Every tool call, resource access, and error is tracked through Segment analytics and Sentry. Each tool call gets one `tools/call <tool>` span (`mcp/sentry/tool-span.ts`) with OpenTelemetry MCP attributes; `tool_name` stays on it because existing Sentry dashboards query it. Only server failures (`isServerError` in `mcp/server/errors.ts`) mark it failed; agent mistakes and Neon operations that end unsuccessfully or outlast the wait set `error.type` only. Every trace that ran a tool call or in which something failed on the server reaches Sentry, and `ROUTINE_TRACE_SAMPLE_RATE` of the rest (initialize, tools/list, OAuth, discovery, 401s), all without Next.js, `pg-pool.connect`, and analytics spans (`mcp/sentry/trace-filter.ts`). Winston `warn` and `error` lines go to Sentry Logs too, so never log credentials, SQL, or request bodies; `info` stays on the console. Effect routes (`lib/http/app.ts`) run with `SentryLayer` (`mcp/sentry/effect.ts`): their Effect spans nest under the request span, and unhandled failures reach Sentry through Effect's `ErrorReporter`.
 
-- **Session ids**: the route gives a 2025-era client an `Mcp-Session-Id` on its `initialize` response (`mcp/utils/mcp-session.ts`). It is telemetry only: nothing is stored under it and an unknown id is never rejected. Every span, error, and log of a request carries it as `mcp.session.id`, so one query in Sentry returns a connection's whole chain of calls. 2026-07-28 requests have no sessions; a client's `_meta.threadId` (Codex) lands on tool spans as `gen_ai.conversation.id`. Both ids live on the request's root span (`mcp/sentry/session.ts`), not on the Sentry isolation scope.
+- **Session ids**: the route gives a 2025-era client an `Mcp-Session-Id` on its `initialize` response (`mcp/utils/mcp-session.ts`). It is telemetry only: nothing is stored under it and an unknown id is never rejected. Every span, error, and log of a request carries it as `mcp.session.id`, so one query in Sentry returns a connection's chain of tool calls. 2026-07-28 requests have no sessions; a client's `_meta.threadId` (Codex) lands on tool spans as `gen_ai.conversation.id`. Both ids live on the request's root span (`mcp/sentry/session.ts`), not on the Sentry isolation scope.
 
 - **Sentry init**: `instrumentation.ts` initializes Sentry before Next.js serves any request. Importing `mcp/sentry/instrument` from a route instead runs `init` during that route's first request, which then runs on the default isolation scope; every later request on the instance clones what it wrote there, such as `setUser`. `dataCollection` in `mcp/sentry/instrument.ts` keeps request headers, bodies, cookies, and query strings out of Sentry, because the OAuth routes carry client secrets, refresh tokens, PKCE verifiers, and authorization codes there; `e2e/sentry-privacy.spec.ts` checks it.
 
@@ -264,7 +283,7 @@ normally provided through `.env.local`. Key variables:
 
 - `NEON_API_KEY`: Required only for opt-in live Neon E2E tests and local API-key smoke tests
 - `NEON_TEST_ORG_ID`: Dedicated disposable organization for live E2E tests; optional with an org-scoped key
-- `OAUTH_DATABASE_URL`: Required for remote MCP server with OAuth
+- `OAUTH_DATABASE_URL`: Required for remote MCP server with OAuth; run `pnpm db:migrate` against it before `pnpm dev`
 - `CLIENT_ID` / `CLIENT_SECRET`: OAuth client credentials
 
 **E2E test environment**: The e2e tests do not require any manual environment configuration. `e2e/global-setup.ts` provisions an ephemeral database, writing the connection string to `.env.e2e` (gitignored).
@@ -376,8 +395,7 @@ The remote MCP server (`mcp.neon.tech`) is deployed on Vercel's serverless infra
 - **Next.js App Router**: API routes handle MCP protocol and OAuth flow
 - **mcp-handler library**: Abstracts MCP protocol complexity for serverless environments
 - **Vercel Fluid Compute**: 800-second API route ceiling for long-running tool calls
-- **Postgres** (`OAUTH_DATABASE_URL`): token persistence and API-key caching via Keyv, OAuth transactions, and the cross-instance refresh-token lock (`mcp/oauth/refresh-lock.ts`)
-- **Upstash Redis** (`KV_URL`, transitional): the refresh-token lock also takes the Redis lock while `KV_URL` is set, so deployments from before the Postgres lock keep coordinating. Remove once no such deployment serves traffic.
+- **Postgres** (`OAUTH_DATABASE_URL`): token persistence and API-key caching via Keyv, OAuth transactions, and the cross-instance refresh-token lock (`mcp/oauth/refresh-lock.ts`). Schema in `mcp/oauth/schema.ts`, created by `pnpm db:migrate` during the Vercel build.
 
 ### API Endpoints
 
@@ -418,7 +436,6 @@ In addition to the top-level scopes, the server exposes **scope categories** via
 | `SERVER_HOST`                 | Server URL (falls back to `VERCEL_URL`) |
 | `UPSTREAM_OAUTH_HOST`         | Neon OAuth provider URL                 |
 | `CLIENT_ID` / `CLIENT_SECRET` | OAuth client credentials                |
-| `KV_URL`                      | Upstash Redis URL (transitional lock)   |
 | `OAUTH_DATABASE_URL`          | Postgres URL for token storage          |
 | `SENTRY_DSN`                  | Sentry error tracking DSN               |
 | `ANALYTICS_WRITE_KEY`         | Segment analytics write key             |

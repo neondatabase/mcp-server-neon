@@ -1,0 +1,394 @@
+{
+  "api_keys": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "api_keys_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "api_keys_pkey",
+        "def": "CREATE UNIQUE INDEX api_keys_pkey ON mcpauth.api_keys USING btree (key)"
+      }
+    ]
+  },
+  "auth_transactions": {
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "browser_secret_hash",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "request",
+        "type": "jsonb",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "consent_mode",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "ceiling",
+        "type": "jsonb",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "default_read_only",
+        "type": "boolean",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "resource_grant",
+        "type": "jsonb",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "resource_read_only_hard",
+        "type": "boolean",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "approved_grant",
+        "type": "jsonb",
+        "notNull": false,
+        "default": null
+      },
+      {
+        "name": "approved_scopes",
+        "type": "jsonb",
+        "notNull": false,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "default": "now()"
+      }
+    ],
+    "constraints": [
+      {
+        "name": "auth_transactions_consent_mode_check",
+        "def": "CHECK ((consent_mode = ANY (ARRAY['confirmation'::text, 'editable'::text])))"
+      },
+      {
+        "name": "auth_transactions_pkey",
+        "def": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "auth_transactions_status_check",
+        "def": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text])))"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "auth_transactions_expires_at",
+        "def": "CREATE INDEX auth_transactions_expires_at ON mcpauth.auth_transactions USING btree (expires_at)"
+      },
+      {
+        "name": "auth_transactions_pkey",
+        "def": "CREATE UNIQUE INDEX auth_transactions_pkey ON mcpauth.auth_transactions USING btree (id)"
+      }
+    ]
+  },
+  "authorization_codes": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "authorization_codes_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "authorization_codes_pkey",
+        "def": "CREATE UNIQUE INDEX authorization_codes_pkey ON mcpauth.authorization_codes USING btree (key)"
+      }
+    ]
+  },
+  "client_register_headers": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "client_register_headers_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "client_register_headers_pkey",
+        "def": "CREATE UNIQUE INDEX client_register_headers_pkey ON mcpauth.client_register_headers USING btree (key)"
+      }
+    ]
+  },
+  "clients": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "clients_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "clients_pkey",
+        "def": "CREATE UNIQUE INDEX clients_pkey ON mcpauth.clients USING btree (key)"
+      }
+    ]
+  },
+  "refresh_failures": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "refresh_failures_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "refresh_failures_pkey",
+        "def": "CREATE UNIQUE INDEX refresh_failures_pkey ON mcpauth.refresh_failures USING btree (key)"
+      }
+    ]
+  },
+  "refresh_locks": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "refresh_locks_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "refresh_locks_pkey",
+        "def": "CREATE UNIQUE INDEX refresh_locks_pkey ON mcpauth.refresh_locks USING btree (key)"
+      }
+    ]
+  },
+  "refresh_results": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "refresh_results_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "refresh_results_pkey",
+        "def": "CREATE UNIQUE INDEX refresh_results_pkey ON mcpauth.refresh_results USING btree (key)"
+      }
+    ]
+  },
+  "refresh_tokens": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "refresh_tokens_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "refresh_tokens_pkey",
+        "def": "CREATE UNIQUE INDEX refresh_tokens_pkey ON mcpauth.refresh_tokens USING btree (key)"
+      }
+    ]
+  },
+  "refresh_transient": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "refresh_transient_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "refresh_transient_pkey",
+        "def": "CREATE UNIQUE INDEX refresh_transient_pkey ON mcpauth.refresh_transient USING btree (key)"
+      }
+    ]
+  },
+  "tokens": {
+    "columns": [
+      {
+        "name": "key",
+        "type": "character varying(255)",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "notNull": false,
+        "default": null
+      }
+    ],
+    "constraints": [
+      {
+        "name": "tokens_pkey",
+        "def": "PRIMARY KEY (key)"
+      }
+    ],
+    "indexes": [
+      {
+        "name": "tokens_pkey",
+        "def": "CREATE UNIQUE INDEX tokens_pkey ON mcpauth.tokens USING btree (key)"
+      }
+    ]
+  }
+}

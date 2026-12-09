@@ -1,6 +1,7 @@
 import { Clock, Effect } from 'effect';
 import type { Client, Token } from 'oauth2-server';
 import type { UpstreamOAuthFailed } from '../../lib/oauth/upstream-oauth-failed';
+import { upstreamRefreshTokenOf } from './kv-store';
 import type { RefreshToken } from './kv-store';
 import { OAuthStore } from './oauth-store';
 import { RefreshFailed } from './refresh-failed';
@@ -101,7 +102,7 @@ const upstreamUnavailable = Effect.fnUntraced(function* (input: {
  */
 export const exchange = (rotation: Rotation) =>
   exchangeRefreshTokenUpstream({
-    refreshToken: rotation.record.refreshToken,
+    refreshToken: upstreamRefreshTokenOf(rotation.record),
     clientId: rotation.client.id,
   }).pipe(
     Effect.catchTags({

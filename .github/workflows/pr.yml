@@ -4,6 +4,12 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,6 +39,14 @@ jobs:
         run: pnpm lint
       - name: Check unused code and dependencies
         run: pnpm knip
+      - name: Check the OAuth migrations match mcp/oauth/schema.ts
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain -- mcp/oauth/migrations)" ]; then
+            git status --porcelain -- mcp/oauth/migrations
+            echo "::error::mcp/oauth/schema.ts changed without a migration. Run pnpm db:generate and commit the result."
+            exit 1
+          fi
       - name: Build
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -74,8 +88,9 @@ jobs:
 
   e2e-live:
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
     needs: [test, e2e-web]
     permissions:
       contents: read
@@ -115,7 +130,7 @@ jobs:
           TEST: ${{ needs.test.result }}
           E2E_WEB: ${{ needs.e2e-web.result }}
           E2E_LIVE: ${{ needs.e2e-live.result }}
-          LIVE_REQUIRED: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+          LIVE_REQUIRED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
         run: |
           echo "lint-build=$LINT_BUILD test=$TEST e2e-web=$E2E_WEB e2e-live=$E2E_LIVE live-required=$LIVE_REQUIRED"
           for r in "$LINT_BUILD" "$TEST" "$E2E_WEB"; do

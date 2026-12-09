@@ -5,8 +5,8 @@ import { OAuthStore } from './oauth-store';
 import { invalidRefreshGrant, withRefreshSpan } from './refresh-failed';
 import type { ReleaseHint } from './refresh-lock-service';
 import type { RotationOutcome } from './refresh-result';
+import { rotateWithinCutoff } from './refresh-cutoff';
 import { RefreshRotations } from './refresh-rotations';
-import { rotateUpstream } from './refresh-rotate';
 import { cachedToResponse } from './refresh-token-result';
 
 type Refresh = {
@@ -154,8 +154,9 @@ const storedPair = Effect.fnUntraced(function* (input: {
 });
 
 /**
- * The lock holder's refresh of `refreshToken` for `client`. From the moment
- * the token is sent upstream the rest runs uninterruptibly.
+ * The lock holder's refresh of `refreshToken` for `client`. Once the token is
+ * sent upstream the rotation runs to its end, even when the client is
+ * answered first.
  */
 export const executeRefresh = (input: Refresh) =>
   Effect.gen(function* () {
@@ -173,5 +174,5 @@ export const executeRefresh = (input: Refresh) =>
 
     const pair = yield* storedPair({ refreshToken, client });
 
-    return yield* Effect.uninterruptible(rotateUpstream({ ...input, ...pair }));
+    return yield* rotateWithinCutoff({ ...input, ...pair });
   }).pipe(withRefreshSpan('RefreshToken.execute'));

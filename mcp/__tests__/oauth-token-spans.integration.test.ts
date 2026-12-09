@@ -6,16 +6,13 @@
  * Sentry events each answer leaves, and that a client disconnect after the
  * upstream exchange started still persists the rotated pair.
  */
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { createServer } from 'node:https';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { flush, httpIntegration, init, startSpan } from '@sentry/node';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { selfSignedCertificate } from './helpers/self-signed-certificate';
 
 process.env.E2E_SENTRY_PORT = '3117';
 
@@ -23,23 +20,26 @@ process.env.E2E_SENTRY_PORT = '3117';
 // openid-client refuses a plain-HTTP issuer.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
-process.env.CLIENT_ID = 'token-spans-upstream-client';
+const UPSTREAM_CLIENT = {
+  id: 'token-spans-upstream-client',
+  secret: 'token-spans-upstream-secret',
+};
 
-process.env.CLIENT_SECRET = 'token-spans-upstream-secret';
+process.env.CLIENT_ID = UPSTREAM_CLIENT.id;
 
-delete process.env.KV_URL;
-
-delete process.env.REDIS_URL;
+process.env.CLIENT_SECRET = UPSTREAM_CLIENT.secret;
 
 type UpstreamAnswer = { readonly status: number; readonly body: object };
 
 type Upstream = {
   readonly received: string[];
+  readonly clients: { id: string | null; secret: string | null }[];
   answer: () => Promise<UpstreamAnswer>;
 };
 
 const upstream: Upstream = {
   received: [],
+  clients: [],
   answer: async () => rotated(),
 };
 
@@ -53,42 +53,15 @@ const rotated = (): UpstreamAnswer => ({
   },
 });
 
-const certificate = async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'token-spans-'));
-  const key = path.join(dir, 'key.pem');
-  const cert = path.join(dir, 'cert.pem');
-
-  const openssl = spawn(
-    'openssl',
-    [
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-keyout',
-      key,
-      '-out',
-      cert,
-      '-days',
-      '1',
-      '-subj',
-      '/CN=127.0.0.1',
-    ],
-    { stdio: 'ignore' },
-  );
-
-  await once(openssl, 'exit');
-
-  const pair = { key: await readFile(key), cert: await readFile(cert) };
-
-  await rm(dir, { recursive: true, force: true });
-
-  return pair;
-};
-
-const answerToken = async (refreshToken: string, response: ServerResponse) => {
-  upstream.received.push(refreshToken);
+const answerToken = async (
+  params: URLSearchParams,
+  response: ServerResponse,
+) => {
+  upstream.received.push(params.get('refresh_token') ?? '');
+  upstream.clients.push({
+    id: params.get('client_id'),
+    secret: params.get('client_secret'),
+  });
 
   const { status, body } = await upstream.answer();
 
@@ -96,37 +69,38 @@ const answerToken = async (refreshToken: string, response: ServerResponse) => {
   response.end(JSON.stringify(body));
 };
 
-const hydra = createServer(await certificate(), (request, response) => {
-  const chunks: Buffer[] = [];
+const hydra = createServer(
+  await selfSignedCertificate(),
+  (request, response) => {
+    const chunks: Buffer[] = [];
 
-  request.on('data', (chunk: Buffer) => {
-    chunks.push(chunk);
-  });
-  request.on('end', () => {
-    const issuer = `https://127.0.0.1:${hydraPort()}`;
+    request.on('data', (chunk: Buffer) => {
+      chunks.push(chunk);
+    });
+    request.on('end', () => {
+      const issuer = `https://127.0.0.1:${hydraPort()}`;
 
-    if (request.url === '/.well-known/openid-configuration') {
-      response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(
-        JSON.stringify({
-          issuer,
-          authorization_endpoint: `${issuer}/oauth2/auth`,
-          token_endpoint: `${issuer}/oauth2/token`,
-          response_types_supported: ['code'],
-        }),
+      if (request.url === '/.well-known/openid-configuration') {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            issuer,
+            authorization_endpoint: `${issuer}/oauth2/auth`,
+            token_endpoint: `${issuer}/oauth2/token`,
+            response_types_supported: ['code'],
+          }),
+        );
+
+        return;
+      }
+
+      void answerToken(
+        new URLSearchParams(Buffer.concat(chunks).toString('utf8')),
+        response,
       );
-
-      return;
-    }
-
-    const refreshToken =
-      new URLSearchParams(Buffer.concat(chunks).toString('utf8')).get(
-        'refresh_token',
-      ) ?? '';
-
-    void answerToken(refreshToken, response);
-  });
-});
+    });
+  },
+);
 
 hydra.listen(0, '127.0.0.1');
 
@@ -179,6 +153,12 @@ const TokenPair = z.object({
   refresh_token: z.string(),
   token_type: z.literal('bearer'),
   expires_in: z.number(),
+});
+
+const CachedPair = z.object({
+  clientId: z.string(),
+  accessToken: z.string(),
+  refreshToken: z.string(),
 });
 
 const items = async (type: string) => {
@@ -282,6 +262,7 @@ const refresh = async (refreshToken: string) => {
 describe('POST /api/token spans and Sentry events', () => {
   beforeEach(() => {
     upstream.received.length = 0;
+    upstream.clients.length = 0;
     upstream.answer = async () => rotated();
   });
 
@@ -294,19 +275,25 @@ describe('POST /api/token spans and Sentry events', () => {
   it('rotates a refresh token with ok spans and the resolved client on the route span', async () => {
     const refreshToken = await seedRefreshToken();
     const eventsBefore = await errorEventCount();
+    const answer = rotated();
+
+    upstream.answer = async () => answer;
 
     const { response, name } = await refresh(refreshToken);
 
     expect(response.status).toBe(200);
 
     const pair = TokenPair.parse(await response.json());
+    const upstreamPair = TokenPair.parse({ ...answer.body, expires_in: 3600 });
 
     expect(upstream.received).toStrictEqual([refreshToken]);
+    expect(upstream.clients).toStrictEqual([UPSTREAM_CLIENT]);
     await expect(
       model.getRefreshToken(pair.refresh_token),
     ).resolves.toStrictEqual({
       refreshToken: pair.refresh_token,
       accessToken: pair.access_token,
+      upstreamRefreshToken: upstreamPair.refresh_token,
     });
     await expect(model.getRefreshToken(refreshToken)).resolves.toBeUndefined();
 
@@ -463,26 +450,31 @@ describe('POST /api/token spans and Sentry events', () => {
     release.resolve(undefined);
     await pending;
 
-    const issued = TokenPair.parse({
+    const upstreamPair = TokenPair.parse({
       ...answer.body,
       expires_in: 3600,
     });
 
     await vi.waitFor(
       async () => {
+        const cached = CachedPair.parse(
+          await model.getRefreshResult(refreshToken),
+        );
+
         await expect(
-          model.getRefreshToken(issued.refresh_token),
+          model.getRefreshToken(cached.refreshToken),
         ).resolves.toStrictEqual({
-          refreshToken: issued.refresh_token,
-          accessToken: issued.access_token,
+          refreshToken: cached.refreshToken,
+          accessToken: cached.accessToken,
+          upstreamRefreshToken: upstreamPair.refresh_token,
         });
       },
       { timeout: 10_000 },
     );
-    await expect(model.getRefreshResult(refreshToken)).resolves.toMatchObject({
-      clientId: client.id,
-      refreshToken: issued.refresh_token,
-    });
+
+    const issued = CachedPair.parse(await model.getRefreshResult(refreshToken));
+
+    expect(issued.clientId).toBe(client.id);
     await expect(model.getRefreshToken(refreshToken)).resolves.toBeUndefined();
 
     // The client that never saw the answer retries with the old token and
@@ -490,7 +482,7 @@ describe('POST /api/token spans and Sentry events', () => {
     const retry = await refresh(refreshToken);
     const replayed = TokenPair.parse(await retry.response.json());
 
-    expect(replayed.refresh_token).toBe(issued.refresh_token);
+    expect(replayed.refresh_token).toBe(issued.refreshToken);
     expect(upstream.received).toStrictEqual([refreshToken]);
   }, 30_000);
 });

@@ -32,6 +32,7 @@ const CUSTOM_READ_ONLY_TOOLS = [
   'list_slow_queries',
   'run_sql',
   'search',
+  'search_api',
   'search_docs',
   'send_feedback',
 ];
@@ -109,7 +110,7 @@ describe('NEON_TOOLS definitions', () => {
   });
 
   it('marks private Neon operations closed-world and public-capable ones open-world', () => {
-    expect(NEON_TOOLS).toHaveLength(141);
+    expect(NEON_TOOLS).toHaveLength(143);
     const generated = NEON_TOOLS.filter((tool) => tool.kind === 'generated');
     expect(generated).toHaveLength(120);
     expect(
@@ -117,10 +118,12 @@ describe('NEON_TOOLS definitions', () => {
         .map((tool) => tool.name)
         .sort(),
     ).toEqual([
+      'call_api',
       'create_storage_bucket',
       'get_doc',
       'list_incidents',
       'provision_neon_data_api',
+      'search_api',
       'search_docs',
       'send_auth_test_email',
       'send_feedback',
@@ -514,7 +517,7 @@ describe('generated tool interface', () => {
   it('keeps deploy_function zip and first-deployment constraints', () => {
     const { description } = byName('deploy_function');
     expect(description).toContain('zip');
-    expect(description).toContain('first deployment');
+    expect(description).toContain('the first needs zip');
   });
 
   it('exposes functions custom-domain tools under the functions category', () => {

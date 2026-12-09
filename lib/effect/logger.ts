@@ -25,8 +25,9 @@ const WINSTON_LEVELS: Record<
 
 /**
  * Effect logs go to the winston logger's level methods, so they keep its
- * console format and reach Sentry Logs with the request's session attributes
- * like every other log, and tests observe them where they observe the rest.
+ * console format and, from warn up, reach Sentry Logs with the request's
+ * session attributes like every other log, and tests observe them where they
+ * observe the rest.
  * Log annotations become the winston metadata, and a logged cause its
  * `cause` field. Winston's `LOG_LEVEL` decides what is printed, so Effect
  * passes every level through.

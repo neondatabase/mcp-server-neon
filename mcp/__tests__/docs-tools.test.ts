@@ -105,7 +105,8 @@ describe('get_doc handler', () => {
     'https://evil.com/malicious',
     '/etc/passwd',
     '//evil.com/malicious',
-  ])('rejects the slug %s as a client error before fetching', async (slug) => {
+    'docs/introduction\0',
+  ])('rejects the slug %j as a client error before fetching', async (slug) => {
     await expect(
       runToolHandler(NEON_HANDLERS.get_doc({ params: { slug } })),
     ).rejects.toThrow(NeonClientError);

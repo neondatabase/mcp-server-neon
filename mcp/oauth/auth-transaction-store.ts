@@ -69,53 +69,6 @@ function transactionFromRow(row: unknown): AuthTransaction | undefined {
   });
 }
 
-let schemaPromise: Promise<void> | undefined;
-
-async function runEnsureSchema(connectionString: string): Promise<void> {
-  const sql = sqlFor(connectionString);
-  await sql.transaction([
-    sql`SELECT pg_advisory_xact_lock(872334901)`,
-    sql`CREATE SCHEMA IF NOT EXISTS mcpauth`,
-    sql`
-      CREATE TABLE IF NOT EXISTS mcpauth.auth_transactions (
-        id TEXT PRIMARY KEY,
-        browser_secret_hash TEXT NOT NULL,
-        expires_at TIMESTAMPTZ NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('pending', 'approved')),
-        request JSONB NOT NULL,
-        consent_mode TEXT NOT NULL CHECK (consent_mode IN ('confirmation', 'editable')),
-        ceiling JSONB NOT NULL,
-        default_read_only BOOLEAN NOT NULL,
-        resource_grant JSONB NOT NULL,
-        resource_read_only_hard BOOLEAN NOT NULL,
-        approved_grant JSONB,
-        approved_scopes JSONB,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `,
-    sql`
-      CREATE INDEX IF NOT EXISTS auth_transactions_expires_at
-      ON mcpauth.auth_transactions (expires_at)
-    `,
-  ]);
-}
-
-async function ensureSchema(connectionString: string): Promise<void> {
-  schemaPromise ??= runEnsureSchema(connectionString);
-  try {
-    await schemaPromise;
-  } catch (err) {
-    schemaPromise = undefined;
-    throw err;
-  }
-}
-
-export async function ensureAuthTransactionSchema(
-  connectionString: string,
-): Promise<void> {
-  await ensureSchema(connectionString);
-}
-
 async function cleanupExpired(connectionString: string): Promise<void> {
   const sql = sqlFor(connectionString);
   await sql`
@@ -125,27 +78,19 @@ async function cleanupExpired(connectionString: string): Promise<void> {
 }
 
 export function createAuthTransactionStore(connectionString: string) {
-  // `op` names the call; the AuthTransactions service retries connect
-  // failures under it.
-  const query = async <T>(_op: string, fn: () => Promise<T>): Promise<T> => {
-    await ensureSchema(connectionString);
-    return fn();
-  };
-
   return {
     createPending: async (
       input: CreatePendingInput,
     ): Promise<CreatedPendingTransaction> => {
-      return query('authTx.createPending', async () => {
-        await cleanupExpired(connectionString);
-        const sql = sqlFor(connectionString);
-        const id = createAuthTransactionId();
-        const browserSecret = createBrowserSecret();
-        const browserSecretHash = hashBrowserSecret(
-          browserBindingKey(browserSecret, input.hostPrefixedCookie),
-        );
-        const expiresAt = new Date(Date.now() + AUTH_TRANSACTION_TTL_MS);
-        const rows = await sql`
+      await cleanupExpired(connectionString);
+      const sql = sqlFor(connectionString);
+      const id = createAuthTransactionId();
+      const browserSecret = createBrowserSecret();
+      const browserSecretHash = hashBrowserSecret(
+        browserBindingKey(browserSecret, input.hostPrefixedCookie),
+      );
+      const expiresAt = new Date(Date.now() + AUTH_TRANSACTION_TTL_MS);
+      const rows = await sql`
           INSERT INTO mcpauth.auth_transactions (
             id,
             browser_secret_hash,
@@ -172,12 +117,11 @@ export function createAuthTransactionStore(connectionString: string) {
           )
           RETURNING *
         `;
-        const transaction = transactionFromRow(rows[0]);
-        if (!transaction || transaction.status !== 'pending') {
-          throw new Error('Failed to persist authorization transaction');
-        }
-        return { transaction, browserSecret };
-      });
+      const transaction = transactionFromRow(rows[0]);
+      if (!transaction || transaction.status !== 'pending') {
+        throw new Error('Failed to persist authorization transaction');
+      }
+      return { transaction, browserSecret };
     },
 
     getPending: async (
@@ -187,22 +131,20 @@ export function createAuthTransactionStore(connectionString: string) {
       if (!isAuthTransactionId(id)) {
         return undefined;
       }
-      return query('authTx.getPending', async () => {
-        const sql = sqlFor(connectionString);
-        const hash = hashBrowserSecret(browserSecret);
-        const rows = await sql`
+      const sql = sqlFor(connectionString);
+      const hash = hashBrowserSecret(browserSecret);
+      const rows = await sql`
           SELECT * FROM mcpauth.auth_transactions
           WHERE id = ${id}
             AND browser_secret_hash = ${hash}
             AND status = 'pending'
             AND expires_at > now()
         `;
-        const transaction = transactionFromRow(rows[0]);
-        if (!transaction || transaction.status !== 'pending') {
-          return undefined;
-        }
-        return transaction;
-      });
+      const transaction = transactionFromRow(rows[0]);
+      if (!transaction || transaction.status !== 'pending') {
+        return undefined;
+      }
+      return transaction;
     },
 
     approvePending: async ({
@@ -219,10 +161,9 @@ export function createAuthTransactionStore(connectionString: string) {
       if (!isAuthTransactionId(id)) {
         return undefined;
       }
-      return query('authTx.approvePending', async () => {
-        const sql = sqlFor(connectionString);
-        const hash = hashBrowserSecret(browserSecret);
-        const rows = await sql`
+      const sql = sqlFor(connectionString);
+      const hash = hashBrowserSecret(browserSecret);
+      const rows = await sql`
           WITH updated AS (
             UPDATE mcpauth.auth_transactions
             SET
@@ -247,12 +188,11 @@ export function createAuthTransactionStore(connectionString: string) {
             AND approved_scopes = ${JSON.stringify(approvedScopes)}::jsonb
           LIMIT 1
         `;
-        const transaction = transactionFromRow(rows[0]);
-        if (!transaction || transaction.status !== 'approved') {
-          return undefined;
-        }
-        return transaction;
-      });
+      const transaction = transactionFromRow(rows[0]);
+      if (!transaction || transaction.status !== 'approved') {
+        return undefined;
+      }
+      return transaction;
     },
 
     consumeApproved: async (
@@ -262,10 +202,9 @@ export function createAuthTransactionStore(connectionString: string) {
       if (!isAuthTransactionId(id)) {
         return undefined;
       }
-      return query('authTx.consumeApproved', async () => {
-        const sql = sqlFor(connectionString);
-        const hash = hashBrowserSecret(browserSecret);
-        const rows = await sql`
+      const sql = sqlFor(connectionString);
+      const hash = hashBrowserSecret(browserSecret);
+      const rows = await sql`
           DELETE FROM mcpauth.auth_transactions
           WHERE id = ${id}
             AND browser_secret_hash = ${hash}
@@ -273,12 +212,11 @@ export function createAuthTransactionStore(connectionString: string) {
             AND expires_at > now()
           RETURNING *
         `;
-        const transaction = transactionFromRow(rows[0]);
-        if (!transaction || transaction.status !== 'approved') {
-          return undefined;
-        }
-        return transaction;
-      });
+      const transaction = transactionFromRow(rows[0]);
+      if (!transaction || transaction.status !== 'approved') {
+        return undefined;
+      }
+      return transaction;
     },
 
     consumePending: async (
@@ -288,10 +226,9 @@ export function createAuthTransactionStore(connectionString: string) {
       if (!isAuthTransactionId(id)) {
         return undefined;
       }
-      return query('authTx.consumePending', async () => {
-        const sql = sqlFor(connectionString);
-        const hash = hashBrowserSecret(browserSecret);
-        const rows = await sql`
+      const sql = sqlFor(connectionString);
+      const hash = hashBrowserSecret(browserSecret);
+      const rows = await sql`
           DELETE FROM mcpauth.auth_transactions
           WHERE id = ${id}
             AND browser_secret_hash = ${hash}
@@ -299,27 +236,24 @@ export function createAuthTransactionStore(connectionString: string) {
             AND expires_at > now()
           RETURNING *
         `;
-        const transaction = transactionFromRow(rows[0]);
-        if (!transaction || transaction.status !== 'pending') {
-          return undefined;
-        }
-        return transaction;
-      });
+      const transaction = transactionFromRow(rows[0]);
+      if (!transaction || transaction.status !== 'pending') {
+        return undefined;
+      }
+      return transaction;
     },
 
     getById: async (id: string): Promise<AuthTransaction | undefined> => {
       if (!isAuthTransactionId(id)) {
         return undefined;
       }
-      return query('authTx.getById', async () => {
-        const sql = sqlFor(connectionString);
-        const rows = await sql`
+      const sql = sqlFor(connectionString);
+      const rows = await sql`
           SELECT * FROM mcpauth.auth_transactions
           WHERE id = ${id}
             AND expires_at > now()
         `;
-        return transactionFromRow(rows[0]);
-      });
+      return transactionFromRow(rows[0]);
     },
 
     consumeBound: async (
@@ -329,18 +263,16 @@ export function createAuthTransactionStore(connectionString: string) {
       if (!isAuthTransactionId(id)) {
         return undefined;
       }
-      return query('authTx.consumeBound', async () => {
-        const sql = sqlFor(connectionString);
-        const hash = hashBrowserSecret(browserSecret);
-        const rows = await sql`
+      const sql = sqlFor(connectionString);
+      const hash = hashBrowserSecret(browserSecret);
+      const rows = await sql`
           DELETE FROM mcpauth.auth_transactions
           WHERE id = ${id}
             AND browser_secret_hash = ${hash}
             AND expires_at > now()
           RETURNING *
         `;
-        return transactionFromRow(rows[0]);
-      });
+      return transactionFromRow(rows[0]);
     },
   };
 }

@@ -5,6 +5,7 @@ import {
 } from '@neon/tools';
 import {
   NEON_API_HOST,
+  NEON_API_SPEC_URL,
   NEON_DOCS_BASE_URL,
   NEON_FEEDBACK_URL,
   NEON_SITE_SEARCH_URL,
@@ -41,9 +42,9 @@ const OAUTH_PROVIDER_DESCRIPTIONS: Partial<Record<ToolId, string>> = {
   'auth.oauthProviders.list':
     "Lists the social login providers (Google, GitHub, Microsoft, Vercel, Apple, Discord) of a branch's Neon Auth. For Neon Auth as an OAuth server, use get_auth_oauth_server.",
   'auth.oauthProviders.add':
-    "Adds a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) to a branch's Neon Auth. Microsoft, Apple, and Discord have no shared app, so they need your own `client_id` and `client_secret`. Apple and Discord work only on Better Auth projects, not legacy Stack Auth. For Apple, `client_id` is the Services ID, `client_secret` is the `.p8` private key, and `apple_team_id` and `apple_key_id` are required. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
+    "Adds a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) to a branch's Neon Auth. Only Google can use Neon's shared credentials (omit `client_id` and `client_secret`), and only for development and pre-production testing; every other provider, and Google in production, needs your own `client_id` and `client_secret`. Apple and Discord work only on Better Auth projects, not legacy Stack Auth. For Apple, `client_id` is the Services ID, `client_secret` is the `.p8` private key, and `apple_team_id` and `apple_key_id` are required. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
   'auth.oauthProviders.update':
-    "Updates a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) on a branch's Neon Auth. For Apple, a new `client_secret` (`.p8` key) must be sent with its `apple_key_id`. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
+    "Updates a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) on a branch's Neon Auth. Neon Auth starts with Google on Neon's shared credentials, which are for development and pre-production testing only; sending your own `client_id` and `client_secret` replaces them; production needs your own. For Apple, a new `client_secret` (`.p8` key) must be sent with its `apple_key_id`. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
   'auth.oauthProviders.delete':
     "Deletes a social login provider (Google, GitHub, Microsoft, Vercel, Apple, Discord) from a branch's Neon Auth. For Neon Auth as an OAuth server, use update_auth_oauth_server.",
 };
@@ -83,6 +84,7 @@ export const NEON_PACKAGE_TOOLS = createNeonTools({
   descriptions: withMcpNotes,
   siteSearchUrl: NEON_SITE_SEARCH_URL,
   docsBaseUrl: NEON_DOCS_BASE_URL,
+  apiSpecUrl: NEON_API_SPEC_URL,
   feedbackUrl: NEON_FEEDBACK_URL,
   feedbackSource: 'neon_mcp',
 });

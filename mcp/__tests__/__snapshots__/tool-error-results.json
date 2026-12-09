@@ -282,7 +282,7 @@
             },
             {
               "type": "text",
-              "text": "[HTTP 403] This feature is not available on your plan (reason: plan_limit)"
+              "text": "[HTTP 403] This feature is not available on your plan (reason: plan_limit)\nRequest ID: req-403"
             }
           ],
           "isError": true,
@@ -312,7 +312,97 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonApiError: internal server error\nHTTP status: 500\nRequest ID: req-500"
+              "text": "NeonApiError: internal server error\nHTTP status: 500\nRequest ID: req-500\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC\n\nThe Neon API failed on its side while running describe_project. describe_project only reads, so call it again in a moment. If it keeps failing, call list_incidents to see whether Neon has an open incident."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonApiError"
+    }
+  },
+  "Cloudflare 524": {
+    "tool": "describe_project",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-edge-timeout"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonApiError: Neon API request failed with status 524.\nHTTP status: 524\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC\n\nThe Neon API failed on its side while running describe_project. describe_project only reads, so call it again in a moment. If it keeps failing, call list_incidents to see whether Neon has an open incident."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonApiError"
+    }
+  },
+  "Neon API 502 on a tool that changes resources": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-bad-gateway"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonApiError: Neon API request failed with status 502.\nHTTP status: 502\nCloudflare Ray ID: 8f1d2c3b4a596877-SJC\n\nThe Neon API failed on its side while running create_branch. create_branch may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again. If it keeps failing, call list_incidents to see whether Neon has an open incident."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonApiError"
+    }
+  },
+  "Neon API 503 polling the operation of a create that went through": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-unavailable"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonApiError: service unavailable\nHTTP status: 503\nRequest ID: req-503\n\nThe Neon API failed on its side while running create_branch. create_branch may have taken effect, so check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again. If it keeps failing, call list_incidents to see whether Neon has an open incident."
             }
           ],
           "isError": true,
@@ -342,7 +432,7 @@
           "content": [
             {
               "type": "text",
-              "text": "NeonNetworkError: Network error: no response received from the Neon API (UND_ERR_SOCKET)."
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (UND_ERR_SOCKET).\n\ndescribe_project got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment."
             }
           ],
           "isError": true,
@@ -357,6 +447,96 @@
     "toolSpan": {
       "status": "internal_error",
       "errorType": "NeonNetworkError"
+    }
+  },
+  "Neon API resets the connection": {
+    "tool": "describe_project",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-reset"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (ECONNRESET).\n\ndescribe_project got no response, and the Neon MCP server already retried it. It only reads, so call it again in a moment."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonNetworkError"
+    }
+  },
+  "network failure on a tool that changes resources": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-network"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonNetworkError: Network error: no response received from the Neon API (UND_ERR_SOCKET).\n\ncreate_branch got no response and may have taken effect, so the Neon MCP server did not run it again. Check whether it did with the matching list_, get_, or describe_ tool before you call create_branch again."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonNetworkError"
+    }
+  },
+  "Neon operation fails after Neon accepted the request": {
+    "tool": "create_branch",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-operation-failed"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonOperationError: Operation op-create-branch-1 (create_branch) on project proj-operation-failed, branch br-new-123 ended with status \"failed\": timeline creation failed. Neon accepted the request, so part of the change may already be applied. Wait for the project's other operations to finish, then check the current state of these resources before retrying."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonOperationError"
     }
   },
   "Postgres rejects the statement": {
@@ -419,6 +599,100 @@
     "toolSpan": {
       "status": "internal_error",
       "errorType": "NeonDbError"
+    }
+  },
+  "SQL endpoint drops the connection": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql": "select 1 /* connection dropped */"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: Network error: no response received from the database's SQL endpoint (UND_ERR_SOCKET). Retrying a read is safe; a statement that changes data may or may not have run, so check its effect with a read query before you retry it."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonDbError"
+    }
+  },
+  "SQL endpoint resets the connection": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql": "select 1 /* connection reset */"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: Network error: no response received from the database's SQL endpoint (ECONNRESET). Retrying a read is safe; a statement that changes data may or may not have run, so check its effect with a read query before you retry it."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 1,
+    "toolSpan": {
+      "status": "internal_error",
+      "errorType": "NeonDbError"
+    }
+  },
+  "database_name the branch does not list": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "database_name": "postgres",
+      "sql": "select 1"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonClientError: Neon reserves the \"postgres\" database and does not list it on this branch. Pass one of the branch's databases as database_name: \"neondb\"."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonClientError"
     }
   },
   "Neon API result breaks the output schema": {

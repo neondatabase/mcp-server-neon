@@ -270,7 +270,7 @@ curl "https://mcp.neon.tech/api/list-tools?readonly=true&category=querying"
 <details>
 <summary><strong>Tools available in read-only mode</strong></summary>
 
-Custom tools: `list_organizations`, `describe_branch`, `run_sql`, `get_database_tables`, `describe_table_schema`, `list_slow_queries`, `explain_sql_statement`, `inspect_database`, `get_neon_auth_config`, `search`, `fetch`, `search_docs`, `get_doc`, `send_feedback`, `list_incidents`.
+Custom tools: `list_organizations`, `describe_branch`, `run_sql`, `get_database_tables`, `describe_table_schema`, `list_slow_queries`, `explain_sql_statement`, `inspect_database`, `get_neon_auth_config`, `search`, `fetch`, `search_docs`, `get_doc`, `search_api`, `send_feedback`, `list_incidents`.
 
 Generated Management API tools that are GET and need no approval, plus `query_logs` (POST, read-only). Preview the exact set with `/api/list-tools?readonly=true`.
 
@@ -287,8 +287,9 @@ Generated Management API tools that are GET and need no approval, plus `query_lo
 ### Transport compatibility
 
 `https://mcp.neon.tech/mcp` uses stateless Streamable HTTP. It supports the
-MCP 2026-07-28 protocol and a stateless fallback for 2025-era clients. The
-deprecated HTTP+SSE `/sse` and `/message` endpoints return `410 Gone`.
+MCP 2026-07-28 protocol and a stateless fallback for 2025-era clients. A
+2025-era JSON-RPC batch carries at most 100 messages. The deprecated HTTP+SSE
+`/sse` and `/message` endpoints return `410 Gone`.
 
 Connect Streamable HTTP clients to `https://mcp.neon.tech/mcp`. For clients
 that only support local stdio servers, put this in the client config so
@@ -451,7 +452,7 @@ Notes:
 
 - **`send_feedback`**: Sends anonymous feedback to the Neon team. Only the feedback text is sent, with no account, project, or connection details. Messages are limited to 10,000 characters.
 
-**Observability** (`?category=observability`): these tools require the Neon Platform Beta and are currently only available for projects in the `aws-us-east-2` region. A branch without logs access returns HTTP 404 with reason `telemetry_not_enabled`.
+**Observability** (`?category=observability`): these tools require the Neon Platform Beta and are currently only available for projects in `aws-us-east-1`, `aws-us-east-2`, `aws-eu-central-1`, and `aws-ap-southeast-1`. A branch without logs access returns HTTP 404 with reason `telemetry_not_enabled`.
 
 - **`query_logs`**: Queries OpenTelemetry logs for a branch. POST in the Management API; treated as read-only by this server.
 - **`query_loki_logs`**: Runs a LogQL range query on the branch's Loki-compatible read API and returns Loki's response: lines grouped by stream labels, with nanosecond timestamps.
@@ -462,6 +463,11 @@ Notes:
 
 - **`search_docs`**: Searches neon.com (docs, API reference, PostgreSQL tutorial, guides, FAQs, changelog, and blog) with the same search as the neon.com search box. Takes `query`, optional `categories` (`docs`, `api`, `postgresql`, `guides`, `faqs`, `blog`, `changelog`), and optional `limit` (1-40, default 10). Returns ranked pages with `title`, `url`, `slug`, `category`, `breadcrumb`, `heading`, and `excerpt`; pass `slug` to `get_doc` to read the page.
 - **`get_doc`**: Fetches one neon.com page as markdown. Takes `slug` from a `search_docs` hit (for example `docs/guides/prisma` or `postgresql/tutorial/inner-join`).
+- **`search_api`**: Searches the released Neon OpenAPI spec for endpoints that match `query` (optional `limit`, 1-20, default 5). Returns each endpoint's `method`, `path`, `summary`, `operation_id`, and its path, query, and body `fields`, with body fields as dotted paths. Needs no login.
+
+**Neon API passthrough** (only on a connection with every category, every project, and no pinned role, in write mode, with `secrets` set to `setup` or `all`):
+
+- **`call_api`**: Sends one request to any Neon API path, for operations no other tool covers. Takes `method`, `path` (with every placeholder filled in, such as `/projects/<id>/branches`), optional `query`, and optional JSON `body`, and returns the response body. With the default `secrets=setup`, it refuses paths under `/auth/`, because Neon Auth routes return stored secrets; use the Neon Auth tools for those.
 
 **Functions** (`?category=functions`):
 
@@ -505,9 +511,14 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to add tools. Tool arguments ar
 ### Local Development
 
 ```bash
+# Create or update the OAuth tables in OAUTH_DATABASE_URL (read from the environment or .env.local)
+pnpm db:migrate
+
 # Start the Next.js dev server (for the remote MCP server)
 pnpm dev
 ```
+
+The server never creates its tables. Against a database that `pnpm db:migrate` has not run on, OAuth requests fail with `relation "mcpauth.<table>" does not exist`.
 
 ### Linting and Type Checking
 
@@ -526,7 +537,6 @@ Required for remote server runtime:
 | `UPSTREAM_OAUTH_HOST` | Neon OAuth provider URL               |
 | `CLIENT_ID`           | OAuth client ID                       |
 | `CLIENT_SECRET`       | OAuth client secret                   |
-| `KV_URL`              | Upstash Redis URL (transitional lock) |
 | `OAUTH_DATABASE_URL`  | Postgres URL for token storage        |
 
 Optional:
@@ -571,11 +581,13 @@ Testing strategy:
 
 Vercel deploys the remote server automatically from the repository branch configuration. Preview environments are available for pull requests.
 
+The Vercel build command in `vercel.json` is `pnpm run build && pnpm db:migrate`, so each deployment migrates the `OAUTH_DATABASE_URL` of its own environment before it serves traffic, and a failed migration fails the deployment. Self-hosted deployments run `pnpm db:migrate` with the same variable before starting the new version, from a full `pnpm install`: the migration step uses `tsx` and `drizzle-orm`, which are devDependencies.
+
 ## Telemetry
 
 The Neon MCP server collects product analytics and error reports to help us understand usage and improve reliability:
 
 - **Product analytics (Segment):** when you connect with an authenticated account, the server sends an `identify` event with your Neon account ID, name, and email address. It also tracks session start (`server_init`), each tool call (`tool_call`), and unexpected server errors (`server_error`). A tool-call event includes the tool name, auth method, and client, not the tool arguments or query results. Docs-only tool calls without an account are tracked anonymously. The page shown after authorization reports that it was shown (`auth_complete_viewed`, with the outcome and client) and which of its buttons and links were used (`auth_complete_action`); the browser only sends a random page view ID, never the authorization code or your identity. Events go to `track.neon.tech`, Neon's own analytics endpoint.
-- **Error reporting, traces, and logs (Sentry):** unexpected server errors are reported with stack traces and the request's method and path. Request headers, bodies, cookies, and query strings are not sent. Each request and tool call is traced with the tool name, client name, account ID, and whether the call failed, plus the session id the server assigns to 2025-era clients and the conversation id a client sends in `_meta.threadId`. Traces carry no tool arguments or results. The server's logs go to Sentry as well.
+- **Error reporting, traces, and logs (Sentry):** unexpected server errors are reported with stack traces and the request's method and path. Request headers, bodies, cookies, and query strings are not sent. Each tool call and each request that fails on the server is traced, along with a sample of other requests, with the tool name, client name, account ID, and whether the call failed, plus the session id the server assigns to 2025-era clients and the conversation id a client sends in `_meta.threadId`. Traces carry no tool arguments or results. The server's warnings and errors go to Sentry as well.
 
 This collection is covered by the [Neon Privacy Policy](https://neon.com/privacy-policy). To disable analytics when running the server yourself, set `NEON_MCP_DISABLE_ANALYTICS=1`. That flag does not disable Sentry.

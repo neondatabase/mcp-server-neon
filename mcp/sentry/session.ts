@@ -19,7 +19,10 @@ type SessionAttributes = Partial<
 // Kept on the request's root span, which belongs to exactly one request.
 // Isolation-scope data outlives its request whenever that request runs on
 // the default scope (see instrumentation.ts).
-function setOnRequest(key: keyof SessionAttributes, value: string): void {
+function setOnRequest(
+  key: keyof SessionAttributes | 'mcp.protocol_version_header.missing',
+  value: string | boolean,
+): void {
   const active = getActiveSpan();
   if (active) getRootSpan(active).setAttribute(key, value);
 }
@@ -28,6 +31,11 @@ export const tagRequestSession = (sessionId: string) =>
   Effect.sync(() => {
     setOnRequest('mcp.session.id', sessionId);
   });
+
+/** A 2026-07-28 request that arrived without `MCP-Protocol-Version`. */
+export const tagRequestMissingProtocolVersionHeader = Effect.sync(() => {
+  setOnRequest('mcp.protocol_version_header.missing', true);
+});
 
 export function tagRequestConversation(conversationId: string): void {
   setOnRequest('gen_ai.conversation.id', conversationId);

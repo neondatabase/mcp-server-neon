@@ -5,9 +5,9 @@ import { model } from '../oauth/model';
 import type { AuthContext } from '../types/auth';
 import type { AppContext } from '../types/context';
 import { resolveGrantFromToken } from '../utils/grant-context';
-import { SECRETS_HEADER, withRequestSecrets } from '../utils/secrets';
 import type { GrantContext } from '../utils/grant-context';
-import { isReadOnly } from '../utils/read-only';
+import { narrowGrantToRequest } from '../utils/url-grant';
+import type { RequestGrantDifference } from '../utils/url-grant';
 import { StoredGrantInvalid } from './stored-grant-invalid';
 
 export type AuthenticatedAuthInfo = AuthInfo & {
@@ -17,6 +17,8 @@ export type AuthenticatedAuthInfo = AuthInfo & {
     account?: AuthContext['extra']['account'];
     readOnly?: boolean;
     grant?: GrantContext;
+    /** Where an OAuth request's URL or headers differ from the token's grant. */
+    grantDifferences?: readonly RequestGrantDifference[];
     client?: AuthContext['extra']['client'];
     transport?: AppContext['transport'];
     userAgent?: string;
@@ -36,6 +38,9 @@ type OAuthToken = NonNullable<
 
 // The stored token's account and client fields, as the token route saves them.
 const storedTokenFields = z.object({
+  // Missing on tokens saved before the upstream field existed, whose key is
+  // the upstream token itself.
+  upstreamAccessToken: z.string().optional(),
   expires_at: z.number().nullish(),
   user: z.object({
     id: z.string(),
@@ -54,7 +59,7 @@ export const lookupOAuthToken = (bearerToken: string) =>
   }).pipe(
     Effect.map(Option.fromNullishOr),
     Effect.tapError(({ cause }) =>
-      Effect.logWarning('OAuth token lookup failed, trying API key path').pipe(
+      Effect.logWarning('OAuth token lookup failed').pipe(
         Effect.annotateLogs({ error: cause }),
       ),
     ),
@@ -81,15 +86,13 @@ const readGrant = (token: OAuthToken) =>
 
 const toAuthInfo = ({
   token,
-  fields: { expires_at: expiresAt, user, client },
-  grant,
-  bearerToken,
+  fields: { upstreamAccessToken, expires_at: expiresAt, user, client },
+  access: { grant, readOnly, differences },
   userAgent,
 }: {
   token: OAuthToken;
   fields: z.infer<typeof storedTokenFields>;
-  grant: GrantContext;
-  bearerToken: string;
+  access: ReturnType<typeof narrowGrantToRequest>;
   userAgent: string | undefined;
 }): AuthenticatedAuthInfo => ({
   token: token.accessToken,
@@ -109,9 +112,10 @@ const toAuthInfo = ({
       email: user.email ?? undefined,
       isOrg: user.isOrg ?? false,
     },
-    apiKey: bearerToken,
-    readOnly: isReadOnly({ scope: token.scope }),
+    apiKey: upstreamAccessToken ?? token.accessToken,
+    readOnly,
     grant,
+    grantDifferences: differences,
     client: { id: token.client.id, name: client.client_name ?? undefined },
     transport: 'stream',
     userAgent,
@@ -120,11 +124,10 @@ const toAuthInfo = ({
 
 /**
  * The caller a stored OAuth token authenticates, with the grant chosen at
- * consent. The request's secrets param and header may tighten that grant.
+ * consent. The request's grant params and headers may tighten that grant.
  */
 export const oauthAuthInfo = Effect.fnUntraced(function* (
   token: OAuthToken,
-  bearerToken: string,
   req: Request,
 ) {
   const grant = yield* readGrant(token);
@@ -150,13 +153,46 @@ export const oauthAuthInfo = Effect.fnUntraced(function* (
     toAuthInfo({
       token,
       fields: fields.data,
-      grant: withRequestSecrets(
-        grant.value,
-        new URL(req.url).searchParams,
-        req.headers.get(SECRETS_HEADER),
+      access: narrowGrantToRequest(
+        { grant: grant.value, scope: token.scope },
+        { params: new URL(req.url).searchParams, headers: req.headers },
       ),
-      bearerToken,
       userAgent: req.headers.get('user-agent') ?? undefined,
     }),
   );
 });
+
+const paramsOf = (
+  differences: readonly RequestGrantDifference[],
+  kind: RequestGrantDifference['kind'],
+) =>
+  differences.flatMap((difference) =>
+    difference.kind === kind ? [difference.param] : [],
+  );
+
+/**
+ * One line per request whose URL or headers differ from its token's grant.
+ * Warn, so it reaches Sentry Logs, where these lines count the requests whose
+ * URL no longer matches what was authorized.
+ */
+export const logGrantDifferences = ({
+  clientId,
+  extra,
+}: AuthenticatedAuthInfo): Effect.Effect<void> => {
+  const differences = extra?.grantDifferences ?? [];
+
+  if (differences.length === 0) {
+    return Effect.void;
+  }
+
+  return Effect.logWarning(
+    'OAuth connection URL differs from the token grant',
+  ).pipe(
+    Effect.annotateLogs({
+      clientId,
+      narrowed: paramsOf(differences, 'narrowed'),
+      ignored: paramsOf(differences, 'ignored'),
+      conflicts: paramsOf(differences, 'conflict'),
+    }),
+  );
+};
