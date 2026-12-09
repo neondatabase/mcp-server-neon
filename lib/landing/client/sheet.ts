@@ -1,33 +1,48 @@
-/** Keep nested client and tool links while their part is current. */
+/** Keep the address shareable as the reader moves between sheets. */
 export const syncPartAddress = (
-  part: string,
-  firstPart: string | undefined,
-  atCover: boolean,
+  sheet: HTMLElement,
+  first: HTMLElement | undefined,
+  barHeight: number,
 ): void => {
   const { hash, pathname, search } = location;
 
-  // On mobile, the cover is above the first part and has no fragment.
-  if (atCover) {
-    if (hash !== '') {
+  if (barHeight > 0 && scrollY === 0) {
+    if (hash) {
       history.replaceState(history.state, '', pathname + search);
     }
 
     return;
   }
 
-  const addressed =
-    hash === ''
-      ? firstPart
-      : document
-          .querySelector(`#${CSS.escape(hash.slice(1))}`)
-          ?.closest('.sheet')?.id;
+  // A bare URL starts on the desktop installation sheet or on the mobile cover.
+  if (
+    !hash &&
+    sheet === first &&
+    (barHeight === 0 || sheet.getBoundingClientRect().top > barHeight + 2)
+  ) {
+    return;
+  }
 
-  if (part !== '' && addressed !== part) {
-    history.replaceState(history.state, '', `#${part}`);
+  if (hash && sheet.querySelector(`#${CSS.escape(hash.slice(1))}`)) {
+    return;
+  }
+
+  // The section URL already opens the first tab. Other clients need their own link.
+  const client = sheet.querySelector<HTMLAnchorElement>(
+    '.tab[aria-selected="true"]:not(:first-child)',
+  );
+
+  const next = client?.hash ?? `#${sheet.id}`;
+
+  if (hash !== next) {
+    history.replaceState(history.state, '', next);
   }
 };
 
-type ScrollState = { part: string; timer?: ReturnType<typeof setTimeout> };
+type ScrollState = {
+  part?: HTMLElement;
+  timer?: ReturnType<typeof setTimeout>;
+};
 
 /** Keep the sticky navigation and the shareable URL in sync with document scroll. */
 export const partTracking = (syncAddress: typeof syncPartAddress): void => {
@@ -36,7 +51,7 @@ export const partTracking = (syncAddress: typeof syncPartAddress): void => {
   const partStrip = document.querySelector<HTMLElement>('.bar');
   const partLinks = partStrip?.querySelectorAll<HTMLAnchorElement>('a') ?? [];
   const head = document.querySelector<HTMLElement>('.sheet-head');
-  const state: ScrollState = { part: '' };
+  const state: ScrollState = {};
 
   const follow = (): void => {
     const line =
@@ -46,8 +61,8 @@ export const partTracking = (syncAddress: typeof syncPartAddress): void => {
       sheets.findLast((sheet) => sheet.getBoundingClientRect().top <= line) ??
       sheets.at(0);
 
-    if (here !== undefined && here.id !== state.part) {
-      state.part = here.id;
+    if (here !== undefined && here !== state.part) {
+      state.part = here;
       root.dataset.part = here.id;
 
       for (const link of partLinks) {
@@ -65,14 +80,30 @@ export const partTracking = (syncAddress: typeof syncPartAddress): void => {
       follow();
       clearTimeout(state.timer);
       state.timer = setTimeout(() => {
-        const atCover = scrollY === 0 && (partStrip?.offsetHeight ?? 0) > 0;
-        syncAddress(state.part, sheets.at(0)?.id, atCover);
+        if (state.part) {
+          syncAddress(state.part, sheets.at(0), partStrip?.offsetHeight ?? 0);
+        }
       }, 150);
     },
     { passive: true },
   );
   globalThis.addEventListener('resize', follow);
   follow();
+};
+
+/** Native summary activation fires a click, including for Enter and Space. */
+export const trackToolGroupToggles = (): void => {
+  for (const group of document.querySelectorAll<HTMLDetailsElement>(
+    '.tool-group',
+  )) {
+    group.querySelector('summary')?.addEventListener('click', () => {
+      const hash = `#${group.id}`;
+
+      if (!group.open || location.hash === hash) {
+        history.replaceState(history.state, '', group.open ? '#tools' : hash);
+      }
+    });
+  }
 };
 
 /** An address names one category. Open it before the browser scrolls to its link. */

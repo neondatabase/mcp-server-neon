@@ -1,6 +1,11 @@
 import { openAtAddress } from './client/address';
 import { copyButtons, glideAfterLoad } from './client/controls';
-import { partTracking, syncPartAddress, toolGroups } from './client/sheet';
+import {
+  partTracking,
+  syncPartAddress,
+  toolGroups,
+  trackToolGroupToggles,
+} from './client/sheet';
 import { clientTabs, enhanceTabs, tabKeys } from './client/tabs';
 
 /** The copy mark as Neon docs code blocks draw it; the check is neon.com's square-cornered 1px line. */
@@ -33,6 +38,7 @@ export const INTERACTION_SCRIPT = `
 (${String(copyButtons)})();
 (${String(clientTabs)})(${String(enhanceTabs)},${String(tabKeys)});
 (${String(toolGroups)})();
+(${String(trackToolGroupToggles)})();
 (${String(partTracking)})(${String(syncPartAddress)});
 (${String(glideAfterLoad)})();
 `;

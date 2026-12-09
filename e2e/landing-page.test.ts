@@ -49,7 +49,7 @@ test.describe('Landing page', () => {
     await expect(claudePanel).toBeFocused();
   });
 
-  test('opens a linked tool category and folds it when following another category link', async ({
+  test('keeps the tool category shareable through links and manual toggles', async ({
     page,
   }) => {
     await page.goto('/mcp#tools-projects');
@@ -66,6 +66,14 @@ test.describe('Landing page', () => {
     await expect(branches).toHaveAttribute('open', '');
     await expect(branches.locator('summary')).toBeInViewport();
     await expect(projects).not.toHaveAttribute('open');
+
+    await branches.locator('summary').click();
+    await expect(page).toHaveURL(/#tools$/u);
+    await projects.locator('summary').press('Enter');
+    await expect(page).toHaveURL(/#tools-projects$/u);
+    await page.reload();
+    await expect(projects).toHaveAttribute('open', '');
+    await expect(branches).not.toHaveAttribute('open');
   });
 
   test('updates the sticky heading and URL as the document scrolls', async ({
@@ -87,11 +95,22 @@ test.describe('Landing page', () => {
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
   });
 
-  test('keeps the mobile section link current and clears the fragment at the cover', async ({
+  test('shares the mobile installation section and selected client when scrolling', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/mcp?category=docs');
+
+    const install = page.getByRole('article', { name: 'Installation guide' });
+
+    const scrollToInstall = async () =>
+      install.evaluate((part) => {
+        part.scrollIntoView({ behavior: 'instant' });
+      });
+
+    await scrollToInstall();
+    await expect(page).toHaveURL(/\?category=docs#install$/u);
+    await page.getByRole('tab', { name: 'Cursor' }).click();
 
     const access = page
       .getByRole('navigation', { name: 'Parts' })
@@ -102,6 +121,12 @@ test.describe('Landing page', () => {
     await expect(
       page.getByRole('heading', { name: 'Limit access' }),
     ).toBeInViewport();
+
+    await expect(page).toHaveURL(/#access$/u);
+    await scrollToInstall();
+    await expect(page).toHaveURL(/\?category=docs#install-cursor$/u);
+    await page.reload();
+    await expect(page.getByRole('tabpanel', { name: 'Cursor' })).toBeVisible();
 
     await page.evaluate(() => {
       scrollTo({ top: 0, behavior: 'instant' });
