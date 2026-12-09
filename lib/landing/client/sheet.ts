@@ -1,51 +1,12 @@
-/** Keep the address shareable as the reader moves between sheets. */
-export const syncPartAddress = (
-  sheet: HTMLElement,
-  first: HTMLElement | undefined,
-  barHeight: number,
-): void => {
-  const { hash, pathname, search } = location;
-
-  if (barHeight > 0 && scrollY === 0) {
-    if (hash) {
-      history.replaceState(history.state, '', pathname + search);
-    }
-
-    return;
-  }
-
-  // A bare URL starts on the desktop installation sheet or on the mobile cover.
-  if (
-    !hash &&
-    sheet === first &&
-    (barHeight === 0 || sheet.getBoundingClientRect().top > barHeight + 2)
-  ) {
-    return;
-  }
-
-  if (hash && sheet.querySelector(`#${CSS.escape(hash.slice(1))}`)) {
-    return;
-  }
-
-  // The section URL already opens the first tab. Other clients need their own link.
-  const client = sheet.querySelector<HTMLAnchorElement>(
-    '.tab[aria-selected="true"]:not(:first-child)',
-  );
-
-  const next = client?.hash ?? `#${sheet.id}`;
-
-  if (hash !== next) {
-    history.replaceState(history.state, '', next);
-  }
-};
-
 type ScrollState = {
   part?: HTMLElement;
-  timer?: ReturnType<typeof setTimeout>;
 };
 
-/** Keep the sticky navigation and the shareable URL in sync with document scroll. */
-export const partTracking = (syncAddress: typeof syncPartAddress): void => {
+/**
+ * Keep the sticky navigation in sync with document scroll. Scrolling leaves the address alone:
+ * readers copy it as the MCP server URL, and an OAuth resource with a fragment is rejected.
+ */
+export const partTracking = (): void => {
   const root = document.documentElement;
   const sheets = [...document.querySelectorAll<HTMLElement>('.sheet')];
   const partStrip = document.querySelector<HTMLElement>('.bar');
@@ -74,19 +35,7 @@ export const partTracking = (syncAddress: typeof syncPartAddress): void => {
     }
   };
 
-  globalThis.addEventListener(
-    'scroll',
-    () => {
-      follow();
-      clearTimeout(state.timer);
-      state.timer = setTimeout(() => {
-        if (state.part) {
-          syncAddress(state.part, sheets.at(0), partStrip?.offsetHeight ?? 0);
-        }
-      }, 150);
-    },
-    { passive: true },
-  );
+  globalThis.addEventListener('scroll', follow, { passive: true });
   globalThis.addEventListener('resize', follow);
   follow();
 };

@@ -3,10 +3,16 @@ import he from 'he';
 /**
  * Colours a code block's tokens the way Neon docs do (their Shiki theme): in shell the command
  * name, its plain arguments and its quoted strings; in JSON the keys, string values and
- * punctuation. Only class names are added, so the text a reader copies is the text shown.
+ * punctuation. Only class names and <wbr> are added, so the text a reader copies is the text shown.
  */
 const token = (kind: string, text: string): string =>
   `<span class="tok-${kind}">${he.escape(text)}</span>`;
+
+/** A narrow block wraps a quoted URL after a path slash rather than inside a word. */
+const PATH_SLASH = /(?<!\/)\/(?!\/)/gu;
+
+const quotedToken = (text: string): string =>
+  `<span class="tok-expr">${he.escape(text).replaceAll(PATH_SLASH, '/<wbr>')}</span>`;
 
 const SHELL_TOKEN = /"(?:\\.|[^"\\])*"|'[^']*'|\s+|[^\s"']+|["']/gu;
 
@@ -25,7 +31,7 @@ const shell = (source: string): string => {
 
     atCommand = false;
 
-    return token(quoted ? 'expr' : word, text);
+    return quoted ? quotedToken(text) : token(word, text);
   }).join('');
 };
 

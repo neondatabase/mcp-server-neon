@@ -2,7 +2,6 @@ import { openAtAddress } from './client/address';
 import { copyButtons, glideAfterLoad } from './client/controls';
 import {
   partTracking,
-  syncPartAddress,
   toolGroups,
   trackToolGroupToggles,
 } from './client/sheet';
@@ -33,12 +32,15 @@ export const openAtAddressScript = (
  * The page script, run at the end of the body: each feature in client/ inlined by its own source
  * text and run on its own. They share only the DOM, so their order is the order they act on load:
  * the client and category the address names are opened before the part in view is read.
+ *
+ * A function inlined here may use only browser globals and its own parameters: an import or a
+ * module-level name still typechecks, but is undefined in the browser. Pass helpers as arguments.
  */
 export const INTERACTION_SCRIPT = `
 (${String(copyButtons)})();
 (${String(clientTabs)})(${String(enhanceTabs)},${String(tabKeys)});
 (${String(toolGroups)})();
 (${String(trackToolGroupToggles)})();
-(${String(partTracking)})(${String(syncPartAddress)});
+(${String(partTracking)})();
 (${String(glideAfterLoad)})();
 `;

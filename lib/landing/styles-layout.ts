@@ -8,6 +8,12 @@ export const LAYOUT_CSS = `
   .client { padding: 1.5rem; }
   .sheet-desc { margin-bottom: 1.5rem; }
 }
+/* a narrow page cannot fit the six clients on one line: a strip would cut a label off */
+@container (max-width: 29.9375rem) {
+  .tabs-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 0; }
+  .tab { justify-content: center; min-height: 2.75rem; padding: 0.625rem 0.25rem; line-height: 1.25; text-align: center; white-space: normal; box-shadow: inset 0 -1px 0 var(--line-strong); }
+  .tab::after { left: 0.75rem; right: 0.75rem; }
+}
 
 /* ---------- single column ---------- */
 @media (max-width: 47.9375rem) {

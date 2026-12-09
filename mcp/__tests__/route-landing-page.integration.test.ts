@@ -15,6 +15,25 @@ const get = async (url: string, headers: Record<string, string> = {}) =>
   GET(new Request(url, { method: 'GET', headers }));
 
 describe('landing page at the MCP URL', () => {
+  it('answers a browser navigation with the landing page', async () => {
+    const response = await get(MCP_URL, { Accept: BROWSER_ACCEPT });
+
+    expect(response.status).toBe(200);
+
+    const body = await response.text();
+    const text = body.replaceAll(/<[^>]+>/gu, '');
+
+    expect(body).toContain(
+      '<h1 id="hero-title">Neon MCP Server <span class="version">',
+    );
+    expect(text).toContain('claude mcp add --transport http');
+    expect(body).toContain('cursor://anysphere.cursor-deeplink/mcp/install');
+    expect(body).toContain('vscode:mcp/install?');
+    expect(body).toContain('vscode-insiders:mcp/install?');
+    expect(body).toContain(`Tools (${NEON_TOOLS.length})`);
+    expect(body).toContain('<code>run_sql</code>');
+  });
+
   it('serves HTML for browser navigation to a docs-only URL', async () => {
     const response = await get(`${MCP_URL}?category=docs`, {
       Accept: BROWSER_ACCEPT,
