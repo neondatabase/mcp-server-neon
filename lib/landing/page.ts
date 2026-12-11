@@ -97,10 +97,11 @@ const clientLinks = INSTALL_TABS.map(
     `<a class="tab" id="tab-${id}" href="#${clientAnchor(id)}">${label}</a>`,
 ).join('');
 
-const clientPanels = INSTALL_TABS.map(
-  ({ id, label, body }) =>
-    `<section class="client" id="${clientAnchor(id)}" aria-labelledby="client-${id}"><h3 class="client-title" id="client-${id}">${label}</h3>${prose(body)}</section>`,
-).join('');
+const clientPanels = (): string =>
+  INSTALL_TABS.map(
+    ({ id, label, body }) =>
+      `<section class="client" id="${clientAnchor(id)}" aria-labelledby="client-${id}"><h3 class="client-title" id="client-${id}">${label}</h3>${prose(body)}</section>`,
+  ).join('');
 
 /** A tool category in the parameter table, pointing at that category's tools. */
 const categoryLink = (category: string): string =>
@@ -111,23 +112,32 @@ const accessParams = `<div class="params-wrap"><table class="params"><thead><tr>
     `<tr><td><code>${he.escape(param.param)}</code></td><td>${paramEffect({ ...param, effect: he.escape(param.effect) }, categoryLink)}</td></tr>`,
 ).join('')}</tbody></table></div>`;
 
-/** What each part holds on the page. */
-const PART_CONTENT = {
-  install: `<div><nav class="tabs-row" aria-label="MCP clients" data-clients>${clientLinks}</nav>${clientPanels}</div>`,
-  'api-key': prose(API_KEY_BODY),
-  access: `${accessParams}${prose(ACCESS_NOTES)}`,
-  tools: `<div class="tool-groups">${TOOL_GROUPS_HTML}</div>`,
-} satisfies Record<PartId, string>;
+const lazily = (render: () => string) => {
+  let html: string | null = null;
 
-const BODY = `<div class="desk">
+  return () => (html ??= render());
+};
+
+// Rendering the Markdown is most of the time it takes to import this module,
+// which every cold /mcp instance does; only a browser visit reads the result.
+const layoutBody = lazily(() => {
+  const partContent = {
+    install: `<div><nav class="tabs-row" aria-label="MCP clients" data-clients>${clientLinks}</nav>${clientPanels()}</div>`,
+    'api-key': prose(API_KEY_BODY),
+    access: `${accessParams}${prose(ACCESS_NOTES)}`,
+    tools: `<div class="tool-groups">${TOOL_GROUPS_HTML}</div>`,
+  } satisfies Record<PartId, string>;
+
+  return `<div class="desk">
   <div class="book">
     ${COVER}
     ${PART_STRIP}
-    <main class="leaves">${SHEET_HEAD}${PARTS.map((part) => sheet(part, PART_CONTENT[part.id])).join('')}
+    <main class="leaves">${SHEET_HEAD}${PARTS.map((part) => sheet(part, partContent[part.id])).join('')}
     </main>
     ${footer('page')}
   </div>
 </div>`;
+});
 
 const PART_IDS = PARTS.map(({ id }) => id);
 
@@ -171,7 +181,7 @@ ${HEAD}
 ${OPEN_CSS}</style>
 </head>
 <body>
-${BODY}
+${layoutBody()}
 <script nonce="${nonce}">${INTERACTION_SCRIPT}</script>
 </body>
 </html>`;
