@@ -14,13 +14,18 @@ import { inputContract } from '../tools/input-contract';
 import { logger } from '../utils/logger';
 import { generateTraceId } from '../utils/trace';
 import { track } from '../analytics/analytics';
+import {
+  classifyDeployFunctionArgs,
+  DeployFunctionRequest,
+  deployFunctionSpanAttributes,
+} from '../analytics/deploy-function';
 import { captureException } from '@sentry/node';
-import { Effect } from 'effect';
+import { Clock, Effect, Schema } from 'effect';
 import type { ServerContext as NeonServerContext } from '../types/context';
 import { agentSentryTags, setSentryTags } from '../sentry/utils';
 import { withToolSpan, toolSpanClientAttributes } from '../sentry/tool-span';
-import { ToolHandlerExtraParams } from '../tools/types';
 import { renderToolCall, runToolCallback } from './tool-call';
+import { outcomeFromExit } from './tool-outcome';
 import { identifyClient } from '../utils/client-application';
 import {
   DEFAULT_GRANT,
@@ -32,6 +37,107 @@ import {
   formatAccessControlInstructions,
 } from '../tools/grant-filter';
 import { SERVER_INFO } from '../../lib/server-metadata';
+
+const trackStdioToolCall = ({
+  context,
+  clientName,
+  properties,
+  startedAtMs,
+}: {
+  readonly context: NeonServerContext;
+  readonly clientName: string;
+  readonly properties: Record<string, string>;
+  readonly startedAtMs: number;
+}) =>
+  Effect.sync(() => {
+    track({
+      userId: context.account.id,
+      event: 'tool_call',
+      timestamp: new Date(startedAtMs),
+      properties,
+      context: { client: context.client, app: context.app, clientName },
+    });
+  });
+
+const runStdioToolCall = ({
+  context,
+  grant,
+  tool,
+  args,
+  agent,
+  traceId,
+  accessControlWarnings,
+}: {
+  readonly context: NeonServerContext;
+  readonly grant: typeof DEFAULT_GRANT;
+  readonly tool: ReturnType<typeof getAvailableTools>[number];
+  readonly args: unknown;
+  readonly agent: ReturnType<typeof identifyClient>;
+  readonly traceId: string;
+  readonly accessControlWarnings: ReturnType<typeof getAccessControlWarnings>;
+}) =>
+  Effect.gen(function* () {
+    yield* Effect.annotateCurrentSpan(toolSpanClientAttributes(agent));
+
+    const properties = {
+      authMethod: context.authMethod,
+      toolName: tool.name,
+      tool_name: tool.name,
+      readOnly: String(context.readOnly ?? false),
+      ...grantAnalyticsProperties(grant),
+      clientName: agent.clientName,
+      clientApplication: agent.clientApplication,
+      traceId,
+    };
+
+    const deployProperties =
+      tool.name === 'deploy_function'
+        ? classifyDeployFunctionArgs(
+            Schema.decodeUnknownOption(DeployFunctionRequest)(args),
+          )
+        : undefined;
+
+    if (deployProperties !== undefined) {
+      yield* Effect.annotateCurrentSpan(
+        deployFunctionSpanAttributes(deployProperties),
+      );
+    }
+
+    logger.info('tool call:', properties);
+    setSentryTags(context, agent);
+
+    const startedAtMs = yield* Clock.currentTimeMillis;
+
+    return yield* renderToolCall(
+      invokeTool(tool.name, args, grant, {
+        account: context.account,
+        readOnly: context.readOnly,
+        clientApplication: agent.clientApplication,
+        apiKey: context.apiKey,
+      }),
+      { properties, traceId, agent, tool },
+    ).pipe(
+      Effect.tap((outcome) =>
+        outcome.kind === 'success'
+          ? Effect.sync(() => {
+              appendAccessWarnings(outcome.result, accessControlWarnings);
+            })
+          : Effect.void,
+      ),
+      Effect.onExit((exit) =>
+        trackStdioToolCall({
+          context,
+          clientName: agent.clientName,
+          properties: {
+            ...properties,
+            ...deployProperties,
+            ...outcomeFromExit(exit),
+          },
+          startedAtMs,
+        }),
+      ),
+    );
+  });
 
 export const createMcpServer = async (context: NeonServerContext) => {
   const grant = { ...(context.grant ?? DEFAULT_GRANT) };
@@ -112,51 +218,14 @@ export const createMcpServer = async (context: NeonServerContext) => {
         const agent = { clientName, clientApplication };
 
         return runToolCallback(
-          Effect.gen(function* () {
-            yield* Effect.annotateCurrentSpan(toolSpanClientAttributes(agent));
-
-            const properties = {
-              authMethod: context.authMethod,
-              toolName: tool.name,
-              tool_name: tool.name,
-              readOnly: String(context.readOnly ?? false),
-              ...grantAnalyticsProperties(grant),
-              clientName,
-              clientApplication,
-              traceId,
-            };
-
-            logger.info('tool call:', properties);
-            setSentryTags(context, agent);
-            track({
-              userId: context.account.id,
-              event: 'tool_call',
-              properties,
-              context: {
-                client: context.client,
-                app: context.app,
-                clientName,
-              },
-            });
-
-            const extraArgs: ToolHandlerExtraParams = {
-              account: context.account,
-              readOnly: context.readOnly,
-              clientApplication,
-              apiKey: context.apiKey,
-            };
-
-            const outcome = yield* renderToolCall(
-              invokeTool(tool.name, args, grant, extraArgs),
-              { properties, traceId, agent, tool },
-            );
-
-            // Append access control warnings to tool response
-            if (outcome.kind === 'success') {
-              appendAccessWarnings(outcome.result, accessControlWarnings);
-            }
-
-            return outcome;
+          runStdioToolCall({
+            context,
+            grant,
+            tool,
+            args,
+            agent,
+            traceId,
+            accessControlWarnings,
           }).pipe(withToolSpan({ toolName: tool.name, ctx, traceId })),
           ctx.mcpReq.signal,
         );

@@ -1,6 +1,5 @@
 import { Effect, Predicate } from 'effect';
 import { assert } from '../../lib/assert';
-import { Analytics } from '../analytics/analytics-service';
 import { toolSpanClientAttributes } from '../sentry/tool-span';
 import { NEON_HANDLERS } from '../tools/tools';
 import type { IdentifiedClient } from '../utils/client-application';
@@ -8,6 +7,7 @@ import { DEFAULT_SECRETS } from '../utils/secrets';
 import { appContext } from './mcp-request';
 import type { ToolCall } from './register-tools';
 import { renderToolCall } from './tool-call';
+import { withTrackedToolCall } from './tool-outcome';
 
 const ANONYMOUS_DOCS_USER_ID = 'anonymous-docs';
 
@@ -62,6 +62,24 @@ const runDocsTool = (
   );
 };
 
+// Info, so it stays out of Sentry: the tool span records the failure.
+const logDocsToolError = (
+  outcome: {
+    readonly result: {
+      readonly content?: readonly { readonly type: string }[];
+    };
+  },
+  properties: ReturnType<typeof docsToolProperties>,
+) =>
+  Effect.logInfo('tool error response (docs-only):').pipe(
+    Effect.annotateLogs({
+      ...properties,
+      isError: true,
+      contentLength: outcome.result.content?.length,
+      firstContentType: outcome.result.content?.[0]?.type,
+    }),
+  );
+
 /**
  * One anonymous `?category=docs` tool call. The docs tools call neon.com, the
  * feedback service, or neonstatus.com, so they run with no credential.
@@ -81,30 +99,21 @@ export const docsToolCall =
         Effect.annotateLogs(properties),
       );
 
-      const analytics = yield* Analytics;
-
-      yield* analytics.track({
-        anonymousId: ANONYMOUS_DOCS_USER_ID,
-        event: 'tool_call',
-        properties,
-        context: { app: appContext() },
-      });
-
-      const outcome = yield* Effect.suspend(() =>
-        runDocsTool({ tool, args, traceId }, agent, userAgent),
-      );
-
-      // Info, so it stays out of Sentry: the tool span records the failure.
-      if (outcome.kind !== 'success') {
-        yield* Effect.logInfo('tool error response (docs-only):').pipe(
-          Effect.annotateLogs({
-            ...properties,
-            isError: true,
-            contentLength: outcome.result.content?.length,
-            firstContentType: outcome.result.content?.[0]?.type,
-          }),
+      return yield* Effect.gen(function* () {
+        const outcome = yield* Effect.suspend(() =>
+          runDocsTool({ tool, args, traceId }, agent, userAgent),
         );
-      }
 
-      return outcome;
+        if (outcome.kind !== 'success') {
+          yield* logDocsToolError(outcome, properties);
+        }
+
+        return outcome;
+      }).pipe(
+        withTrackedToolCall({
+          anonymousId: ANONYMOUS_DOCS_USER_ID,
+          properties,
+          context: { app: appContext() },
+        }),
+      );
     });
