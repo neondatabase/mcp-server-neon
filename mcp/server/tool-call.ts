@@ -21,6 +21,9 @@ export type ToolCallOutcome = {
   readonly result: CallToolResult;
   /** `client-error` and `server-error` results were rendered from a failure. */
   readonly kind: 'success' | 'client-error' | 'server-error';
+  readonly errorType?: string;
+  readonly neonApiStatus?: number;
+  readonly neonApiCode?: string;
 };
 
 type ToolErrorReport = {
@@ -34,7 +37,9 @@ const renderedFailure = (
   errorType: string,
   render: () => ToolCallOutcome,
 ): Effect.Effect<ToolCallOutcome> =>
-  Effect.annotateCurrentSpan('error.type', errorType).pipe(Effect.map(render));
+  Effect.annotateCurrentSpan('error.type', errorType).pipe(
+    Effect.map(() => ({ ...render(), errorType })),
+  );
 
 // In the first text block, because some clients pass the model only that one.
 const withGuidance = (
@@ -73,22 +78,40 @@ const withServerFailureGuidance = (
 const renderThrown = (
   cause: unknown,
   { properties, traceId, agent, tool }: ToolErrorReport,
-) =>
-  (cause instanceof NeonApiError
-    ? Effect.annotateCurrentSpan(neonApiSpanAttributes(cause))
-    : Effect.void
+) => {
+  const isApi = cause instanceof NeonApiError;
+
+  return (
+    isApi
+      ? Effect.annotateCurrentSpan(neonApiSpanAttributes(cause))
+      : Effect.void
   ).pipe(
     Effect.andThen(
-      renderedFailure(cause instanceof Error ? cause.name : 'unknown', () => ({
-        result: withServerFailureGuidance(
+      renderedFailure(cause instanceof Error ? cause.name : 'unknown', () => {
+        const result = withServerFailureGuidance(
           handleToolError(cause, properties, traceId, agent),
           cause,
           tool,
-        ),
-        kind: isServerError(cause) ? 'server-error' : 'client-error',
-      })),
+        );
+
+        const kind = isServerError(cause) ? 'server-error' : 'client-error';
+
+        if (!isApi) {
+          return { result, kind };
+        }
+
+        return cause.code === undefined
+          ? { result, kind, neonApiStatus: cause.status }
+          : {
+              result,
+              kind,
+              neonApiStatus: cause.status,
+              neonApiCode: cause.code,
+            };
+      }),
     ),
   );
+};
 
 const withNoResponseGuidance = (result: CallToolResult, tool: NeonTool) =>
   withGuidance(
@@ -124,9 +147,9 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
     Match.tag('NeonNetworkError', ({ cause }) =>
       renderThrown(cause, report).pipe(
         Effect.map(
-          ({ result, kind }): ToolCallOutcome => ({
-            result: withNoResponseGuidance(result, report.tool),
-            kind,
+          (outcome): ToolCallOutcome => ({
+            ...outcome,
+            result: withNoResponseGuidance(outcome.result, report.tool),
           }),
         ),
       ),
