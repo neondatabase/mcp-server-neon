@@ -178,6 +178,7 @@ describe('MCP server e2e tool calls', () => {
             stream: { entity_type: 'function', service_name: 'orders' },
             values: [
               ['1797000000000000000', 'plain line'],
+              ['1797000000000000002', 'metadata absent', {}],
               [
                 '1797000000000000001',
                 'error',
@@ -206,7 +207,7 @@ describe('MCP server e2e tool calls', () => {
           branch_id: 'br-1',
           query: '{entity_type="function"}',
           since: '30m',
-          limit: 2,
+          limit: 3,
         },
       });
 
@@ -224,7 +225,7 @@ describe('MCP server e2e tool calls', () => {
       expect(url.pathname).toBe(
         '/telemetry/v1/projects/proj-1/branches/br-1/loki/api/v1/query_range',
       );
-      expect(url.searchParams.get('limit')).toBe('2');
+      expect(url.searchParams.get('limit')).toBe('3');
       expect(url.searchParams.get('since')).toBe('30m');
       expect(url.searchParams.get('query')).toBe('{entity_type="function"}');
       expect(request.headers.get('x-loki-response-encoding-flags')).toBe(
@@ -256,6 +257,7 @@ describe('MCP server e2e tool calls', () => {
           branch_id: 'br-1',
           query:
             'sum by (service_name) (count_over_time({service_name="postgres"}[1m]))',
+          step: '30s',
         },
       });
 
@@ -267,6 +269,9 @@ describe('MCP server e2e tool calls', () => {
 
       expect(JSON.parse(content[0].text)).toStrictEqual(envelope);
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      expect(new URL(fetchedRequest().url).searchParams.get('step')).toBe(
+        '30s',
+      );
     });
   });
 

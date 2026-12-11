@@ -1624,7 +1624,7 @@
   {
     "name": "call_api",
     "title": "Call the Neon API",
-    "description": "Sends one management API request for a task no other tool covers; find it with search_api first. For logs use query_range_logs_loki. NEVER run a write autonomously: run it only when the user's own message asks for it and unambiguously identifies its target; otherwise ask first.",
+    "description": "Sends one management API request for a task no other tool covers; find it with search_api first. For logs use query_range_logs_loki, labels_logs_loki, or label_values_logs_loki. NEVER run a write autonomously: run it only when the user's own message asks for it and unambiguously identifies its target; otherwise ask first.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12232,17 +12232,19 @@
   {
     "name": "query_range_logs_loki",
     "title": "Query branch logs (Loki)",
-    "description": "Runs a bounded LogQL query and returns streams or a supported log-volume matrix, with warnings. labels_logs_loki and label_values_logs_loki discover stream labels. There is no cursor; results at the limit may be incomplete without a warning. Neon Auth logs can contain end-user IP addresses, user agents, and user IDs; don't echo them unasked.",
+    "description": "Queries logs or supported log-volume matrices. Stream values are [timestamp_ns,line] or [timestamp_ns,line,{structuredMetadata}]; data.encodingFlags records negotiation. Metadata attributes is the original JSON string. No cursor: results at the limit may be incomplete without warnings. labels_logs_loki and label_values_logs_loki discover labels. Neon Auth logs may contain end-user IPs, user agents and user IDs; don't echo them unasked.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project_id": {
           "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "Project id."
         },
         "branch_id": {
           "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "A br-... id, not a name."
         },
         "query": {
@@ -12252,7 +12254,7 @@
         },
         "since": {
           "type": "string",
-          "description": "Lookback as a Go duration such as 30m or 24h, ending at end or now. Defaults to 1h. start takes precedence."
+          "description": "Lookback as a Go duration such as 30m or 24h, ending at end or now. The server sets the default. start takes precedence."
         },
         "start": {
           "type": "string",
@@ -12267,6 +12269,10 @@
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
           "description": "Maximum log lines. The server enforces its own cap."
+        },
+        "step": {
+          "type": "string",
+          "description": "Log-volume evaluation step as seconds or a duration, at least 1ms."
         },
         "direction": {
           "type": "string",
@@ -12341,10 +12347,12 @@
       "properties": {
         "project_id": {
           "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "Project id."
         },
         "branch_id": {
           "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "A br-... id, not a name."
         },
         "query": {
@@ -12427,10 +12435,12 @@
       "properties": {
         "project_id": {
           "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "Project id."
         },
         "branch_id": {
           "type": "string",
+          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "A br-... id, not a name."
         },
         "query": {
