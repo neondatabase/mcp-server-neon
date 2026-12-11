@@ -139,8 +139,26 @@ describe('classifyDeployFunctionArgs', () => {
 
     expect(classify({ zip: withNewline })).toStrictEqual({
       deployFields: 'zip',
-      deployZipStatus: 'invalid_zip',
-      deployZipBytesBucket: 'none',
+      deployZipStatus: 'valid_with_js_entry',
+      deployZipBytesBucket: 'lt_4kb',
+    });
+
+    const unpadded = encodedZip.replaceAll('=', '');
+
+    expect(classify({ zip: unpadded })).toStrictEqual({
+      deployFields: 'zip',
+      deployZipStatus: 'valid_with_js_entry',
+      deployZipBytesBucket: 'lt_4kb',
+    });
+
+    const largeZip = buildZip([
+      { name: 'index.mjs', content: 'x'.repeat(3_500_000) },
+    ]).toString('base64');
+
+    expect(classify({ zip: largeZip })).toStrictEqual({
+      deployFields: 'zip',
+      deployZipStatus: 'valid_with_js_entry',
+      deployZipBytesBucket: 'gt_1mb',
     });
 
     const plainText = Buffer.from('not a zip archive at all').toString(

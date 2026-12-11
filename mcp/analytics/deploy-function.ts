@@ -44,9 +44,6 @@ const FOUR_KB = 4 * 1024;
 const SIXTY_FOUR_KB = 64 * 1024;
 const ONE_MB = 1024 * 1024;
 
-const BASE64_PATTERN =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
-
 const bucketBytes = (byteLength: number): DeployZipBytesBucket => {
   if (byteLength < FOUR_KB) {
     return 'lt_4kb';
@@ -63,16 +60,14 @@ const bucketBytes = (byteLength: number): DeployZipBytesBucket => {
   return 'gt_1mb';
 };
 
-const decodeStrictBase64 = (raw: string): Uint8Array | null => {
-  if (raw.length === 0) {
-    return new Uint8Array(0);
-  }
-
-  if (!BASE64_PATTERN.test(raw)) {
+// Matches the handler's `atob` decoding without regex backtracking on large
+// payloads (several megabytes of base64).
+const decodeBase64 = (raw: string): Uint8Array | null => {
+  try {
+    return Buffer.from(atob(raw), 'latin1');
+  } catch {
     return null;
   }
-
-  return Buffer.from(raw, 'base64');
 };
 
 const presentDeployFields = (request: DeployFunctionRequest): string => {
@@ -97,7 +92,7 @@ const classifyZip = (
     return { deployZipStatus: 'invalid_zip', deployZipBytesBucket: 'none' };
   }
 
-  const decoded = decodeStrictBase64(zip);
+  const decoded = decodeBase64(zip);
 
   if (decoded === null) {
     return { deployZipStatus: 'invalid_zip', deployZipBytesBucket: 'none' };

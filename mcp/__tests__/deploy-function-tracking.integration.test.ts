@@ -311,6 +311,29 @@ describe(
       });
     });
 
+    it('records valid_with_js_entry and gt_1mb for a 2.8 MB zip deploy without stack overflow', async () => {
+      deployBehavior = { kind: 'ok' };
+
+      const zip = buildZipBase64([
+        { name: 'index.mjs', content: 'x'.repeat(2_800_000) },
+      ]);
+
+      const { isError, event } = await callTool('deploy_function', {
+        project_id: PROJECT_ID,
+        branch_id: BRANCH_ID,
+        slug: 'api',
+        zip,
+      });
+
+      expect(isError).toBe(false);
+      expect(event?.properties).toMatchObject({
+        toolOutcome: 'success',
+        deployFields: 'zip',
+        deployZipStatus: 'valid_with_js_entry',
+        deployZipBytesBucket: 'gt_1mb',
+      });
+    });
+
     it('records client-error, status, and code on a 409 config-only deploy', async () => {
       deployBehavior = { kind: 'error', status: 409, code: 'SECRET_CONFLICT' };
 
