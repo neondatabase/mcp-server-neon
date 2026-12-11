@@ -11,7 +11,6 @@ const EOCD_MAX_COMMENT_BYTES = 65_535;
 const CD_HEADER_BYTES = 46;
 const ZIP64_U16_SENTINEL = 0xff_ff;
 const ZIP64_U32_SENTINEL = 0xff_ff_ff_ff;
-const MAX_CENTRAL_DIR_ENTRIES = 32_768;
 
 const JS_ENTRY_NAMES = new Set(['index.mjs', 'index.js']);
 const UTF8 = new TextDecoder('utf-8', { fatal: false });
@@ -92,10 +91,6 @@ const readEocd = (view: DataView, length: number): EocdRead => {
     return { kind: 'invalid' };
   }
 
-  if (totalEntries > MAX_CENTRAL_DIR_ENTRIES) {
-    return { kind: 'uninspected' };
-  }
-
   return { kind: 'ok', totalEntries, cdOffset, cdEnd: cdOffset + cdSize };
 };
 
@@ -160,8 +155,7 @@ const scanCentralDirectory = (
   return hasJsEntry ? 'valid_with_js_entry' : 'valid_no_js_entry';
 };
 
-// Inspects only the ZIP central directory — never decompresses entry payloads
-// (no zip-bomb risk) and never retains file names, source code, or env values.
+// Reads only the central directory; entry payloads are not decompressed.
 export const inspectZipBytes = (bytes: Uint8Array): ZipInspection => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const eocd = readEocd(view, bytes.byteLength);

@@ -64,17 +64,15 @@ const bucketBytes = (byteLength: number): DeployZipBytesBucket => {
 };
 
 const decodeStrictBase64 = (raw: string): Uint8Array | null => {
-  const compact = raw.replaceAll(/\s+/gu, '');
-
-  if (compact.length === 0) {
+  if (raw.length === 0) {
     return new Uint8Array(0);
   }
 
-  if (compact.length % 4 !== 0 || !BASE64_PATTERN.test(compact)) {
+  if (!BASE64_PATTERN.test(raw)) {
     return null;
   }
 
-  return Buffer.from(compact, 'base64');
+  return Buffer.from(raw, 'base64');
 };
 
 const presentDeployFields = (request: DeployFunctionRequest): string => {

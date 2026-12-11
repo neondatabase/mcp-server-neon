@@ -8,10 +8,24 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
+import { getClient, init, spanToJSON } from '@sentry/node';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { neonBranch } from './helpers/neon-objects';
+import { buildZip } from './helpers/zip';
+
+init({ dsn: 'http://public@127.0.0.1:1/1', tracesSampleRate: 1 });
+
+const capturedToolSpans: ReturnType<typeof spanToJSON>[] = [];
+
+getClient()?.on('spanEnd', (span) => {
+  const jsonSpan = spanToJSON(span);
+
+  if (jsonSpan.op === 'mcp.server') {
+    capturedToolSpans.push(jsonSpan);
+  }
+});
 
 const PROJECT_ID = 'proj-1';
 const BRANCH_ID = 'br-main-123';
@@ -32,47 +46,7 @@ let deployBehavior: DeployBehavior = { kind: 'ok' };
 
 const buildZipBase64 = (
   entries: readonly { readonly name: string; readonly content: string }[],
-): string => {
-  const localParts: Buffer[] = [];
-  const cdParts: Buffer[] = [];
-  let offset = 0;
-
-  for (const entry of entries) {
-    const nameBytes = Buffer.from(entry.name, 'utf8');
-    const dataBytes = Buffer.from(entry.content, 'utf8');
-
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04_03_4b_50, 0);
-    localHeader.writeUInt16LE(20, 4);
-    localHeader.writeUInt32LE(dataBytes.length, 18);
-    localHeader.writeUInt32LE(dataBytes.length, 22);
-    localHeader.writeUInt16LE(nameBytes.length, 26);
-
-    localParts.push(localHeader, nameBytes, dataBytes);
-
-    const cdHeader = Buffer.alloc(46);
-    cdHeader.writeUInt32LE(0x02_01_4b_50, 0);
-    cdHeader.writeUInt16LE(20, 4);
-    cdHeader.writeUInt16LE(20, 6);
-    cdHeader.writeUInt32LE(dataBytes.length, 20);
-    cdHeader.writeUInt32LE(dataBytes.length, 24);
-    cdHeader.writeUInt16LE(nameBytes.length, 28);
-    cdHeader.writeUInt32LE(offset, 42);
-
-    cdParts.push(cdHeader, nameBytes);
-    offset += localHeader.length + nameBytes.length + dataBytes.length;
-  }
-
-  const cdBuffer = Buffer.concat(cdParts);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06_05_4b_50, 0);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(cdBuffer.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-
-  return Buffer.concat([...localParts, cdBuffer, eocd]).toString('base64');
-};
+): string => buildZip(entries).toString('base64');
 
 const SegmentBatch = z.object({
   batch: z.array(
@@ -304,6 +278,11 @@ describe(
       expect(JSON.stringify(delivered)).not.toContain('top-secret-value-999');
       expect(JSON.stringify(delivered)).not.toContain('config-value-888');
       expect(JSON.stringify(delivered)).not.toContain('secret-code-marker');
+      expect(capturedToolSpans.at(-1)?.data).toMatchObject({
+        'neon.deploy.fields': 'config,environment,zip',
+        'neon.deploy.zip_status': 'valid_with_js_entry',
+        'neon.deploy.zip_bytes_bucket': 'lt_4kb',
+      });
     });
 
     it('records valid_no_js_entry when a valid zip has no root index.mjs or index.js', async () => {

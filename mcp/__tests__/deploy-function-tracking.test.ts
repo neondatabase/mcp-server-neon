@@ -5,11 +5,8 @@ import {
   DeployFunctionRequest,
   deployFunctionSpanAttributes,
 } from '../analytics/deploy-function';
-import {
-  outcomeFromExit,
-  sanitizeErrorType,
-  sanitizeNeonApiCode,
-} from '../server/tool-outcome';
+import { outcomeFromExit, safeIdentifier } from '../server/tool-outcome';
+import { buildZip } from './helpers/zip';
 
 type DeployTestInput = DeployFunctionRequest & {
   readonly project_id?: string;
@@ -21,54 +18,6 @@ const classify = (args: DeployTestInput | null) =>
   classifyDeployFunctionArgs(
     Schema.decodeUnknownOption(DeployFunctionRequest)(args),
   );
-
-/** Builds an uncompressed (STORE) ZIP buffer with exact EOCD and Central Directory headers. */
-const buildZip = (
-  entries: readonly { readonly name: string; readonly content: string }[],
-  comment = '',
-): Buffer => {
-  const localParts: Buffer[] = [];
-  const cdParts: Buffer[] = [];
-  let offset = 0;
-
-  for (const entry of entries) {
-    const nameBytes = Buffer.from(entry.name, 'utf8');
-    const dataBytes = Buffer.from(entry.content, 'utf8');
-
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04_03_4b_50, 0);
-    localHeader.writeUInt16LE(20, 4);
-    localHeader.writeUInt32LE(dataBytes.length, 18);
-    localHeader.writeUInt32LE(dataBytes.length, 22);
-    localHeader.writeUInt16LE(nameBytes.length, 26);
-
-    localParts.push(localHeader, nameBytes, dataBytes);
-
-    const cdHeader = Buffer.alloc(46);
-    cdHeader.writeUInt32LE(0x02_01_4b_50, 0);
-    cdHeader.writeUInt16LE(20, 4);
-    cdHeader.writeUInt16LE(20, 6);
-    cdHeader.writeUInt32LE(dataBytes.length, 20);
-    cdHeader.writeUInt32LE(dataBytes.length, 24);
-    cdHeader.writeUInt16LE(nameBytes.length, 28);
-    cdHeader.writeUInt32LE(offset, 42);
-
-    cdParts.push(cdHeader, nameBytes);
-    offset += localHeader.length + nameBytes.length + dataBytes.length;
-  }
-
-  const cdBuffer = Buffer.concat(cdParts);
-  const commentBytes = Buffer.from(comment, 'utf8');
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06_05_4b_50, 0);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(cdBuffer.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(commentBytes.length, 20);
-
-  return Buffer.concat([...localParts, cdBuffer, eocd, commentBytes]);
-};
 
 describe('classifyDeployFunctionArgs', () => {
   it('returns none when args is not an object or has no deploy fields', () => {
@@ -177,6 +126,18 @@ describe('classifyDeployFunctionArgs', () => {
     });
 
     expect(classify({ zip: 'not!valid!base64!' })).toStrictEqual({
+      deployFields: 'zip',
+      deployZipStatus: 'invalid_zip',
+      deployZipBytesBucket: 'none',
+    });
+
+    const encodedZip = buildZip([
+      { name: 'index.mjs', content: 'export default {}' },
+    ]).toString('base64');
+
+    const withNewline = `${encodedZip.slice(0, 8)}\n${encodedZip.slice(8)}`;
+
+    expect(classify({ zip: withNewline })).toStrictEqual({
       deployFields: 'zip',
       deployZipStatus: 'invalid_zip',
       deployZipBytesBucket: 'none',
@@ -291,13 +252,11 @@ describe('outcomeFromExit', () => {
   });
 
   it('sanitizes free-form error identifiers and defaults unsafe error types', () => {
-    expect(sanitizeErrorType('NeonApiError')).toBe('NeonApiError');
-    expect(sanitizeErrorType('Error: secret password leaked')).toBeUndefined();
-    expect(sanitizeErrorType(undefined)).toBeUndefined();
-
-    expect(sanitizeNeonApiCode('CONFLICT_KEY')).toBe('CONFLICT_KEY');
-    expect(sanitizeNeonApiCode('bad code with spaces')).toBeUndefined();
-    expect(sanitizeNeonApiCode(undefined)).toBeUndefined();
+    expect(safeIdentifier('NeonApiError')).toBe('NeonApiError');
+    expect(safeIdentifier('CONFLICT_KEY')).toBe('CONFLICT_KEY');
+    expect(safeIdentifier('Error: secret password leaked')).toBeUndefined();
+    expect(safeIdentifier('bad code with spaces')).toBeUndefined();
+    expect(safeIdentifier(undefined)).toBeUndefined();
 
     expect(
       outcomeFromExit(

@@ -18,24 +18,14 @@ type ToolOutcomeProperties = {
 
 const SAFE_IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/u;
 
-export const sanitizeErrorType = (
-  name: string | undefined,
+export const safeIdentifier = (
+  value: string | undefined,
 ): string | undefined => {
-  if (name === undefined || !SAFE_IDENTIFIER.test(name)) {
+  if (value === undefined || !SAFE_IDENTIFIER.test(value)) {
     return undefined;
   }
 
-  return name;
-};
-
-export const sanitizeNeonApiCode = (
-  code: string | undefined,
-): string | undefined => {
-  if (code === undefined || !SAFE_IDENTIFIER.test(code)) {
-    return undefined;
-  }
-
-  return code;
+  return value;
 };
 
 export const outcomeFromExit = (
@@ -53,8 +43,8 @@ export const outcomeFromExit = (
     return { toolOutcome: 'success' };
   }
 
-  const neonApiCode = sanitizeNeonApiCode(outcome.neonApiCode);
-  const errorType = sanitizeErrorType(outcome.errorType) ?? 'UnknownError';
+  const neonApiCode = safeIdentifier(outcome.neonApiCode);
+  const errorType = safeIdentifier(outcome.errorType) ?? 'UnknownError';
 
   const neonApiStatus =
     outcome.neonApiStatus === undefined
@@ -93,10 +83,7 @@ type ToolCallEventBase =
       readonly context: TrackParams['context'];
     };
 
-/**
- * Captures call start time before executing `effect`, then emits one
- * `tool_call` analytics event on exit (success, error, interrupt, or defect).
- */
+/** Captures the start timestamp before running `effect` and emits `tool_call` on exit. */
 export const withTrackedToolCall =
   (event: ToolCallEventBase) =>
   <R>(effect: Effect.Effect<ToolCallOutcome, never, R>) =>

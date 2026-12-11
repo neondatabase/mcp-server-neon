@@ -14,18 +14,14 @@ import { inputContract } from '../tools/input-contract';
 import { logger } from '../utils/logger';
 import { generateTraceId } from '../utils/trace';
 import { track } from '../analytics/analytics';
-import {
-  classifyDeployFunctionArgs,
-  DeployFunctionRequest,
-  deployFunctionSpanAttributes,
-} from '../analytics/deploy-function';
+import { toolSpecificAnalytics } from '../analytics/tool-call-analytics';
 import { captureException } from '@sentry/node';
-import { Clock, Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 import type { ServerContext as NeonServerContext } from '../types/context';
 import { agentSentryTags, setSentryTags } from '../sentry/utils';
 import { withToolSpan, toolSpanClientAttributes } from '../sentry/tool-span';
 import { renderToolCall, runToolCallback } from './tool-call';
-import { outcomeFromExit } from './tool-outcome';
+import { withTrackedToolCall } from './tool-outcome';
 import { identifyClient } from '../utils/client-application';
 import {
   DEFAULT_GRANT,
@@ -38,28 +34,7 @@ import {
 } from '../tools/grant-filter';
 import { SERVER_INFO } from '../../lib/server-metadata';
 
-const trackStdioToolCall = ({
-  context,
-  clientName,
-  properties,
-  startedAtMs,
-}: {
-  readonly context: NeonServerContext;
-  readonly clientName: string;
-  readonly properties: Record<string, string>;
-  readonly startedAtMs: number;
-}) =>
-  Effect.sync(() => {
-    track({
-      userId: context.account.id,
-      event: 'tool_call',
-      timestamp: new Date(startedAtMs),
-      properties,
-      context: { client: context.client, app: context.app, clientName },
-    });
-  });
-
-const runStdioToolCall = ({
+const runServerToolCall = ({
   context,
   grant,
   tool,
@@ -79,7 +54,7 @@ const runStdioToolCall = ({
   Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan(toolSpanClientAttributes(agent));
 
-    const properties = {
+    const baseProperties = {
       authMethod: context.authMethod,
       toolName: tool.name,
       tool_name: tool.name,
@@ -90,23 +65,19 @@ const runStdioToolCall = ({
       traceId,
     };
 
-    const deployProperties =
-      tool.name === 'deploy_function'
-        ? classifyDeployFunctionArgs(
-            Schema.decodeUnknownOption(DeployFunctionRequest)(args),
-          )
-        : undefined;
+    const specific = yield* toolSpecificAnalytics({
+      toolName: tool.name,
+      args,
+    });
 
-    if (deployProperties !== undefined) {
-      yield* Effect.annotateCurrentSpan(
-        deployFunctionSpanAttributes(deployProperties),
-      );
+    const logProperties = { ...baseProperties, ...specific.logProperties };
+
+    if (specific.spanAttributes !== undefined) {
+      yield* Effect.annotateCurrentSpan(specific.spanAttributes);
     }
 
-    logger.info('tool call:', properties);
+    logger.info('tool call:', logProperties);
     setSentryTags(context, agent);
-
-    const startedAtMs = yield* Clock.currentTimeMillis;
 
     return yield* renderToolCall(
       invokeTool(tool.name, args, grant, {
@@ -115,7 +86,7 @@ const runStdioToolCall = ({
         clientApplication: agent.clientApplication,
         apiKey: context.apiKey,
       }),
-      { properties, traceId, agent, tool },
+      { properties: logProperties, traceId, agent, tool },
     ).pipe(
       Effect.tap((outcome) =>
         outcome.kind === 'success'
@@ -124,18 +95,15 @@ const runStdioToolCall = ({
             })
           : Effect.void,
       ),
-      Effect.onExit((exit) =>
-        trackStdioToolCall({
-          context,
+      withTrackedToolCall({
+        userId: context.account.id,
+        properties: { ...baseProperties, ...specific.trackProperties },
+        context: {
+          client: context.client,
+          app: context.app,
           clientName: agent.clientName,
-          properties: {
-            ...properties,
-            ...deployProperties,
-            ...outcomeFromExit(exit),
-          },
-          startedAtMs,
-        }),
-      ),
+        },
+      }),
     );
   });
 
@@ -218,7 +186,7 @@ export const createMcpServer = async (context: NeonServerContext) => {
         const agent = { clientName, clientApplication };
 
         return runToolCallback(
-          runStdioToolCall({
+          runServerToolCall({
             context,
             grant,
             tool,

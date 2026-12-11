@@ -23,9 +23,9 @@ const EMPTY: ToolSpecificAnalytics = {
 };
 
 /**
- * Classifies tool-specific analytics properties. `call_api` route metadata
- * also enriches structured logs; `deploy_function` metadata stays on analytics
- * and the tool span so error-log snapshots stay unchanged.
+ * Per-tool analytics properties. `call_api` route metadata also annotates
+ * structured logs; `deploy_function` properties stay on analytics and the
+ * tool span.
  */
 export const toolSpecificAnalytics = ({
   toolName,
