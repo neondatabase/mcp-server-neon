@@ -12232,7 +12232,7 @@
   {
     "name": "query_range_logs_loki",
     "title": "Query branch logs (Loki)",
-    "description": "Queries logs or supported log-volume matrices. Stream values are [timestamp_ns,line] or [timestamp_ns,line,{structuredMetadata}]; data.encodingFlags records negotiation. Metadata attributes is the original JSON string. No cursor: results at the limit may be incomplete without warnings. labels_logs_loki and label_values_logs_loki discover labels. Neon Auth logs may contain end-user IPs, user agents and user IDs; don't echo them unasked.",
+    "description": "Queries logs or supported log-volume matrices. Stream values are [timestamp_ns,line] or [timestamp_ns,line,metadata], which may be empty; data.encodingFlags records negotiation. structuredMetadata.attributes is the original string and may not be valid JSON. No cursor: limit-sized results may be incomplete without warnings. labels_logs_loki and label_values_logs_loki discover labels. Neon Auth logs may contain end-user IPs, user agents and IDs; don't echo them unasked.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
