@@ -48,28 +48,30 @@ describe('filterToolsForGrant', () => {
     expect(names).not.toContain('create_project');
   });
 
-  it('offers query_loki_logs with the other log tools under observability only', () => {
-    const names = (scopes: GrantContext['scopes']) =>
-      filterToolsForGrant(NEON_TOOLS, grant({ scopes })).map((t) => t.name);
-    expect(names(['observability'])).toEqual(
-      expect.arrayContaining([
-        'query_logs',
-        'query_loki_logs',
-        'list_log_fields',
-        'list_log_field_values',
-      ]),
-    );
-    expect(names(['projects', 'branches', 'querying'])).not.toContain(
-      'query_loki_logs',
-    );
-    const scoped = filterToolsForGrant(
-      NEON_TOOLS,
-      grant({ projectId: 'proj-123', scopes: ['observability'] }),
-    ).find((tool) => tool.name === 'query_loki_logs');
-    expect(
-      scoped?.inputSchema.safeParse({ branch_id: 'br-1', query: '{}' }).success,
-    ).toBe(true);
-  });
+  it.each([
+    [
+      'query_range_logs_loki',
+      { branch_id: 'br-1', query: '{entity_type="function"}' },
+    ],
+    ['labels_logs_loki', { branch_id: 'br-1' }],
+    ['label_values_logs_loki', { branch_id: 'br-1', name: 'entity_type' }],
+  ])(
+    'offers %s only under observability, including read-only project grants',
+    (name, input) => {
+      const scoped = getFilteredTools(
+        grant({ projectId: 'proj-123', scopes: ['observability'] }),
+        true,
+      );
+      const other = getFilteredTools(
+        grant({ scopes: ['projects', 'branches', 'querying'] }),
+        false,
+      );
+      const tool = scoped.find((candidate) => candidate.name === name);
+
+      expect(tool?.inputSchema.safeParse(input).success).toBe(true);
+      expect(other.some((candidate) => candidate.name === name)).toBe(false);
+    },
+  );
 
   it('returns only always-available tools when scopes are empty', () => {
     const tools = filterToolsForGrant(NEON_TOOLS, grant({ scopes: [] }));
@@ -141,16 +143,19 @@ describe('filterToolsForGrant', () => {
     expect('project_id' in getProject.inputSchema.shape).toBe(true);
     expect(getProject.inputSchema.safeParse({}).success).toBe(true);
 
-    const queryLogs = tools.find((tool) => tool.name === 'query_logs');
+    const queryLogs = tools.find(
+      (tool) => tool.name === 'query_range_logs_loki',
+    );
     expect(queryLogs && isZod4Object(queryLogs.inputSchema)).toBe(true);
     if (!queryLogs || !isZod4Object(queryLogs.inputSchema)) {
-      throw new Error('query_logs must keep a Zod 4 object schema');
+      throw new Error('query_range_logs_loki must keep a Zod 4 object schema');
     }
     expect('project_id' in queryLogs.inputSchema.shape).toBe(true);
     expect('branch_id' in queryLogs.inputSchema.shape).toBe(true);
     expect(
       queryLogs.inputSchema.safeParse({
         branch_id: 'br-1',
+        query: '{entity_type="function"}',
       }).success,
     ).toBe(true);
     expect(

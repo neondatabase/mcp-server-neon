@@ -74,9 +74,9 @@ const fixtures: Record<string, { status: number; body: unknown }> = {
       operations: [],
     },
   },
-  'POST /api/v2/projects/proj-1/branches/br-1/logs/query': {
+  'GET /telemetry/v1/projects/proj-1/branches/br-1/loki/api/v1/query_range': {
     status: 200,
-    body: { logs: [], is_truncated: false },
+    body: { status: 'success', data: { resultType: 'streams', result: [] } },
   },
 };
 
@@ -187,15 +187,16 @@ describe('user agent on Neon API requests made by tool calls', () => {
   });
 
   it('identifies the MCP server on logs requests', async () => {
-    await callTool('query_logs', {
+    await callTool('query_range_logs_loki', {
       project_id: 'proj-1',
       branch_id: 'br-1',
+      query: '{entity_type="function"}',
     });
 
     expect(recorded).toEqual([
       expect.objectContaining({
-        method: 'POST',
-        path: '/api/v2/projects/proj-1/branches/br-1/logs/query',
+        method: 'GET',
+        path: '/telemetry/v1/projects/proj-1/branches/br-1/loki/api/v1/query_range',
         userAgent: USER_AGENT,
         authorization: `Bearer ${API_KEY}`,
       }),

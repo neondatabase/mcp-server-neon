@@ -272,7 +272,7 @@ curl "https://mcp.neon.tech/api/list-tools?readonly=true&category=querying"
 
 Custom tools: `list_organizations`, `describe_branch`, `run_sql`, `get_database_tables`, `describe_table_schema`, `list_slow_queries`, `explain_sql_statement`, `inspect_database`, `get_neon_auth_config`, `search`, `fetch`, `search_docs`, `get_doc`, `search_api`, `send_feedback`, `list_incidents`.
 
-Generated Management API tools that are GET and need no approval, plus `query_logs` (POST, read-only). Preview the exact set with `/api/list-tools?readonly=true`.
+Generated API tools that are GET and need no approval. Preview the exact set with `/api/list-tools?readonly=true`.
 
 **Tools requiring write access:**
 
@@ -366,7 +366,7 @@ Each tool definition includes a `scope` category used for grant-based tool filte
 
 Notes:
 
-- Management API tools come from `@neon/tools`. Selectors are SDK paths (`projects.list`); published MCP names are verb-first (`list_projects`, `delete_project`, `query_logs`). Historical names stay where they already existed (`describe_project`, `create_branch`, `reset_from_parent`, `compare_database_schema`, `provision_neon_auth`, `provision_neon_data_api`, `list_branch_computes`).
+- Management API tools come from `@neon/tools`. Selectors are SDK paths (`projects.list`); published MCP names are verb-first (`list_projects`, `delete_project`, `query_range_logs_loki`). Historical names stay where they already existed (`describe_project`, `create_branch`, `reset_from_parent`, `compare_database_schema`, `provision_neon_auth`, `provision_neon_data_api`, `list_branch_computes`).
 - `?category=branches` includes branch, role, and database tools (`list_postgres_roles`, `create_postgres_database`, …). A token already issued for `branches` gains those writes. Compute listing is `?category=endpoints`. Snapshot restore is `?category=snapshots`.
 - Project member and permission writes are not published. `list_project_members` and `list_project_permissions` are reads.
 - Schema tools (`?category=schema`) are `get_database_tables` and `describe_table_schema`, plus generated `compare_database_schema`.
@@ -454,10 +454,9 @@ Notes:
 
 **Observability** (`?category=observability`): these tools require the Neon Platform Beta and are currently only available for projects in `aws-us-east-1`, `aws-us-east-2`, `aws-eu-central-1`, and `aws-ap-southeast-1`. A branch without logs access returns HTTP 404 with reason `telemetry_not_enabled`.
 
-- **`query_logs`**: Queries OpenTelemetry logs for a branch. POST in the Management API; treated as read-only by this server.
-- **`query_loki_logs`**: Runs a LogQL range query on the branch's Loki-compatible read API and returns Loki's response: lines grouped by stream labels, with nanosecond timestamps.
-- **`list_log_fields`**: Lists the log fields you can enumerate values for on a branch.
-- **`list_log_field_values`**: Lists the distinct values of a log field within a branch and time window.
+- **`query_range_logs_loki`**: Runs one bounded LogQL range query through the branch's native telemetry API. Returns native streams with nanosecond timestamp strings, lines, optional categorized metadata, encoding flags, and warnings, or supported log-volume matrix results. There is no cursor; results at the limit may be incomplete, even without a warning. Neon Auth logs can contain end-user IPs, user agents, and user IDs; do not echo them unless asked.
+- **`labels_logs_loki`**: Lists native stream labels for a branch and optional selector/time window. AI Gateway queries can work when discovery returns 404.
+- **`label_values_logs_loki`**: Lists values for a native stream label and optional selector/time window.
 
 **Documentation and Resources** (`?category=docs`):
 

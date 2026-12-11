@@ -1560,7 +1560,7 @@
   {
     "name": "search_api",
     "title": "Search the Neon API",
-    "description": "Finds Neon API endpoints for a task no other tool covers, with the fields call_api takes.",
+    "description": "Finds management API endpoints for a task no other tool covers, with the fields call_api takes. For logs use query_range_logs_loki, labels_logs_loki, or label_values_logs_loki.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1590,6 +1590,12 @@
         "data": {
           "type": "object",
           "properties": {
+            "guidance": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "endpoints": {
               "description": "Matching endpoints, best first. Body field names are dotted paths into the JSON body.",
               "type": "array",
@@ -1618,7 +1624,7 @@
   {
     "name": "call_api",
     "title": "Call the Neon API",
-    "description": "Sends one request to any Neon API endpoint, for a task no other tool covers; find it with search_api first. NEVER run a write autonomously: run it only when the user's own message asks for it and unambiguously identifies its target; otherwise ask first.",
+    "description": "Sends one management API request for a task no other tool covers; find it with search_api first. For logs use query_range_logs_loki. NEVER run a write autonomously: run it only when the user's own message asks for it and unambiguously identifies its target; otherwise ask first.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2251,6 +2257,10 @@
         "settings": {
           "type": "object",
           "properties": {
+            "postgres_telemetry_enabled": {
+              "type": "boolean",
+              "description": "Postgres telemetry preference for the project."
+            },
             "quota": {
               "type": "object",
               "properties": {
@@ -2718,6 +2728,10 @@
         "settings": {
           "type": "object",
           "properties": {
+            "postgres_telemetry_enabled": {
+              "type": "boolean",
+              "description": "Postgres telemetry preference for the project."
+            },
             "quota": {
               "type": "object",
               "properties": {
@@ -3982,6 +3996,13 @@
             "type": "string"
           },
           "description": "Metric names from the tool description. An unknown name returns no data rather than an error."
+        },
+        "group_by": {
+          "description": "model splits each metric per AI Gateway model, named in each value's model field. Every metric must then be ai_gateway_*; HTTP 400 where per-model grouping is not enabled.",
+          "type": "string",
+          "enum": [
+            "model"
+          ]
         }
       },
       "required": [
@@ -4096,6 +4117,13 @@
             "type": "string"
           },
           "description": "Metric names from the tool description; any other returns HTTP 400."
+        },
+        "group_by": {
+          "description": "model splits each metric per AI Gateway model, named in each value's model field. Every metric must then be ai_gateway_*; HTTP 400 where per-model grouping is not enabled.",
+          "type": "string",
+          "enum": [
+            "model"
+          ]
         }
       },
       "required": [
@@ -12202,368 +12230,25 @@
     }
   },
   {
-    "name": "query_logs",
-    "title": "Query branch logs",
-    "description": "Returns a branch's log records. Filters combine with AND; pass logql or structured filters, not both. Pass since or start_time, not both; window: default last hour, max seven days. Private beta: a branch without logs 404s telemetry_not_enabled. neon_auth records include end users' IPs, user agents, and user IDs; don't echo them unasked. Stream labels: query_loki_logs. Returns every page. Pass limit to cap how many.",
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "type": "object",
-      "properties": {
-        "project_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
-          "description": "Project id."
-        },
-        "branch_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
-          "description": "A br-... id, not a name."
-        },
-        "since": {
-          "type": "string",
-          "pattern": "^[0-9]{1,6}(ms|s|m|h|d)$",
-          "description": "A length of time as a count and a unit, for example `30m`, `6h`, or `7d`."
-        },
-        "start_time": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-          "description": "Inclusive beginning of the query window."
-        },
-        "end_time": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-          "description": "Exclusive end of the query window."
-        },
-        "limit": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000,
-          "description": "Maximum number of log records to return per page."
-        },
-        "sort_order": {
-          "type": "string",
-          "enum": [
-            "asc",
-            "desc"
-          ],
-          "description": "Order matching records by timestamp."
-        },
-        "source": {
-          "description": "Only this service's records; neon_auth and ai_gateway 404 telemetry_not_enabled when their logs are off.",
-          "type": "string",
-          "enum": [
-            "function",
-            "storage",
-            "pg_endpoint",
-            "neon_auth",
-            "ai_gateway"
-          ]
-        },
-        "service_name": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Match the OpenTelemetry `service.name` resource attribute exactly."
-        },
-        "scope_name": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Match the OpenTelemetry instrumentation scope name exactly."
-        },
-        "minimum_severity": {
-          "type": "string",
-          "enum": [
-            "trace",
-            "debug",
-            "info",
-            "warn",
-            "error",
-            "fatal"
-          ],
-          "description": "An OpenTelemetry severity level."
-        },
-        "severity_text": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Match the OpenTelemetry severity text exactly."
-        },
-        "body_contains": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Match records whose rendered `message` contains this case-sensitive substring."
-        },
-        "trace_id": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{32}$",
-          "description": "Match records associated with this OpenTelemetry trace ID."
-        },
-        "logql": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Escape hatch for selections the structured filters cannot express: a raw LogQL expression, evaluated against this branch's log stream."
-        }
-      },
-      "required": [
-        "project_id",
-        "branch_id"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "timestamp": {
-                "type": "string"
-              },
-              "message": {
-                "type": "string"
-              },
-              "source": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "entity_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "service_name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "scope_name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "severity_number": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "severity_text": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "trace_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "span_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "attributes": {
-                "type": "object"
-              }
-            },
-            "required": [
-              "timestamp",
-              "message",
-              "attributes"
-            ]
-          }
-        }
-      },
-      "required": [
-        "data"
-      ]
-    },
-    "annotations": {
-      "title": "Query branch logs",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    }
-  },
-  {
-    "name": "list_log_fields",
-    "title": "List branch log fields",
-    "description": "Lists the low-cardinality log fields seen on a branch, for list_log_field_values.",
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "type": "object",
-      "properties": {
-        "project_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
-          "description": "Project id."
-        },
-        "branch_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
-          "description": "A br-... id, not a name."
-        }
-      },
-      "required": [
-        "project_id",
-        "branch_id"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "data"
-      ]
-    },
-    "annotations": {
-      "title": "List branch log fields",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    }
-  },
-  {
-    "name": "list_log_field_values",
-    "title": "List branch log field values",
-    "description": "Lists the distinct values of one log field; a field the branch never emitted returns unknown_field. Pass since or start_time, not both; default last six hours, max seven days.",
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "type": "object",
-      "properties": {
-        "project_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
-          "description": "Project id."
-        },
-        "branch_id": {
-          "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
-          "description": "A br-... id, not a name."
-        },
-        "field_name": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A field name from list_log_fields."
-        },
-        "since": {
-          "type": "string",
-          "pattern": "^[0-9]{1,6}(ms|s|m|h|d)$",
-          "description": "Length of the lookup window, ending at `end_time` or at the current time when `end_time` is omitted."
-        },
-        "start_time": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-          "description": "Inclusive beginning of the lookup window."
-        },
-        "end_time": {
-          "type": "string",
-          "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-          "description": "Exclusive end of the lookup window."
-        },
-        "source": {
-          "description": "Only this service's records; neon_auth and ai_gateway 404 telemetry_not_enabled when their logs are off.",
-          "type": "string",
-          "enum": [
-            "function",
-            "storage",
-            "pg_endpoint",
-            "neon_auth",
-            "ai_gateway"
-          ]
-        },
-        "limit": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000,
-          "description": "Maximum number of distinct values to return."
-        }
-      },
-      "required": [
-        "project_id",
-        "branch_id",
-        "field_name"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "type": "object",
-          "properties": {
-            "values": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "is_truncated": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "values",
-            "is_truncated"
-          ]
-        }
-      },
-      "required": [
-        "data"
-      ]
-    },
-    "annotations": {
-      "title": "List branch log field values",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    }
-  },
-  {
-    "name": "query_loki_logs",
+    "name": "query_range_logs_loki",
     "title": "Query branch logs (Loki)",
-    "description": "Runs a LogQL range query on a branch's logs and returns Loki's response: data.result groups lines by stream label as [nanosecond timestamp, line]. query_logs has structured filters; list_log_fields and list_log_field_values list labels. No cursor: limit lines, or the silent 10,000 cap, may mean more exist; narrow the window.",
+    "description": "Runs a bounded LogQL query and returns streams or a supported log-volume matrix, with warnings. labels_logs_loki and label_values_logs_loki discover stream labels. There is no cursor; results at the limit may be incomplete without a warning. Neon Auth logs can contain end-user IP addresses, user agents, and user IDs; don't echo them unasked.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project_id": {
           "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "Project id."
         },
         "branch_id": {
           "type": "string",
-          "pattern": "^[a-z0-9-]{1,60}$",
           "description": "A br-... id, not a name."
         },
         "query": {
           "type": "string",
           "minLength": 1,
-          "description": "LogQL stream selector with optional line filters, e.g. {entity_type=\"function\"} |= \"error\". The source label is entity_type. No parsers, formatting stages, or metric queries."
+          "description": "LogQL stream selector with optional line or string metadata filters, or the supported log-volume expression. The source label is entity_type."
         },
         "since": {
           "type": "string",
@@ -12610,7 +12295,7 @@
               "type": "string"
             },
             "data": {
-              "description": "Log streams: each has its labels and `[timestamp_ns, line]` pairs.",
+              "description": "Streams contain timestamp strings, lines and optional metadata; matrix series contain Unix-second timestamps and string counts.",
               "type": "object"
             },
             "warnings": {
@@ -12640,6 +12325,183 @@
     },
     "annotations": {
       "title": "Query branch logs (Loki)",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "labels_logs_loki",
+    "title": "List log labels",
+    "description": "Lists discoverable stream labels for query_range_logs_loki. AI Gateway queries can work when label discovery returns 404.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "description": "Project id."
+        },
+        "branch_id": {
+          "type": "string",
+          "description": "A br-... id, not a name."
+        },
+        "query": {
+          "description": "Optional LogQL stream selector, without line filters.",
+          "type": "string"
+        },
+        "since": {
+          "description": "Lookback as a Go duration. Explicit start takes precedence.",
+          "type": "string"
+        },
+        "start": {
+          "description": "Window start as RFC 3339 or Unix nanoseconds.",
+          "type": "string"
+        },
+        "end": {
+          "description": "Window end as RFC 3339 or Unix nanoseconds.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "branch_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "data"
+          ]
+        }
+      },
+      "required": [
+        "data"
+      ]
+    },
+    "annotations": {
+      "title": "List log labels",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "label_values_logs_loki",
+    "title": "List log label values",
+    "description": "Lists values for a stream label from labels_logs_loki.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "description": "Project id."
+        },
+        "branch_id": {
+          "type": "string",
+          "description": "A br-... id, not a name."
+        },
+        "query": {
+          "description": "Optional LogQL stream selector, without line filters.",
+          "type": "string"
+        },
+        "since": {
+          "description": "Lookback as a Go duration. Explicit start takes precedence.",
+          "type": "string"
+        },
+        "start": {
+          "description": "Window start as RFC 3339 or Unix nanoseconds.",
+          "type": "string"
+        },
+        "end": {
+          "description": "Window end as RFC 3339 or Unix nanoseconds.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "Stream label name."
+        }
+      },
+      "required": [
+        "project_id",
+        "branch_id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "data"
+          ]
+        }
+      },
+      "required": [
+        "data"
+      ]
+    },
+    "annotations": {
+      "title": "List log label values",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
@@ -13058,11 +12920,12 @@
           "description": "Base64 ZIP of the function source; required for the first deployment."
         },
         "runtime": {
-          "description": "The Node.js runtime for the deployment.",
           "type": "string",
           "enum": [
-            "nodejs24"
-          ]
+            "nodejs24",
+            "python314"
+          ],
+          "description": "The function's runtime."
         },
         "environment": {
           "description": "JSON map of write-only secret variables; an empty value deletes one.",

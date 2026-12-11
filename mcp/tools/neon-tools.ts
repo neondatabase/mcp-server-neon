@@ -15,10 +15,9 @@ import MCP_TOOL_NAMES from './mcp-tool-names.json';
 import { isToolId, TOOL_IDS, type ToolId } from './operations';
 
 /**
- * `mcp-tool-names.json` maps every name this server published before its tools
- * moved into `@neon/tools` to the selector that now implements it. It is a copy
- * of `packages/tools/scripts/mcp-tool-names.json` in neondatabase/neon-pkgs and
- * must stay identical to it.
+ * `mcp-tool-names.json` maps this server's current published names to selectors.
+ * It matches `packages/tools/scripts/mcp-tool-names.json` in
+ * neondatabase/neon-pkgs as a versioned consumer contract.
  */
 function pinnedNames(): Record<string, string> {
   const names: Record<string, string> = {};

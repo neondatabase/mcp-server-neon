@@ -48,13 +48,6 @@ function generatedProjectScoped(
   return hasPathKey(tool, 'project_id');
 }
 
-const LOG_QUERY_ANNOTATIONS = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const satisfies ToolAnnotations;
-
 const CREATE_TOOLS = new Set<GeneratedToolId>([
   'projects.create',
   'branches.create',
@@ -101,10 +94,6 @@ function generatedAnnotations(
   tool: PackageTool,
   readOnlySafe: boolean,
 ): ToolAnnotations {
-  if (toolId === 'logs.query') {
-    return { title: tool.title, ...LOG_QUERY_ANNOTATIONS };
-  }
-
   if (CREATE_TOOLS.has(toolId)) {
     return {
       title: tool.title,

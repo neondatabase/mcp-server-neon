@@ -132,10 +132,9 @@ export const GENERATED_TOOL_SCOPES = {
   'postgres.dataApi.update': 'data_api',
   'postgres.dataApi.delete': 'data_api',
 
-  'logs.query': 'observability',
-  'logs.fields': 'observability',
-  'logs.fieldValues': 'observability',
   'logs.loki.queryRange': 'observability',
+  'logs.loki.labels': 'observability',
+  'logs.loki.labelValues': 'observability',
   'aiGateway.get': 'observability',
 
   'functions.list': 'functions',

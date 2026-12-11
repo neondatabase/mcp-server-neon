@@ -128,18 +128,18 @@ describe('MCP server e2e tool calls', () => {
       const result = await client.listTools();
       const toolNames = result.tools.map((tool) => tool.name);
       const queryLogsTool = result.tools.find(
-        (tool) => tool.name === 'query_logs',
+        (tool) => tool.name === 'query_range_logs_loki',
       );
       const listLogFieldsTool = result.tools.find(
-        (tool) => tool.name === 'list_log_fields',
+        (tool) => tool.name === 'labels_logs_loki',
       );
       const listLogFieldValuesTool = result.tools.find(
-        (tool) => tool.name === 'list_log_field_values',
+        (tool) => tool.name === 'label_values_logs_loki',
       );
 
-      expect(toolNames).toContain('query_logs');
-      expect(toolNames).toContain('list_log_fields');
-      expect(toolNames).toContain('list_log_field_values');
+      expect(toolNames).toContain('query_range_logs_loki');
+      expect(toolNames).toContain('labels_logs_loki');
+      expect(toolNames).toContain('label_values_logs_loki');
       expect(toolNames).toContain('reset_from_parent');
       expect(toolNames).toContain('compare_database_schema');
       expect(toolNames).not.toContain('reset_from_parent_branches');
@@ -168,18 +168,193 @@ describe('MCP server e2e tool calls', () => {
     });
   });
 
+  it('preserves native log pairs, metadata triples, encoding flags and warnings without paging', async () => {
+    const envelope = {
+      status: 'success',
+      data: {
+        resultType: 'streams',
+        result: [
+          {
+            stream: { entity_type: 'function', service_name: 'orders' },
+            values: [
+              ['1797000000000000000', 'plain line'],
+              [
+                '1797000000000000001',
+                'error',
+                {
+                  structuredMetadata: {
+                    severity_text: 'ERROR',
+                    attributes: '{"request_id":"req-1"}',
+                  },
+                },
+              ],
+            ],
+          },
+        ],
+        encodingFlags: ['categorize-labels'],
+      },
+      warnings: ['query results may be incomplete'],
+    };
+
+    vi.mocked(globalThis.fetch).mockResolvedValue(Response.json(envelope));
+
+    await withConnectedClient(createTestContext(), async (client) => {
+      const result = await client.callTool({
+        name: 'query_range_logs_loki',
+        arguments: {
+          project_id: 'proj-1',
+          branch_id: 'br-1',
+          query: '{entity_type="function"}',
+          since: '30m',
+          limit: 2,
+        },
+      });
+
+      expect(result.isError).not.toBe(true);
+
+      const content = z
+        .array(z.object({ text: z.string() }))
+        .parse(result.content);
+
+      expect(JSON.parse(content[0].text)).toStrictEqual(envelope);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const request = fetchedRequest();
+      const url = new URL(request.url);
+      expect(request.method).toBe('GET');
+      expect(url.pathname).toBe(
+        '/telemetry/v1/projects/proj-1/branches/br-1/loki/api/v1/query_range',
+      );
+      expect(url.searchParams.get('limit')).toBe('2');
+      expect(url.searchParams.get('since')).toBe('30m');
+      expect(url.searchParams.get('query')).toBe('{entity_type="function"}');
+      expect(request.headers.get('x-loki-response-encoding-flags')).toBe(
+        'categorize-labels',
+      );
+    });
+  });
+
+  it('preserves a supported native log-volume matrix response', async () => {
+    const envelope = {
+      status: 'success',
+      data: {
+        resultType: 'matrix',
+        result: [
+          {
+            metric: { service_name: 'postgres' },
+            values: [[1_700_000_000, '42']],
+          },
+        ],
+      },
+    };
+
+    vi.mocked(globalThis.fetch).mockResolvedValue(Response.json(envelope));
+    await withConnectedClient(createTestContext(), async (client) => {
+      const result = await client.callTool({
+        name: 'query_range_logs_loki',
+        arguments: {
+          project_id: 'proj-1',
+          branch_id: 'br-1',
+          query:
+            'sum by (service_name) (count_over_time({service_name="postgres"}[1m]))',
+        },
+      });
+
+      expect(result.isError).not.toBe(true);
+
+      const content = z
+        .array(z.object({ text: z.string() }))
+        .parse(result.content);
+
+      expect(JSON.parse(content[0].text)).toStrictEqual(envelope);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it.each([
+    ['labels_logs_loki', 'labels', {}],
+    [
+      'label_values_logs_loki',
+      'label/entity_type/values',
+      { name: 'entity_type' },
+    ],
+  ])('routes %s to native label discovery', async (name, path, extra) => {
+    const envelope = { status: 'success', data: ['function'], warnings: [] };
+
+    vi.mocked(globalThis.fetch).mockResolvedValue(Response.json(envelope));
+    await withConnectedClient(createTestContext(), async (client) => {
+      const result = await client.callTool({
+        name,
+        arguments: {
+          project_id: 'proj-1',
+          branch_id: 'br-1',
+          since: '15m',
+          query: '{entity_type="function"}',
+          ...extra,
+        },
+      });
+
+      expect(result.isError).not.toBe(true);
+
+      const content = z
+        .array(z.object({ text: z.string() }))
+        .parse(result.content);
+
+      expect(JSON.parse(content[0].text)).toStrictEqual(envelope);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const url = new URL(fetchedRequest().url);
+
+      expect(url.searchParams.get('since')).toBe('15m');
+      expect(url.searchParams.get('query')).toBe('{entity_type="function"}');
+      expect(url.pathname).toBe(
+        `/telemetry/v1/projects/proj-1/branches/br-1/loki/api/v1/${path}`,
+      );
+    });
+  });
+
+  it('returns native 422 query failures as tool errors without retrying or returning partial logs', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      Response.json(
+        {
+          status: 'error',
+          errorType: 'query_too_expensive',
+          error: 'narrow the time window',
+        },
+        { status: 422 },
+      ),
+    );
+    await withConnectedClient(createTestContext(), async (client) => {
+      const result = await client.callTool({
+        name: 'query_range_logs_loki',
+        arguments: {
+          project_id: 'proj-1',
+          branch_id: 'br-1',
+          query: '{entity_type="function"}',
+        },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(
+        'narrow the time window',
+      );
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('exposes every inspect_database check in the listed JSON Schema', async () => {
     await withConnectedClient(createTestContext(), async (client) => {
       const result = await client.listTools();
+
       const inspectTool = result.tools.find(
         (tool) => tool.name === 'inspect_database',
       );
 
       expect(inspectTool?.annotations?.readOnlyHint).toBe(true);
       const schema = listedInspectSchema.parse(inspectTool?.inputSchema);
+
       const packageChecks = packageCheckSchema.parse(
         z.toJSONSchema(PACKAGE_TOOLS['database.inspect'].inputSchema),
       ).properties.check.enum;
+
       expect(packageChecks.length).toBeGreaterThan(10);
       expect(schema.properties.check.enum).toEqual(packageChecks);
       expect(schema.required).toContain('check');

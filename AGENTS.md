@@ -182,7 +182,7 @@ infrastructure.
 2. **Tools System (`mcp/tools/`)**
    - Every tool comes from [`@neon/tools`](https://www.npmjs.com/package/@neon/tools): its implementation, input schema, safety annotations, and description. This server keeps only what is MCP-specific.
    - `operations.ts`: the selected selectors and their grant metadata. `CUSTOM_TOOL_GRANTS` states scope and `projectScoped` for the tools this server used to implement itself; `GENERATED_TOOL_SCOPES` gives the scope of every generated tool, whose `projectScoped` derives from its path. `readOnlySafe` and `returnsOnlySecrets` come from each package tool's `metadata`.
-   - `mcp-tool-names.json`: the published MCP name of every selector. It is a copy of `packages/tools/scripts/mcp-tool-names.json` in neondatabase/neon-pkgs and must stay identical to it.
+   - `mcp-tool-names.json`: the published MCP name of every selector. It matches `packages/tools/scripts/mcp-tool-names.json` in neondatabase/neon-pkgs. This is a versioned consumer contract, not a live deployment inventory.
    - `neon-tools.ts`: the one `createNeonTools` call, with the pinned names, the MCP-only description notes, and the docs, feedback, and API endpoints from `lib/config.ts`
    - `definitions.ts`: `NEON_TOOLS`, each package tool with its MCP name, grant flags, and annotations
    - `tools.ts`: `NEON_HANDLERS`, which validate input, resolve `org_id`, pass the execution context (`apiKey`, `signal`, `readOnly`, `secrets`, `postgresRole`, `caller`), and render the package result as MCP content
@@ -250,7 +250,7 @@ Opaque tokens shipped in two deploys. The first accepted them and kept issuing t
 
 Every MCP tool argument is `snake_case`, as `@neon/tools` publishes it. Published schemas reject unknown keys: a camelCase alias (`projectId`) fails validation. URL grant query params stay camelCase (`?projectId=`, `?category=`, `?readonly=`) because those strings are already in issued OAuth grants and installed MCP URLs.
 
-A published name, field, or required set never changes for an existing tool. Where the package differs, the MCP boundary keeps the old shape: `get_connection_string` takes `compute_id` (sent as `endpoint_id`) and no `pooled`, so it returns the SDK's default pooled URI (`GET_CONNECTION_STRING_INPUT_SCHEMA` in `definitions.ts`).
+Keep published names, fields, and required sets stable unless deliberately retiring a tool. The consolidated log tools replace the retired Management API log tools and use the canonical package names. Where the package differs, the MCP boundary keeps the old shape: `get_connection_string` takes `compute_id` (sent as `endpoint_id`) and no `pooled`, so it returns the SDK's default pooled URI (`GET_CONNECTION_STRING_INPUT_SCHEMA` in `definitions.ts`).
 
 ## Adding or Overriding a Tool
 
@@ -267,7 +267,7 @@ export const CUSTOM_TOOL_GRANTS = {
 };
 ```
 
-2. If the name the tool publishes under is not its package default (`publishedId(selector)`), add it to `mcp-tool-names.json` in neon-pkgs first and copy the file here unchanged.
+2. If the name the tool publishes under is not its package default (`publishedId(selector)`), update the intended hosted mapping `packages/tools/scripts/mcp-tool-names.json` in neon-pkgs and copy it to `mcp-tool-names.json` here. Retire removed names instead of aliasing the same tool twice.
 3. Update the snapshots (`pnpm vitest run mcp/__tests__/hosted-tools-list.snapshot.test.ts -u`) and review the diff.
 
 Overrides stay MCP-specific:
@@ -332,7 +332,7 @@ normally provided through `.env.local`. Key variables:
 │   │   ├── errors.ts         # Error handling utilities
 │   ├── tools/          # MCP layer over @neon/tools
 │   │   ├── operations.ts   # Selected selectors, scope categories, grant flags
-│   │   ├── mcp-tool-names.json # Published MCP name per selector (copy from neon-pkgs)
+│   │   ├── mcp-tool-names.json # Published MCP name per selector (current mapping from neon-pkgs)
 │   │   ├── neon-tools.ts   # createNeonTools call, MCP description notes
 │   │   ├── definitions.ts  # Tool definitions (NEON_TOOLS) with annotations
 │   │   ├── tools.ts        # Tool handlers (NEON_HANDLERS) and result rendering
@@ -427,7 +427,7 @@ The advertised OAuth scopes are `read` and `write`, listed in `scopes_supported`
 
 During authorization, a parameterized MCP URL (`projectId`, `category`, `readonly`, `roleName`, and/or `secrets`) is a fixed confirmation. A bare or omitted resource URL lets the user choose project, categories, Postgres role, **Secrets in tool results** (Setup credentials by default; All secrets or No secrets stores `secrets: 'all'` or `'none'`), and (when the OAuth request allows write) **Allow writes**. Issued OAuth scope is `read` or `read write`; project and categories are stored on the token grant, not as extra OAuth scope strings.
 
-In addition to the top-level scopes, the server exposes **scope categories** via the non-standard `x-neon-scope-categories` field on the same metadata document: `projects`, `branches`, `endpoints`, `snapshots`, `schema`, `querying`, `neon_auth`, `data_api`, `observability`, `docs`, `functions`, `storage`, `realtime`. These drive fine-grained tool filtering (see Grant Context above) and can also constrain a token to a single project. The `observability` category covers logs (`query_logs`, `query_loki_logs`, `list_log_fields`, `list_log_field_values`) plus the AI Gateway GET. The `functions` category includes scheduled triggers. The `branches` category includes roles, databases, and branch credentials (`list_credentials`, `create_credential`, `revoke_credential`, `rotate_credential`); `credentials.reveal` is not a tool. The `realtime` category holds the branch Realtime tools; `get_realtime_secret` is not `readOnlySafe`. See `mcp/utils/grant-context.ts` for grant resolution.
+In addition to the top-level scopes, the server exposes **scope categories** via the non-standard `x-neon-scope-categories` field on the same metadata document: `projects`, `branches`, `endpoints`, `snapshots`, `schema`, `querying`, `neon_auth`, `data_api`, `observability`, `docs`, `functions`, `storage`, `realtime`. These drive fine-grained tool filtering (see Grant Context above) and can also constrain a token to a single project. The `observability` category covers logs (`query_range_logs_loki`, `labels_logs_loki`, `label_values_logs_loki`) plus the AI Gateway GET. The `functions` category includes scheduled triggers. The `branches` category includes roles, databases, and branch credentials (`list_credentials`, `create_credential`, `revoke_credential`, `rotate_credential`); `credentials.reveal` is not a tool. The `realtime` category holds the branch Realtime tools; `get_realtime_secret` is not `readOnlySafe`. See `mcp/utils/grant-context.ts` for grant resolution.
 
 ### Environment Variables (Vercel)
 

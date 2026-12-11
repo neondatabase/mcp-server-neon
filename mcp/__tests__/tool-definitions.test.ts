@@ -110,9 +110,9 @@ describe('NEON_TOOLS definitions', () => {
   });
 
   it('marks private Neon operations closed-world and public-capable ones open-world', () => {
-    expect(NEON_TOOLS).toHaveLength(143);
+    expect(NEON_TOOLS).toHaveLength(142);
     const generated = NEON_TOOLS.filter((tool) => tool.kind === 'generated');
-    expect(generated).toHaveLength(120);
+    expect(generated).toHaveLength(119);
     expect(
       NEON_TOOLS.filter((tool) => tool.annotations.openWorldHint)
         .map((tool) => tool.name)
@@ -201,14 +201,6 @@ describe('read-only tool surface', () => {
     const tool = NEON_TOOLS.find((t) => t.name === 'run_sql_transaction');
 
     expect(tool!.readOnlySafe).toBe(false);
-  });
-
-  it('treats query_logs as read-only despite POST', () => {
-    const tool = NEON_TOOLS.find((t) => t.name === 'query_logs');
-    expect(tool).toBeDefined();
-    expect(tool!.readOnlySafe).toBe(true);
-    expect(tool!.annotations.readOnlyHint).toBe(true);
-    expect(tool!.annotations.destructiveHint).toBe(false);
   });
 
   it('marks explain_sql_statement as potentially side-effecting', () => {
@@ -468,7 +460,6 @@ describe('MCP description notes', () => {
 describe('generated tool interface', () => {
   it('does not take a cursor on paginated lists', () => {
     for (const name of [
-      'query_logs',
       'list_operations',
       'list_projects',
       'list_functions_custom_domains',
@@ -480,38 +471,48 @@ describe('generated tool interface', () => {
     }
   });
 
-  it('keeps query_logs filter and time-window constraints', () => {
-    const { description } = byName('query_logs');
-    expect(description).toContain('logql');
-    expect(description).toContain('since');
-    expect(description).toContain('start_time');
-    expect(description).toContain('not both');
-  });
+  it('publishes only the canonical native log tools with package schemas and read annotations', () => {
+    const logTools = NEON_TOOLS.filter((tool) => tool.id.startsWith('logs.'));
 
-  it('names list_log_field_values on list_log_fields', () => {
-    const { description } = byName('list_log_fields');
-    expect(description).toContain('list_log_field_values');
-    expect(description).not.toContain('field-values endpoint');
-  });
+    expect(logTools.map((tool) => tool.id).toSorted()).toStrictEqual([
+      'logs.loki.labelValues',
+      'logs.loki.labels',
+      'logs.loki.queryRange',
+    ]);
 
-  it('keeps list_log_field_values window constraints', () => {
-    const { description } = byName('list_log_field_values');
-    expect(description).toContain('unknown_field');
-    expect(description).toContain('six hours');
-    expect(description).not.toContain('previous hour');
-  });
+    for (const tool of logTools) {
+      expect(tool.name).toBe(publishedId(tool.id));
+      expect(tool.scope).toBe('observability');
+      expect(tool.projectScoped).toBe(true);
+      expect(tool.readOnlySafe).toBe(true);
+      expect(tool.inputSchema).toBe(PACKAGE_TOOLS[tool.id].inputSchema);
+      expect(tool.annotations).toMatchObject({
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      });
+    }
 
-  it('exposes query_loki_logs as a read-only observability tool that points at the log discovery tools', () => {
-    const tool = byName('query_loki_logs');
-    expect(tool.scope).toBe('observability');
-    expect(tool.readOnlySafe).toBe(true);
-    expect(tool.annotations.destructiveHint).toBe(false);
-    expect(tool.description).toContain('query_logs');
-    expect(tool.description).toContain('list_log_fields');
-    expect(tool.description).toMatch(/no cursor/i);
-    expect(
-      NEON_TOOLS.some((t) => /labels?_.*loki|loki.*labels?/.test(t.name)),
-    ).toBe(false);
+    const query = byName('query_range_logs_loki');
+    expect(query.description).toContain('labels_logs_loki');
+    expect(query.description).toContain('label_values_logs_loki');
+    expect(query.description).toMatch(/no cursor/i);
+    expect(query.description).toContain('incomplete');
+    expect(query.description).toContain("don't echo them unasked");
+    expect(byName('labels_logs_loki').description).toContain(
+      'query_range_logs_loki',
+    );
+    expect(byName('label_values_logs_loki').description).toContain(
+      'labels_logs_loki',
+    );
+
+    for (const tool of NEON_TOOLS) {
+      const listed = JSON.stringify(toListedTool(tool));
+      expect(listed).not.toMatch(
+        /\b(?:query_logs|query_loki_logs|list_log_fields|list_log_field_values)\b/,
+      );
+    }
   });
 
   it('keeps deploy_function zip and first-deployment constraints', () => {
