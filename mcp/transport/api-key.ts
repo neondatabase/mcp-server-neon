@@ -25,7 +25,8 @@ class ApiKeyCacheFailed extends Schema.TaggedError<
 // Balances security (revoked keys stop working soon) with performance (reduce API calls)
 const API_KEY_CACHE_TTL_MS = 5 * 60 * 1000;
 
-const cachedApiKey = (accessToken: string) =>
+/** The cached verification of an API key; None when the cache can't say. */
+export const cachedApiKey = (accessToken: string) =>
   Effect.tryPromise({
     try: async () => getApiKeys().get(accessToken),
     catch: (cause) => ApiKeyCacheFailed.make({ cause }),
@@ -125,36 +126,24 @@ const verifyApiKey = (accessToken: string) =>
   );
 
 /**
- * Resolves an API key's account, or reports `'oauth'` as soon as Neon says the
- * bearer is an OAuth token, before account resolution can fail it. `null` when
- * Neon rejects the key; `ApiKeyVerificationUnavailable` when Neon could not
- * be reached or verification broke.
+ * Asks Neon for an API key's account, or reports `'oauth'` as soon as Neon says
+ * the bearer is an OAuth token, before account resolution can fail it. `null`
+ * when Neon rejects the key; `ApiKeyVerificationUnavailable` when Neon could
+ * not be reached or verification broke.
  */
 export const fetchAccountDetails = (accessToken: string) =>
-  Effect.gen(function* () {
-    const cached = yield* cachedApiKey(accessToken);
-
-    if (Option.isSome(cached)) {
-      yield* Effect.logInfo('API key cache hit').pipe(
-        Effect.annotateLogs({ accountId: cached.value.account.id }),
-      );
-
-      return cached.value.authMethod === 'oauth' ? 'oauth' : cached.value;
-    }
-
-    return yield* verifyApiKey(accessToken).pipe(
-      Effect.catchCauseIf(
-        (cause) => !Cause.hasInterruptsOnly(cause),
-        (cause) =>
-          logVerificationFailure(Effect.logError, cause).pipe(
-            Effect.andThen(
-              Effect.fail(
-                ApiKeyVerificationUnavailable.make({
-                  cause: Cause.squash(cause),
-                }),
-              ),
+  verifyApiKey(accessToken).pipe(
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterruptsOnly(cause),
+      (cause) =>
+        logVerificationFailure(Effect.logError, cause).pipe(
+          Effect.andThen(
+            Effect.fail(
+              ApiKeyVerificationUnavailable.make({
+                cause: Cause.squash(cause),
+              }),
             ),
           ),
-      ),
-    );
-  });
+        ),
+    ),
+  );
