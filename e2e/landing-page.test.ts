@@ -1,6 +1,63 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Landing page', () => {
+  test('offers optional role creation and a read-only URL pinned to one project and role', async ({
+    baseURL,
+    context,
+    page,
+    request,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/mcp');
+    await page.getByRole('link', { name: 'Set up read-only SQL' }).click();
+    const guide = page.getByRole('article', { name: 'Read-only setup' });
+    await expect(guide.getByRole('heading')).toBeInViewport();
+
+    const creation = guide.locator('details');
+    const prompt = creation.locator('pre');
+    await expect(prompt).toBeHidden();
+    await expect(guide.getByText(/SELECT session_user/u)).toBeVisible();
+    await creation.locator('summary').click();
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText('access: "read_only"');
+    await expect(prompt).toContainText('Wait for my explicit approval');
+
+    const url = guide
+      .locator('.code-block')
+      .filter({ hasText: /^https?:\/\//u });
+
+    await url.getByRole('button', { name: 'Copy' }).click();
+    await expect(url.getByRole('button', { name: 'Copied' })).toBeVisible();
+
+    const copied = await page.evaluate(async () =>
+      navigator.clipboard.readText(),
+    );
+
+    expect(copied).toBe(
+      `${baseURL}/mcp?readonly=true&projectId=example-project&roleName=app_reader&category=querying`,
+    );
+    const markdown = await request.get('/mcp.md');
+    const body = await markdown.text();
+    expect(body).toContain(copied);
+    expect(body).toContain(await prompt.textContent());
+
+    const preview = await request.get(
+      `/api/list-tools${new URL(copied).search}`,
+    );
+
+    expect(await preview.json()).toMatchObject({
+      readOnly: true,
+      grant: {
+        projectId: 'example-project',
+        roleName: 'app_reader',
+        scopes: ['querying'],
+      },
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: 'run_sql' }),
+      ]),
+    });
+  });
+
   test('opens the linked client and supports keyboard navigation through its tabs and panel', async ({
     page,
   }) => {
