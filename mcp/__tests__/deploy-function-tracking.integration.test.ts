@@ -8,10 +8,12 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
+import { neonConfig } from '@neondatabase/serverless';
 import { getClient, init, spanToJSON } from '@sentry/node';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { connectionUriFor } from './helpers/fake-neon';
 import { neonBranch } from './helpers/neon-objects';
 import { buildZip } from './helpers/zip';
 
@@ -29,6 +31,7 @@ getClient()?.on('spanEnd', (span) => {
 
 const PROJECT_ID = 'proj-1';
 const BRANCH_ID = 'br-main-123';
+const DATABASE_NAME = 'neondb';
 
 const DEPLOY_PATH = `/projects/${PROJECT_ID}/branches/${BRANCH_ID}/functions/api/deployments`;
 const BRANCH_PATH = `/projects/${PROJECT_ID}/branches/${BRANCH_ID}`;
@@ -42,7 +45,13 @@ type DeployBehavior =
       readonly onClosed: () => void;
     };
 
+type SqlBehavior =
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'pg-error'; readonly code: string }
+  | { readonly kind: 'endpoint-down' };
+
 let deployBehavior: DeployBehavior = { kind: 'ok' };
+let sqlBehavior: SqlBehavior = { kind: 'ok' };
 
 const buildZipBase64 = (
   entries: readonly { readonly name: string; readonly content: string }[],
@@ -71,6 +80,24 @@ const json = (
   res.end(JSON.stringify(body));
 };
 
+const BRANCH = {
+  ...neonBranch({
+    id: BRANCH_ID,
+    project_id: PROJECT_ID,
+    name: 'main',
+  }),
+  default: true,
+};
+
+const DATABASE = {
+  id: 1,
+  branch_id: BRANCH_ID,
+  name: DATABASE_NAME,
+  owner_name: 'neondb_owner',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+};
+
 const API = new Map<string, z.core.util.JSONType>([
   ['/auth', { auth_method: 'api_key_user', account_id: 'user_test_123' }],
   [
@@ -79,15 +106,15 @@ const API = new Map<string, z.core.util.JSONType>([
   ],
   ['/users/me/organizations', { organizations: [] }],
   [
-    BRANCH_PATH,
+    `/projects/${PROJECT_ID}/connection_uri`,
     {
-      branch: neonBranch({
-        id: BRANCH_ID,
-        project_id: PROJECT_ID,
-        name: 'main',
-      }),
+      uri: connectionUriFor('neondb_owner', DATABASE_NAME),
     },
   ],
+  [`/projects/${PROJECT_ID}/branches`, { branches: [BRANCH] }],
+  [BRANCH_PATH, { branch: BRANCH }],
+  [`${BRANCH_PATH}/databases`, { databases: [DATABASE] }],
+  [`${BRANCH_PATH}/databases/${DATABASE_NAME}`, { database: DATABASE }],
 ]);
 
 const answer = (req: IncomingMessage, res: ServerResponse) => {
@@ -112,6 +139,42 @@ const answer = (req: IncomingMessage, res: ServerResponse) => {
     if (rawPath === '/docs/introduction.md') {
       res.writeHead(200, { 'content-type': 'text/markdown' });
       res.end('# Neon Docs');
+
+      return;
+    }
+
+    if (rawPath === '/sql') {
+      if (sqlBehavior.kind === 'endpoint-down') {
+        res.writeHead(500, { 'content-type': 'text/plain' });
+        res.end('upstream connect error');
+
+        return;
+      }
+
+      if (sqlBehavior.kind === 'pg-error') {
+        json(res, 400, {
+          message: 'column "missing_column" does not exist',
+          code: sqlBehavior.code,
+          severity: 'ERROR',
+        });
+
+        return;
+      }
+
+      const result = {
+        command: 'SELECT',
+        rowCount: 1,
+        fields: [{ name: 'ok', dataTypeID: 23 }],
+        rows: [['1']],
+      };
+
+      const body = Buffer.concat(chunks).toString();
+
+      json(
+        res,
+        200,
+        body.includes('"queries"') ? { results: [result] } : result,
+      );
 
       return;
     }
@@ -173,6 +236,8 @@ Object.assign(process.env, {
   SENTRY_DSN: '',
   OAUTH_DATABASE_URL: 'postgresql://127.0.0.1:1/deploy-function-tracking',
 });
+
+neonConfig.fetchEndpoint = `${origin}/sql`;
 
 const { POST } = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
@@ -268,6 +333,7 @@ describe(
       expect(toolCallsFor('deploy_function')).toHaveLength(before + 1);
       expect(event?.properties).toMatchObject({
         toolOutcome: 'success',
+        toolFields: 'branch_id,config,environment,project_id,slug,zip',
         deployFields: 'config,environment,zip',
         deployZipStatus: 'valid_with_js_entry',
         deployZipBytesBucket: 'lt_4kb',
@@ -457,23 +523,89 @@ describe(
       expect(calls.at(-1)?.properties).not.toHaveProperty('errorType');
     });
 
-    it('records toolOutcome without deploy fields on other tools', async () => {
+    it('records toolOutcome and toolFields without deploy fields on other tools', async () => {
       const { isError, event } = await callTool('get_branch', {
         project_id: PROJECT_ID,
         branch_id: BRANCH_ID,
       });
 
       expect(isError).toBe(false);
-      expect(event?.properties).toMatchObject({ toolOutcome: 'success' });
+      expect(event?.properties).toMatchObject({
+        toolOutcome: 'success',
+        toolFields: 'branch_id,project_id',
+      });
       expect(event?.properties).not.toHaveProperty('deployFields');
       expect(event?.properties).not.toHaveProperty('deployZipStatus');
       expect(event?.properties).not.toHaveProperty('deployZipBytesBucket');
       expect(event?.properties).not.toHaveProperty('errorType');
       expect(event?.properties).not.toHaveProperty('neonApiStatus');
       expect(event?.properties).not.toHaveProperty('neonApiCode');
+      expect(event?.properties).not.toHaveProperty('pgErrorCode');
     });
 
-    it('records toolOutcome on anonymous docs-only tool calls', async () => {
+    it('records pgErrorCode on Postgres SQLSTATE errors and omits it on success and endpoint failures', async () => {
+      sqlBehavior = { kind: 'ok' };
+
+      const ok = await callTool('run_sql', {
+        project_id: PROJECT_ID,
+        sql: 'SELECT 1 AS ok',
+      });
+
+      expect(ok.isError).toBe(false);
+      expect(ok.event?.properties).toMatchObject({
+        toolOutcome: 'success',
+        toolFields: 'project_id,sql',
+      });
+      expect(ok.event?.properties).not.toHaveProperty('pgErrorCode');
+
+      sqlBehavior = { kind: 'pg-error', code: '42703' };
+
+      const pgErr = await callTool('run_sql', {
+        project_id: PROJECT_ID,
+        sql: 'SELECT missing_column',
+      });
+
+      expect(pgErr.isError).toBe(true);
+      expect(pgErr.event?.properties).toMatchObject({
+        toolOutcome: 'client-error',
+        errorType: 'NeonDbError',
+        pgErrorCode: '42703',
+        toolFields: 'project_id,sql',
+      });
+      expect(pgErr.event?.properties).not.toHaveProperty('neonApiStatus');
+      expect(pgErr.event?.properties).not.toHaveProperty('neonApiCode');
+
+      sqlBehavior = { kind: 'endpoint-down' };
+
+      const endpointErr = await callTool('run_sql', {
+        project_id: PROJECT_ID,
+        sql: 'SELECT 1',
+      });
+
+      expect(endpointErr.isError).toBe(true);
+      expect(endpointErr.event?.properties).toMatchObject({
+        toolOutcome: 'server-error',
+        errorType: 'NeonDbError',
+        toolFields: 'project_id,sql',
+      });
+      expect(endpointErr.event?.properties).not.toHaveProperty('pgErrorCode');
+
+      sqlBehavior = { kind: 'ok' };
+
+      const scoped = await callTool(
+        'run_sql',
+        { sql: 'SELECT 1 AS ok' },
+        { query: `?projectId=${PROJECT_ID}` },
+      );
+
+      expect(scoped.isError).toBe(false);
+      expect(scoped.event?.properties).toMatchObject({
+        toolOutcome: 'success',
+        toolFields: 'sql',
+      });
+    });
+
+    it('records toolOutcome and toolFields on anonymous docs-only tool calls', async () => {
       const ok = await callTool(
         'get_doc',
         { slug: 'docs/introduction' },
@@ -484,6 +616,7 @@ describe(
       expect(ok.event?.properties).toMatchObject({
         docsOnly: 'true',
         toolOutcome: 'success',
+        toolFields: 'slug',
       });
 
       const missing = await callTool(
@@ -496,6 +629,7 @@ describe(
       expect(missing.event?.properties).toMatchObject({
         docsOnly: 'true',
         toolOutcome: 'client-error',
+        toolFields: 'slug',
       });
     });
   },

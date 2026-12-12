@@ -112,6 +112,8 @@ export const docsToolCall =
       }).pipe(
         withTrackedToolCall({
           anonymousId: ANONYMOUS_DOCS_USER_ID,
+          inputSchema: tool.inputSchema,
+          args,
           properties,
           context: { app: appContext() },
         }),
