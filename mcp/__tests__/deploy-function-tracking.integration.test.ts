@@ -51,6 +51,7 @@ type SqlBehavior =
   | { readonly kind: 'endpoint-down' };
 
 let deployBehavior: DeployBehavior = { kind: 'ok' };
+let deployPostCount = 0;
 let sqlBehavior: SqlBehavior = { kind: 'ok' };
 
 const buildZipBase64 = (
@@ -182,6 +183,8 @@ const answer = (req: IncomingMessage, res: ServerResponse) => {
     const apiPath = rawPath.replace(/^\/api\/v2/u, '');
 
     if (apiPath === DEPLOY_PATH && req.method === 'POST') {
+      deployPostCount += 1;
+
       if (deployBehavior.kind === 'hang') {
         deployBehavior.onReceived();
         req.socket.on('close', deployBehavior.onClosed);
@@ -422,7 +425,8 @@ describe(
 
     it('rejects config at MCP input validation before calling the Neon API', async () => {
       deployBehavior = { kind: 'error', status: 500, code: 'SHOULD_NOT_CALL' };
-      const before = toolCallsFor('deploy_function').length;
+      const beforePosts = deployPostCount;
+      const beforeEvents = toolCallsFor('deploy_function').length;
 
       const { isError } = await callTool('deploy_function', {
         project_id: PROJECT_ID,
@@ -432,7 +436,8 @@ describe(
       });
 
       expect(isError).toBe(true);
-      expect(toolCallsFor('deploy_function')).toHaveLength(before);
+      expect(deployPostCount).toBe(beforePosts);
+      expect(toolCallsFor('deploy_function')).toHaveLength(beforeEvents);
     });
 
     it('records server-error on a 500 API failure', async () => {
