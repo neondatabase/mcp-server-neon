@@ -43,28 +43,37 @@ export const safePgErrorCode = (
   return value;
 };
 
+type OptionalErrorProperties = Omit<
+  ToolOutcomeProperties,
+  'toolOutcome' | 'errorType'
+>;
+
+type MutableOptionalErrorProperties = {
+  -readonly [K in keyof OptionalErrorProperties]: OptionalErrorProperties[K];
+};
+
 const optionalErrorProperties = (
   outcome: ToolCallOutcome,
-): Omit<ToolOutcomeProperties, 'toolOutcome' | 'errorType'> => {
-  const entries: [string, string][] = [];
+): OptionalErrorProperties => {
+  const result: MutableOptionalErrorProperties = {};
 
   if (Predicate.isNumber(outcome.neonApiStatus)) {
-    entries.push(['neonApiStatus', String(outcome.neonApiStatus)]);
+    result.neonApiStatus = String(outcome.neonApiStatus);
   }
 
   const neonApiCode = safeIdentifier(outcome.neonApiCode);
 
   if (Predicate.isString(neonApiCode)) {
-    entries.push(['neonApiCode', neonApiCode]);
+    result.neonApiCode = neonApiCode;
   }
 
   const pgErrorCode = safePgErrorCode(outcome.pgErrorCode);
 
   if (Predicate.isString(pgErrorCode)) {
-    entries.push(['pgErrorCode', pgErrorCode]);
+    result.pgErrorCode = pgErrorCode;
   }
 
-  return Object.fromEntries(entries);
+  return result;
 };
 
 export const outcomeFromExit = (

@@ -6,36 +6,27 @@ export const ToolCallArgs = Schema.Record(Schema.String, Schema.Unknown);
 
 export type ToolCallArgs = typeof ToolCallArgs.Type;
 
-const fieldNamesCache = new WeakMap<ToolInputSchema, readonly string[]>();
-
 const declaredFieldNames = (
   inputSchema: ToolInputSchema,
 ): readonly string[] => {
-  const cached = fieldNamesCache.get(inputSchema);
-
-  if (cached !== undefined) {
-    return cached;
-  }
-
   const jsonSchema = inputContract(inputSchema)['~standard'].jsonSchema.input({
     target: 'draft-07',
   });
 
-  const properties =
+  if (
     Predicate.isObject(jsonSchema) &&
     'properties' in jsonSchema &&
     Predicate.isObject(jsonSchema.properties)
-      ? Object.keys(jsonSchema.properties).toSorted()
-      : [];
+  ) {
+    return Object.keys(jsonSchema.properties).toSorted();
+  }
 
-  fieldNamesCache.set(inputSchema, properties);
-
-  return properties;
+  return [];
 };
 
 /**
- * Sorted comma-joined names of schema-declared top-level input fields supplied
- * by the caller (before project-scoped `project_id` injection), or `'none'`.
+ * Caller-supplied declared input fields before project-scoped `project_id`
+ * injection.
  */
 export const classifyToolFields = (
   inputSchema: ToolInputSchema,
