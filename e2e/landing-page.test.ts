@@ -16,11 +16,9 @@ test.describe('Landing page', () => {
     const creation = guide.locator('details');
     const prompt = creation.locator('pre');
     await expect(prompt).toBeHidden();
+    const nameRule = /63 characters.*ASCII letter or underscore.*app-reader/u;
+    await expect(guide.getByText(nameRule)).toBeVisible();
     await expect(guide.getByText(/SELECT session_user/u)).toBeVisible();
-    await creation.locator('summary').click();
-    await expect(prompt).toBeVisible();
-    await expect(prompt).toContainText('access: "read_only"');
-    await expect(prompt).toContainText('Wait for my explicit approval');
 
     const url = guide
       .locator('.code-block')
@@ -36,9 +34,16 @@ test.describe('Landing page', () => {
     expect(copied).toBe(
       `${baseURL}/mcp?readonly=true&projectId=example-project&roleName=app_reader&category=querying`,
     );
+
+    await creation.locator('summary').click();
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText('access: "read_only"');
+    await expect(prompt).toContainText('Wait for my explicit approval');
+
     const markdown = await request.get('/mcp.md');
     const body = await markdown.text();
     expect(body).toContain(copied);
+    expect(body.split(copied)[0]).toMatch(nameRule);
     expect(body).toContain(await prompt.textContent());
 
     const preview = await request.get(

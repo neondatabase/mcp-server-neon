@@ -165,8 +165,10 @@ const READ_ONLY_PART = {
 
 const readerUrl = `${MCP_URL}?readonly=true&projectId=example-project&roleName=app_reader&category=querying`;
 
-export const CHOOSE_READER =
-  '**Reuse an approved reader** if one exists. Check its grants on each branch you plan to query, including inherited and `PUBLIC` privileges. Exclude owners, members of `neon_superuser` and roles with write access or access to unintended data. Without a pin, SQL defaults to the database owner.';
+export const CHOOSE_READER = [
+  '**Reuse an approved reader** if one exists. Check its grants on each branch you plan to query, including inherited and `PUBLIC` privileges. Exclude owners, members of `neon_superuser` and roles with write access or access to unintended data. Without a pin, SQL defaults to the database owner.',
+  'MCP accepts login names up to 63 characters long. The first character must be an ASCII letter or underscore. The rest can be ASCII letters, digits, underscores or `$`. If your login has an unsupported name like `app-reader`, choose or request a restricted login such as `app_reader`.',
+].join('\n\n');
 
 export const CREATE_READER_TITLE = 'Create a reader if you need one';
 
