@@ -24,6 +24,7 @@ export type ToolCallOutcome = {
   readonly errorType?: string;
   readonly neonApiStatus?: number;
   readonly neonApiCode?: string;
+  readonly pgErrorCode?: string;
 };
 
 type ToolErrorReport = {
@@ -151,6 +152,13 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
             ...outcome,
             result: withNoResponseGuidance(outcome.result, report.tool),
           }),
+        ),
+      ),
+    ),
+    Match.tag('NeonSqlError', ({ cause, code }) =>
+      renderThrown(cause, report).pipe(
+        Effect.map(
+          (outcome): ToolCallOutcome => ({ ...outcome, pgErrorCode: code }),
         ),
       ),
     ),

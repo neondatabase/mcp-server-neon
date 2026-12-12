@@ -1,11 +1,17 @@
 import { Cause, Exit, Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   classifyDeployFunctionArgs,
   DeployFunctionRequest,
   deployFunctionSpanAttributes,
 } from '../analytics/deploy-function';
-import { outcomeFromExit, safeIdentifier } from '../server/tool-outcome';
+import { classifyToolFields, ToolCallArgs } from '../analytics/tool-fields';
+import {
+  outcomeFromExit,
+  safeIdentifier,
+  safePgErrorCode,
+} from '../server/tool-outcome';
 import { buildZip } from './helpers/zip';
 
 type DeployTestInput = DeployFunctionRequest & {
@@ -301,5 +307,91 @@ describe('outcomeFromExit', () => {
       toolOutcome: 'server-error',
       errorType: 'UnhandledDefect',
     });
+  });
+
+  it('preserves valid 5-character Postgres SQLSTATEs and drops invalid ones', () => {
+    expect(safePgErrorCode('42P01')).toBe('42P01');
+    expect(safePgErrorCode('23505')).toBe('23505');
+    expect(safePgErrorCode('42p01')).toBeUndefined();
+    expect(safePgErrorCode('42P0')).toBeUndefined();
+    expect(safePgErrorCode('42P011')).toBeUndefined();
+    expect(safePgErrorCode('SELECT 1')).toBeUndefined();
+    expect(safePgErrorCode(undefined)).toBeUndefined();
+
+    expect(
+      outcomeFromExit(
+        Exit.succeed({
+          kind: 'client-error' as const,
+          result: { content: [], isError: true },
+          errorType: 'NeonDbError',
+          pgErrorCode: '42P01',
+        }),
+      ),
+    ).toStrictEqual({
+      toolOutcome: 'client-error',
+      errorType: 'NeonDbError',
+      pgErrorCode: '42P01',
+    });
+
+    expect(
+      outcomeFromExit(
+        Exit.succeed({
+          kind: 'server-error' as const,
+          result: { content: [], isError: true },
+          errorType: 'NeonDbError',
+          pgErrorCode: 'not-a-sqlstate',
+        }),
+      ),
+    ).toStrictEqual({
+      toolOutcome: 'server-error',
+      errorType: 'NeonDbError',
+    });
+  });
+});
+
+describe('classifyToolFields', () => {
+  const sampleSchema = z.object({
+    project_id: z.string().optional(),
+    branch_id: z.string().optional(),
+    sql: z.string(),
+    database_name: z.string().optional(),
+  });
+
+  const classifyFields = (
+    schema: z.ZodType,
+    args: Record<string, string | undefined> | null | undefined,
+  ) =>
+    classifyToolFields(schema, Schema.decodeUnknownOption(ToolCallArgs)(args));
+
+  it('returns none for non-objects or when no declared fields are supplied', () => {
+    expect(classifyFields(sampleSchema, null)).toBe('none');
+    expect(classifyFields(sampleSchema, undefined)).toBe('none');
+    expect(classifyFields(sampleSchema, {})).toBe('none');
+    expect(classifyFields(sampleSchema, { sql: undefined })).toBe('none');
+    expect(classifyFields(sampleSchema, { undeclared_secret_key: 'val' })).toBe(
+      'none',
+    );
+  });
+
+  it('lists supplied declared keys in alphabetical order and ignores undeclared keys and values', () => {
+    const result = classifyFields(sampleSchema, {
+      sql: 'SELECT secret_value FROM users',
+      project_id: 'proj-secret',
+      database_name: undefined,
+      extra_key: 'ignore-me',
+    });
+
+    expect(result).toBe('project_id,sql');
+    expect(result).not.toContain('secret');
+    expect(result).not.toContain('extra_key');
+  });
+
+  it('ignores inherited prototype properties', () => {
+    const schemaWithToString = z.object({
+      toString: z.string().optional(),
+      name: z.string().optional(),
+    });
+
+    expect(classifyFields(schemaWithToString, { name: 'a' })).toBe('name');
   });
 });

@@ -141,6 +141,8 @@ export const authenticatedToolCall =
       }).pipe(
         withTrackedToolCall({
           userId: context.account.id,
+          inputSchema: tool.inputSchema,
+          args,
           properties: { ...baseProperties, ...specific.trackProperties },
           context: {
             client: context.client,
