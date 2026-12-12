@@ -2251,6 +2251,10 @@
         "settings": {
           "type": "object",
           "properties": {
+            "postgres_telemetry_enabled": {
+              "type": "boolean",
+              "description": "Postgres telemetry preference for the project."
+            },
             "quota": {
               "type": "object",
               "properties": {
@@ -2718,6 +2722,10 @@
         "settings": {
           "type": "object",
           "properties": {
+            "postgres_telemetry_enabled": {
+              "type": "boolean",
+              "description": "Postgres telemetry preference for the project."
+            },
             "quota": {
               "type": "object",
               "properties": {
@@ -3982,6 +3990,13 @@
             "type": "string"
           },
           "description": "Metric names from the tool description. An unknown name returns no data rather than an error."
+        },
+        "group_by": {
+          "description": "model splits each metric per AI Gateway model, named in each value's model field. Every metric must then be ai_gateway_*; HTTP 400 where per-model grouping is not enabled.",
+          "type": "string",
+          "enum": [
+            "model"
+          ]
         }
       },
       "required": [
@@ -4096,6 +4111,13 @@
             "type": "string"
           },
           "description": "Metric names from the tool description; any other returns HTTP 400."
+        },
+        "group_by": {
+          "description": "model splits each metric per AI Gateway model, named in each value's model field. Every metric must then be ai_gateway_*; HTTP 400 where per-model grouping is not enabled.",
+          "type": "string",
+          "enum": [
+            "model"
+          ]
         }
       },
       "required": [
@@ -12240,7 +12262,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "Maximum number of log records to return per page."
+          "description": "Requested maximum number of log records per page."
         },
         "sort_order": {
           "type": "string",
@@ -13030,7 +13052,7 @@
   {
     "name": "deploy_function",
     "title": "Deploy code to a function",
-    "description": "Deploys a function from any of zip, environment, config, and runtime; omitted ones carry over from the last successful one, and the first needs zip. It can return while pending.",
+    "description": "Deploys a function from any of zip, environment, and runtime; omitted ones carry over from the last successful one, and the first needs zip. It can return while pending.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -13058,18 +13080,15 @@
           "description": "Base64 ZIP of the function source; required for the first deployment."
         },
         "runtime": {
-          "description": "The Node.js runtime for the deployment.",
           "type": "string",
           "enum": [
-            "nodejs24"
-          ]
+            "nodejs24",
+            "python314"
+          ],
+          "description": "The function's runtime."
         },
         "environment": {
-          "description": "JSON map of write-only secret variables; an empty value deletes one.",
-          "type": "string"
-        },
-        "config": {
-          "description": "JSON map of config variables, readable through the API, so never secrets. A current secret's name 409s.",
+          "description": "JSON map of environment variables; an empty value deletes one.",
           "type": "string"
         }
       },
@@ -13125,12 +13144,6 @@
                 {
                   "type": "null"
                 }
-              ]
-            },
-            "config": {
-              "type": [
-                "object",
-                "null"
               ]
             },
             "error": {
