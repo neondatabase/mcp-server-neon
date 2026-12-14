@@ -570,6 +570,101 @@
       "errorType": "NeonDbError"
     }
   },
+  "multiple statements in run_sql": {
+    "tool": "run_sql",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql": "select 1; select 2"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: cannot insert multiple commands into a prepared statement\nSQLSTATE: 42601\n\nrun_sql runs one statement; send them one per call or use run_sql_transaction."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonDbError"
+    }
+  },
+  "multiple statements in read-only run_sql": {
+    "tool": "run_sql",
+    "query": "?readonly=true",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql": "select 1; select 2"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: cannot insert multiple commands into a prepared statement\nSQLSTATE: 42601\n\nrun_sql runs one statement; send them one per call."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonDbError"
+    }
+  },
+  "multiple statements in one run_sql_transaction entry": {
+    "tool": "run_sql_transaction",
+    "query": "",
+    "arguments": {
+      "project_id": "proj-sql",
+      "sql_statements": [
+        "select 1; select 2"
+      ]
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonDbError: cannot insert multiple commands into a prepared statement\nSQLSTATE: 42601"
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonDbError"
+    }
+  },
   "SQL endpoint fails": {
     "tool": "run_sql",
     "query": "",

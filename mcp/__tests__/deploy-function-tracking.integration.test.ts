@@ -47,7 +47,11 @@ type DeployBehavior =
 
 type SqlBehavior =
   | { readonly kind: 'ok' }
-  | { readonly kind: 'pg-error'; readonly code: string }
+  | {
+      readonly kind: 'pg-error';
+      readonly code: string;
+      readonly message: string;
+    }
   | { readonly kind: 'endpoint-down' };
 
 let deployBehavior: DeployBehavior = { kind: 'ok' };
@@ -153,7 +157,7 @@ const answer = (req: IncomingMessage, res: ServerResponse) => {
 
       if (sqlBehavior.kind === 'pg-error') {
         json(res, 400, {
-          message: 'column "missing_column" does not exist',
+          message: sqlBehavior.message,
           code: sqlBehavior.code,
           severity: 'ERROR',
         });
@@ -558,7 +562,11 @@ describe(
       });
       expect(ok.event?.properties).not.toHaveProperty('pgErrorCode');
 
-      sqlBehavior = { kind: 'pg-error', code: '42703' };
+      sqlBehavior = {
+        kind: 'pg-error',
+        code: '42703',
+        message: 'column "missing_column" does not exist',
+      };
 
       const pgErr = await callTool('run_sql', {
         project_id: PROJECT_ID,
@@ -574,6 +582,23 @@ describe(
       });
       expect(pgErr.event?.properties).not.toHaveProperty('neonApiStatus');
       expect(pgErr.event?.properties).not.toHaveProperty('neonApiCode');
+
+      sqlBehavior = {
+        kind: 'pg-error',
+        code: '42601',
+        message: 'cannot insert multiple commands into a prepared statement',
+      };
+
+      const multiple = await callTool('run_sql', {
+        project_id: PROJECT_ID,
+        sql: 'SELECT 1; SELECT 2',
+      });
+
+      expect(multiple.event?.properties).toMatchObject({
+        toolOutcome: 'client-error',
+        errorType: 'NeonDbError',
+        pgErrorCode: '42601',
+      });
 
       sqlBehavior = { kind: 'endpoint-down' };
 

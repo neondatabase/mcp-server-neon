@@ -637,12 +637,19 @@ describe('MCP server live Neon lifecycle', { concurrent: false }, () => {
         ),
         'cannot execute INSERT in a read-only transaction',
       );
+
+      const multiple = await roRunSql(
+        "COMMIT; INSERT INTO public.property_options VALUES ('escaped')",
+      );
+
       expectRejected(
-        await roRunSql(
-          "COMMIT; INSERT INTO public.property_options VALUES ('escaped')",
-        ),
+        multiple,
         'cannot insert multiple commands into a prepared statement',
       );
+      expect(textContent(multiple)).toContain(
+        'run_sql runs one statement; send them one per call.',
+      );
+      expect(textContent(multiple)).not.toContain('run_sql_transaction');
       expectRejected(
         await roRunSql(
           "DO $$ BEGIN SET TRANSACTION READ WRITE; INSERT INTO public.property_options VALUES ('escaped'); END $$",
@@ -736,6 +743,16 @@ describe('MCP server live Neon lifecycle', { concurrent: false }, () => {
         },
         { totalRowCount: 0, truncated: false },
       ]);
+
+      const multiple = await runSql({ sql: 'SELECT 1; SELECT 2' });
+      expect(toolResultSchema.parse(multiple).isError).toBe(true);
+      expect(textContent(multiple)).toContain(
+        'run_sql runs one statement; send them one per call or use run_sql_transaction.',
+      );
+
+      const syntaxError = await runSql({ sql: 'SELECT FROM' });
+      expect(textContent(syntaxError)).toContain('SQLSTATE: 42601');
+      expect(textContent(syntaxError)).not.toContain('run_sql');
 
       const missingTable = await runSql({ sql: 'SELECT * FROM no_such_table' });
       expect(toolResultSchema.parse(missingTable).isError).toBe(true);
