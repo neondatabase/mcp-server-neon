@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@effect/opentelemetry':
         specifier: 4.1.4
-        version: 4.1.4(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.40.0)(effect@4.1.4)
+        version: 4.1.4(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.40.0)(effect@4.2.1)
       '@keyv/serialize':
         specifier: 1.1.1
         version: 1.1.1
@@ -22,13 +22,13 @@ importers:
         version: 2.4.0
       '@neon/effect':
         specifier: 0.5.16
-        version: 0.5.16(effect@4.1.4)
+        version: 0.5.16(effect@4.2.1)
       '@neon/sdk':
         specifier: 7.22.0
         version: 7.22.0
       '@neon/tools':
         specifier: 2.22.1
-        version: 2.22.1(@neon/effect@0.5.16(effect@4.1.4))(effect@4.1.4)
+        version: 2.22.1(@neon/effect@0.5.16(effect@4.2.1))(effect@4.2.1)
       '@neondatabase/serverless':
         specifier: 1.0.0
         version: 1.0.0
@@ -45,8 +45,8 @@ importers:
         specifier: 3.3.4
         version: 3.3.4
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.1
+        version: 4.2.1
       he:
         specifier: 1.2.0
         version: 1.2.0
@@ -98,7 +98,7 @@ importers:
         version: 0.67.1
       '@effect/vitest':
         specifier: 4.1.4
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@20.17.48)(vite@6.4.2(@types/node@20.17.48)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.21.0)))
+        version: 4.1.4(effect@4.2.1)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@20.17.48)(vite@6.4.2(@types/node@20.17.48)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.21.0)))
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -2003,8 +2003,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.1.4:
-    resolution: {integrity: sha512-Tgrv/9FN+TZYyOn8XSli+fVqAfwDrDAkiX5Uu9vztINb675VTQdhD0gWI5Kzvhlh9QqzjZvw72iugqw5pwoghQ==}
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   enabled@2.0.0:
     resolution: {integrity: sha512-AKrN98kuwOzMIdAizXGI86UFBoo26CL21UM763y1h/GMSJ4/OHU9k2YlsmBpyScFo/wbLzWQJBMCW4+IO3/+OQ==}
@@ -3016,10 +3016,10 @@ snapshots:
 
   '@drizzle-team/brocli@0.10.2': {}
 
-  '@effect/opentelemetry@4.1.4(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.40.0)(effect@4.1.4)':
+  '@effect/opentelemetry@4.1.4(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.40.0)(effect@4.2.1)':
     dependencies:
       '@opentelemetry/semantic-conventions': 1.40.0
-      effect: 4.1.4
+      effect: 4.2.1
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/api-logs': 0.220.0
@@ -3057,9 +3057,9 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.67.1
       '@effect/tsgo-win32-x64': 0.67.1
 
-  '@effect/vitest@4.1.4(effect@4.1.4)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@20.17.48)(vite@6.4.2(@types/node@20.17.48)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.21.0)))':
+  '@effect/vitest@4.1.4(effect@4.2.1)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@20.17.48)(vite@6.4.2(@types/node@20.17.48)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.21.0)))':
     dependencies:
-      effect: 4.1.4
+      effect: 4.2.1
       vitest: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@20.17.48)(vite@6.4.2(@types/node@20.17.48)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.21.0))
 
   '@emnapi/core@1.9.2':
@@ -3487,21 +3487,21 @@ snapshots:
       '@tybys/wasm-util': 0.10.1
     optional: true
 
-  '@neon/effect@0.5.16(effect@4.1.4)':
+  '@neon/effect@0.5.16(effect@4.2.1)':
     dependencies:
       '@neon/sdk': 7.22.0
-      effect: 4.1.4
+      effect: 4.2.1
 
   '@neon/sdk@7.22.0': {}
 
-  '@neon/tools@2.22.1(@neon/effect@0.5.16(effect@4.1.4))(effect@4.1.4)':
+  '@neon/tools@2.22.1(@neon/effect@0.5.16(effect@4.2.1))(effect@4.2.1)':
     dependencies:
       '@neon/sdk': 7.22.0
       '@neondatabase/serverless': 1.0.0
       zod: 4.6.5
     optionalDependencies:
-      '@neon/effect': 0.5.16(effect@4.1.4)
-      effect: 4.1.4
+      '@neon/effect': 0.5.16(effect@4.2.1)
+      effect: 4.2.1
 
   '@neondatabase/serverless@1.0.0':
     dependencies:
@@ -4221,7 +4221,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.1.4: {}
+  effect@4.2.1: {}
 
   enabled@2.0.0: {}
 
