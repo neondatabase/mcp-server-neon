@@ -12461,6 +12461,7 @@
         },
         "name": {
           "type": "string",
+          "minLength": 1,
           "description": "Stream label name."
         }
       },
