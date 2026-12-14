@@ -454,10 +454,16 @@ Notes:
 
 **Observability** (`?category=observability`): these tools require the Neon Platform Beta and are currently only available for projects in `aws-us-east-1`, `aws-us-east-2`, `aws-eu-central-1`, and `aws-ap-southeast-1`. A branch without logs access returns HTTP 404 with reason `telemetry_not_enabled`.
 
-- **`query_logs`**: Queries OpenTelemetry logs for a branch. POST in the Management API; treated as read-only by this server.
-- **`query_loki_logs`**: Runs a LogQL range query on the branch's Loki-compatible read API and returns Loki's response: lines grouped by stream labels, with nanosecond timestamps.
-- **`list_log_fields`**: Lists the log fields you can enumerate values for on a branch.
-- **`list_log_field_values`**: Lists the distinct values of a log field within a branch and time window.
+Choose a query tool by the result you need. Both query tools accept LogQL, but their result shapes and result limits differ:
+
+| Need                                                                | Tool                    | Result and limits                                                                                                                                                                                 |
+| ------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Log records with standard fields, using structured filters or LogQL | `query_logs`            | Returns normalized records through the SDK pagination helper; result limits apply.                                                                                                                |
+| Loki's stream-oriented result for a LogQL range query               | `query_loki_logs`       | Returns streams grouped by labels, with `[nanosecond timestamp, line]` pairs. It has no cursor, and the server's 10,000-line cap can hide more matches; narrow the time window for broad queries. |
+| Discover the low-cardinality fields on a branch                     | `list_log_fields`       | Lists fields available for value lookup.                                                                                                                                                          |
+| Explore values for one field                                        | `list_log_field_values` | Lists distinct values for that field; the default window is the last six hours, with a maximum of seven days.                                                                                     |
+
+`query_logs` accepts structured filters or a raw `logql` expression, not both. For example, pass `{entity_type="function"} |= "error"` as `logql` to `query_logs` for normalized records, or as `query` to `query_loki_logs` for Loki's response format.
 
 **Documentation and Resources** (`?category=docs`):
 
