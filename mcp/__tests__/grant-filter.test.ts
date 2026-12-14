@@ -34,6 +34,27 @@ describe('filterToolsForGrant', () => {
     expect(tools).toHaveLength(NEON_TOOLS.length);
   });
 
+  it.each([
+    grant(),
+    grant({ scopes: ['projects'] }),
+    grant({ projectId: 'proj-123' }),
+  ])('keeps spending controls unselected for grant %o', (context) => {
+    for (const readOnly of [false, true]) {
+      const tools = getFilteredTools(context, readOnly);
+      const names = tools.map((tool) => tool.name);
+
+      expect(
+        tools.filter((tool) =>
+          tool.id.startsWith('organizations.spendingLimit.'),
+        ),
+      ).toStrictEqual([]);
+      expect(names).not.toContain('get_organization_spending_limit');
+      expect(names).not.toContain('set_organization_spending_limit');
+      expect(names).not.toContain('disable_organization_spending_limit');
+      expect(names).not.toContain('delete_organization_spending_limit');
+    }
+  });
+
   it('filters by scope categories', () => {
     const tools = filterToolsForGrant(
       NEON_TOOLS,

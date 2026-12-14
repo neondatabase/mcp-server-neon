@@ -182,7 +182,7 @@ infrastructure.
 2. **Tools System (`mcp/tools/`)**
    - Every tool comes from [`@neon/tools`](https://www.npmjs.com/package/@neon/tools): its implementation, input schema, safety annotations, and description. This server keeps only what is MCP-specific.
    - `operations.ts`: the selected selectors and their grant metadata. `CUSTOM_TOOL_GRANTS` states scope and `projectScoped` for the tools this server used to implement itself; `GENERATED_TOOL_SCOPES` gives the scope of every generated tool, whose `projectScoped` derives from its path. `readOnlySafe` and `returnsOnlySecrets` come from each package tool's `metadata`.
-   - `mcp-tool-names.json`: the published MCP name of every selector. It matches `packages/tools/scripts/mcp-tool-names.json` in neondatabase/neon-pkgs. This is a versioned consumer contract, not a live deployment inventory.
+   - `mcp-tool-names.json`: the published MCP name of each selected selector. Its names agree with the selected entries in `packages/tools/scripts/mcp-tool-names.json` in neondatabase/neon-pkgs. That versioned package catalog is a superset: `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` are deliberately unselected here. `mcp/__tests__/fixtures/package-mcp-tool-names.json` copies the package catalog for exact parity checks; refresh it with the package upgrade. Neither file is a live deployment inventory.
    - `neon-tools.ts`: the one `createNeonTools` call, with the pinned names, the MCP-only description notes, and the docs, feedback, and API endpoints from `lib/config.ts`
    - `definitions.ts`: `NEON_TOOLS`, each package tool with its MCP name, grant flags, and annotations
    - `tools.ts`: `NEON_HANDLERS`, which validate input, resolve `org_id`, pass the execution context (`apiKey`, `signal`, `readOnly`, `secrets`, `postgresRole`, `caller`), and render the package result as MCP content
@@ -267,7 +267,7 @@ export const CUSTOM_TOOL_GRANTS = {
 };
 ```
 
-2. If the name the tool publishes under is not its package default (`publishedId(selector)`), update the intended hosted mapping `packages/tools/scripts/mcp-tool-names.json` in neon-pkgs and copy it to `mcp-tool-names.json` here. Retire removed names instead of aliasing the same tool twice.
+2. Add its intended name to `packages/tools/scripts/mcp-tool-names.json` in neon-pkgs and copy that entry to `mcp-tool-names.json` here. Do not select other package tools merely to match the catalog's size; selection and grants need their own review. Keep `mcp/__tests__/fixtures/package-mcp-tool-names.json` synchronized with the package catalog and test any intentional omissions explicitly. Retire removed names instead of aliasing the same tool twice.
 3. Update the snapshots (`pnpm vitest run mcp/__tests__/hosted-tools-list.snapshot.test.ts -u`) and review the diff.
 
 Overrides stay MCP-specific:

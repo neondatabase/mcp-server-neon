@@ -15,6 +15,7 @@ import MCP_TOOL_NAMES from '../tools/mcp-tool-names.json';
 import { GENERATED_TOOL_SCOPES, TOOL_IDS } from '../tools/operations';
 import { NEON_HANDLERS } from '../tools/tools';
 import { SCOPE_CATEGORIES } from '../utils/grant-context';
+import PACKAGE_MCP_TOOL_NAMES from './fixtures/package-mcp-tool-names.json';
 
 const CUSTOM_TOOLS = NEON_TOOLS.filter((tool) => tool.kind === 'custom');
 
@@ -51,6 +52,13 @@ const OMITTED_ACCESS_CONTROL_WRITES = [
 ];
 
 const OMITTED_BLOB_TOOLS = ['storage_objects_get'];
+
+const UNSELECTED_PACKAGE_TOOLS = {
+  delete_organization_spending_limit: 'organizations.spendingLimit.delete',
+  disable_organization_spending_limit: 'organizations.spendingLimit.disable',
+  get_organization_spending_limit: 'organizations.spendingLimit.get',
+  set_organization_spending_limit: 'organizations.spendingLimit.set',
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -363,6 +371,24 @@ function byName(name: string) {
 }
 
 describe('published tool names', () => {
+  it('matches the package catalog except for the four unselected spending controls', () => {
+    const unselected = Object.fromEntries(
+      Object.entries(PACKAGE_MCP_TOOL_NAMES).filter(
+        ([name]) => !Object.hasOwn(MCP_TOOL_NAMES, name),
+      ),
+    );
+
+    expect(unselected).toStrictEqual(UNSELECTED_PACKAGE_TOOLS);
+    expect({ ...MCP_TOOL_NAMES, ...UNSELECTED_PACKAGE_TOOLS }).toStrictEqual(
+      PACKAGE_MCP_TOOL_NAMES,
+    );
+
+    for (const [name, selector] of Object.entries(UNSELECTED_PACKAGE_TOOLS)) {
+      expect(TOOL_IDS).not.toContain(selector);
+      expect(NEON_HANDLERS).not.toHaveProperty(name);
+    }
+  });
+
   it('publishes every name in mcp-tool-names.json under its selector', () => {
     expect(NEON_TOOLS.map((tool) => tool.name).sort()).toEqual(
       Object.keys(MCP_TOOL_NAMES).sort(),
