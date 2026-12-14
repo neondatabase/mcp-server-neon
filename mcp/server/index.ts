@@ -86,7 +86,13 @@ const runServerToolCall = ({
         clientApplication: agent.clientApplication,
         apiKey: context.apiKey,
       }),
-      { properties: logProperties, traceId, agent, tool },
+      {
+        properties: logProperties,
+        traceId,
+        agent,
+        tool,
+        readOnly: context.readOnly ?? false,
+      },
     ).pipe(
       Effect.tap((outcome) =>
         outcome.kind === 'success'

@@ -95,7 +95,13 @@ const executeAndFinalize = ({
   Effect.gen(function* () {
     const outcome = yield* renderToolCall(
       runTool({ server, caller, tool, args }),
-      { properties, traceId, agent: caller.agent, tool },
+      {
+        properties,
+        traceId,
+        agent: caller.agent,
+        tool,
+        readOnly: caller.readOnly,
+      },
     );
 
     if (outcome.result.isError === true) {
