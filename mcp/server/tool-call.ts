@@ -32,6 +32,7 @@ type ToolErrorReport = {
   traceId: string;
   agent: IdentifiedClient;
   tool: NeonTool;
+  readOnly: boolean;
 };
 
 const renderedFailure = (
@@ -123,6 +124,28 @@ const withNoResponseGuidance = (result: CallToolResult, tool: NeonTool) =>
     }),
   );
 
+const withSqlGuidance = (
+  result: CallToolResult,
+  message: string,
+  { tool, readOnly }: ToolErrorReport,
+) => {
+  if (
+    tool.id !== 'sql.run' ||
+    message !== 'cannot insert multiple commands into a prepared statement'
+  ) {
+    return result;
+  }
+
+  const alternative = readOnly
+    ? ''
+    : ` or use ${PACKAGE_TOOLS['sql.runTransaction'].id}`;
+
+  return withGuidance(
+    result,
+    `${tool.name} runs one statement; send them one per call${alternative}.`,
+  );
+};
+
 const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
   Match.value(error).pipe(
     Match.tag('InvalidArgumentError', 'NotFoundError', (clientError) =>
@@ -158,7 +181,11 @@ const renderToolCallError = (error: ToolCallError, report: ToolErrorReport) =>
     Match.tag('NeonSqlError', ({ cause, code }) =>
       renderThrown(cause, report).pipe(
         Effect.map(
-          (outcome): ToolCallOutcome => ({ ...outcome, pgErrorCode: code }),
+          (outcome): ToolCallOutcome => ({
+            ...outcome,
+            pgErrorCode: code,
+            result: withSqlGuidance(outcome.result, cause.message, report),
+          }),
         ),
       ),
     ),

@@ -58,7 +58,7 @@ const runDocsTool = (
         userAgent,
       },
     ),
-    { properties, traceId, agent, tool },
+    { properties, traceId, agent, tool, readOnly: true },
   );
 };
 

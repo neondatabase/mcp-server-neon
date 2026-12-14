@@ -287,6 +287,16 @@ const answerSql = async (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  if (body.includes('select 1; select 2')) {
+    json(res, 400, {
+      message: 'cannot insert multiple commands into a prepared statement',
+      code: '42601',
+      severity: 'ERROR',
+    });
+
+    return;
+  }
+
   json(res, 400, {
     message: 'column "missing_column" does not exist',
     code: '42703',
@@ -395,8 +405,7 @@ getClient()?.on('spanEnd', (span) => {
 });
 
 type Case = {
-  /** Connection query string: none, a scoped project, or docs-only. */
-  query: '' | `?projectId=${string}` | '?category=docs';
+  query: '' | `?projectId=${string}` | '?category=docs' | '?readonly=true';
   name: string;
   arguments: Record<string, Json>;
 };
@@ -488,6 +497,24 @@ const CASES = {
     query: '',
     name: 'run_sql',
     arguments: { project_id: PROJECT.sql, sql: 'select missing_column' },
+  },
+  'multiple statements in run_sql': {
+    query: '',
+    name: 'run_sql',
+    arguments: { project_id: PROJECT.sql, sql: 'select 1; select 2' },
+  },
+  'multiple statements in read-only run_sql': {
+    query: '?readonly=true',
+    name: 'run_sql',
+    arguments: { project_id: PROJECT.sql, sql: 'select 1; select 2' },
+  },
+  'multiple statements in one run_sql_transaction entry': {
+    query: '',
+    name: 'run_sql_transaction',
+    arguments: {
+      project_id: PROJECT.sql,
+      sql_statements: ['select 1; select 2'],
+    },
   },
   'SQL endpoint fails': {
     query: '',
