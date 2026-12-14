@@ -289,6 +289,41 @@ describe('MCP-Protocol-Version and batches through the route', () => {
   });
 
   describe('a request with MCP-Protocol-Version', () => {
+    const callHeaders = {
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': 'get_doc',
+    };
+
+    it('serves a tool call carrying input responses', async () => {
+      const res = await post(
+        {
+          ...modernGetDoc,
+          params: { ...modernGetDoc.params, inputResponses: { answer: {} } },
+        },
+        callHeaders,
+      );
+
+      expect(res.status).toBe(200);
+      expect(ToolCallResult.parse(res.body).result.content).toStrictEqual([
+        { type: 'text', text: GLOSSARY },
+      ]);
+    });
+
+    it('keeps the SDK reason for invalid request state', async () => {
+      const res = await post(
+        {
+          ...modernGetDoc,
+          params: { ...modernGetDoc.params, requestState: { a: 1 } },
+        },
+        callHeaders,
+      );
+
+      expect(res.body).toMatchObject({
+        error: { data: { reason: 'invalid_request_state' } },
+      });
+    });
+
     it('is served when the header matches the body', async () => {
       const res = await post(modernToolsList, {
         'Mcp-Method': 'tools/list',

@@ -4,6 +4,8 @@ import { runInNewContext } from 'node:vm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { Effect, Fiber } from 'effect';
+import { mcpRequest } from './helpers/mcp-request';
 import type { ServerContext } from '../types/context';
 import { assert } from '../../lib/assert';
 
@@ -138,6 +140,58 @@ const cancelOnceUpstreamReceived = async (
 };
 
 describe('tool call cancellation', () => {
+  it('closes the docs request when the serving fiber is interrupted', async () => {
+    const { createDocsOnlyMcpHandler } =
+      await import('../server/docs-only-handler');
+
+    const { received, closed } = nextUpstreamCall();
+    const controller = new AbortController();
+
+    const request = mcpRequest({
+      method: 'tools/call',
+      queryString: '?category=docs',
+      headers: {
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': 'get_doc',
+      },
+      params: {
+        name: 'get_doc',
+        arguments: { slug: 'docs/introduction' },
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': {
+            name: 'cancel-test',
+            version: '1',
+          },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    });
+
+    const serve = createDocsOnlyMcpHandler('cancel-test');
+
+    const fiber = Effect.runFork(
+      serve(new Request(request, { signal: controller.signal })),
+    );
+
+    try {
+      const { url } = await received;
+
+      expect(url).toBe('/docs/introduction.md');
+      await Effect.runPromise(Fiber.interrupt(fiber));
+
+      // An abandoned fetch also closes when the docs timeout expires.
+      await Effect.runPromise(
+        Effect.promise(async () => closed).pipe(Effect.timeout('2 seconds')),
+      );
+
+      expect(controller.signal.aborted).toBe(false);
+    } finally {
+      controller.abort();
+    }
+  }, 15_000);
+
   it('aborts the upstream Neon API request when the MCP client cancels the call', async () => {
     const req = await cancelOnceUpstreamReceived({
       name: 'list_branches',

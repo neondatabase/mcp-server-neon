@@ -10,7 +10,6 @@ import { registerTools } from './register-tools';
 import type { RequestTools } from './register-tools';
 import type { createSdkErrorReporter } from './sdk-errors';
 
-/** A per-request MCP handler: `mcp-handler` behind an Effect. */
 export type McpRequestHandler = (request: Request) => Effect.Effect<Response>;
 
 export const appContext = (

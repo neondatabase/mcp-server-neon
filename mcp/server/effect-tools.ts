@@ -154,16 +154,28 @@ const acceptsRequest = async (request: Request, tools: readonly NeonTool[]) => {
 
   return (
     isSpecType.CallToolRequest(message) &&
+    !('inputResponses' in message.params) &&
+    !('requestState' in message.params) &&
     message.params.name === name &&
     tools.some((tool) => tool.name === name)
   );
 };
 
 export const serveEffectTools = (request: Request, tools: RequestTools) =>
-  Effect.promise(async () => {
-    if (!(await acceptsRequest(request, tools.tools))) {
+  Effect.gen(function* () {
+    const supported = yield* Effect.promise(async () =>
+      acceptsRequest(request, tools.tools),
+    );
+
+    if (!supported) {
       return undefined;
     }
 
-    return app.handler(request, Context.make(CallerTools, tools));
+    return yield* Effect.promise(async (signal) => {
+      const incoming = new Request(request, {
+        signal: AbortSignal.any([request.signal, signal]),
+      });
+
+      return app.handler(incoming, Context.make(CallerTools, tools));
+    });
   });
