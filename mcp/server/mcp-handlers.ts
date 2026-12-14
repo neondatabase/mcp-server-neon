@@ -13,10 +13,8 @@ const serve = (request: Request, handler: McpRequestHandler) =>
   withProtocolVersionHeader(request, withMcpSession(request, handler(request)));
 
 /**
- * The MCP servers a request is handed to once it is accepted, built per
- * request with `mcp-handler`. A request's session id is recorded around it,
- * and a 2026-07-28 request without `MCP-Protocol-Version` gets the header
- * from its body.
+ * Both transports receive the same session tracing and protocol version
+ * inferred from the body when a 2026-07-28 client omits the header.
  */
 export class McpHandlers extends Context.Service<
   McpHandlers,

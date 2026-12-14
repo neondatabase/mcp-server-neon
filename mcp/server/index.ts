@@ -196,7 +196,13 @@ export const createMcpServer = async (context: NeonServerContext) => {
             agent,
             traceId,
             accessControlWarnings,
-          }).pipe(withToolSpan({ toolName: tool.name, ctx, traceId })),
+          }).pipe(
+            withToolSpan({
+              toolName: tool.name,
+              meta: ctx.mcpReq._meta,
+              traceId,
+            }),
+          ),
           ctx.mcpReq.signal,
         );
       },

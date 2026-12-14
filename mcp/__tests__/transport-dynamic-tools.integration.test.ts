@@ -810,6 +810,69 @@ describe('transport dynamic tool composition', () => {
     expect(toolNames.has('create_project')).toBe(false);
   });
 
+  it('isolates concurrent modern tool requests with the same id and different grants', async () => {
+    const full = await saveOAuthToken({ scope: 'read write' });
+    const reader = await saveOAuthToken({ scope: 'read' });
+
+    const meta = {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' },
+      'io.modelcontextprotocol/clientCapabilities': {},
+    };
+
+    const list = async (bearerToken: string) =>
+      mcpCall({
+        id: 1,
+        bearerToken,
+        method: 'tools/list',
+        params: { _meta: meta },
+        headers: {
+          'Mcp-Method': 'tools/list',
+          'MCP-Protocol-Version': '2026-07-28',
+        },
+      });
+
+    const [write, read, hidden] = await Promise.all([
+      list(full.bearer),
+      list(reader.bearer),
+      mcpCall({
+        id: 1,
+        bearerToken: reader.bearer,
+        method: 'tools/call',
+        params: { _meta: meta, name: 'create_project', arguments: {} },
+        headers: { 'Mcp-Method': 'tools/call', 'Mcp-Name': 'create_project' },
+      }),
+    ]);
+
+    for (const [response, readOnly] of [
+      [write, false],
+      [read, true],
+    ] as const) {
+      expect(response.status).toBe(200);
+      expect(ListedTools.parse(response.body).result.tools).toStrictEqual(
+        getFilteredTools({ projectId: null, scopes: null }, readOnly).map(
+          (tool) => toListedTool(tool),
+        ),
+      );
+      expect(response.body).toMatchObject({
+        result: {
+          cacheScope: 'private',
+          ttlMs: 0,
+          _meta: {
+            'io.modelcontextprotocol/serverInfo': { title: serverJson.title },
+          },
+        },
+      });
+    }
+
+    expect(hidden.body).toStrictEqual({
+      id: 1,
+      jsonrpc: '2.0',
+      error: { code: -32_602, message: 'Tool create_project not found' },
+    });
+    expect(eventsFor(reader.userId)).toStrictEqual([]);
+  });
+
   it('lists default-grant tools with the SDK JSON Schema conversion', async () => {
     const { bearer } = await saveOAuthToken({
       scope: 'read write',
