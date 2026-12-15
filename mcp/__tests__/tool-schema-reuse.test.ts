@@ -1,5 +1,5 @@
 /**
- * Every authenticated request builds its own MCP server. The SDK's validator
+ * Effect caches each listed descriptor by tool identity. The SDK's validator
  * keeps each input schema it compiles, keyed by object identity, for the life
  * of the instance, so a server that publishes freshly built schemas retains
  * about 1.6 MiB per default-grant request until the instance runs out of memory.
@@ -107,6 +107,18 @@ const expectedTools = ({ grant, readOnly }: ToolList) =>
     .map(({ name, inputSchema }) => ({ name, inputSchema }));
 
 describe('tool input schemas across requests', () => {
+  it('reuses the same tool definitions across grants for the descriptor cache', () => {
+    const definitions = new Set(getAvailableTools(DEFAULT_GRANT, false));
+
+    for (const { grant, readOnly } of Object.values(TOOL_LISTS)) {
+      const tools = getAvailableTools(grant, readOnly);
+
+      expect(
+        tools.filter((tool) => !definitions.has(tool)).map((tool) => tool.name),
+      ).toStrictEqual([]);
+    }
+  });
+
   it('retains no memory per server once each schema is compiled', async () => {
     await createAndCloseServers(Object.keys(TOOL_LISTS).length);
     const before = retainedHeap();

@@ -1,8 +1,5 @@
 import { isCallToolResult } from '@modelcontextprotocol/server';
-import type {
-  CallToolResult,
-  ServerContext as McpServerContext,
-} from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { Effect, Schema } from 'effect';
 import type { ToolCallOutcome } from '../server/tool-call';
 import type { IdentifiedClient } from '../utils/client-application';
@@ -22,7 +19,7 @@ export function toolSpanClientAttributes(agent: IdentifiedClient) {
 
 type ToolSpanOptions = {
   toolName: string;
-  ctx: McpServerContext;
+  meta: Parameters<typeof conversationIdFromMeta>[0];
   traceId: string;
 };
 
@@ -39,11 +36,11 @@ class ToolServerError extends Schema.TaggedError<
  * still records them.
  */
 export const withToolSpan =
-  ({ toolName, ctx, traceId }: ToolSpanOptions) =>
+  ({ toolName, meta, traceId }: ToolSpanOptions) =>
   <R>(
     body: Effect.Effect<ToolCallOutcome, never, R>,
   ): Effect.Effect<CallToolResult, never, R> => {
-    const conversationId = conversationIdFromMeta(ctx.mcpReq._meta);
+    const conversationId = conversationIdFromMeta(meta);
     if (conversationId) tagRequestConversation(conversationId);
     return body.pipe(
       Effect.tap(({ result }) =>

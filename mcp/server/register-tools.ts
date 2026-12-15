@@ -1,7 +1,9 @@
+import { CLIENT_INFO_META_KEY } from '@modelcontextprotocol/server';
 import type {
   McpServer,
   ServerContext as McpServerContext,
 } from '@modelcontextprotocol/server';
+import { Predicate } from 'effect';
 import type { Effect } from 'effect';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { withToolSpan } from '../sentry/tool-span';
@@ -16,9 +18,45 @@ import type { ToolCallOutcome } from './tool-call';
 export type ToolCall = (call: {
   readonly tool: NeonTool;
   readonly args: unknown;
-  readonly ctx: McpServerContext;
+  readonly clientName: string | undefined;
   readonly traceId: string;
 }) => Effect.Effect<ToolCallOutcome, never, McpCallbackServices>;
+
+export type RequestTools = {
+  readonly tools: readonly NeonTool[];
+  readonly call: ToolCall;
+};
+
+export const runRegisteredTool = ({
+  call,
+  tool,
+  args,
+  clientName,
+  meta,
+}: Omit<Parameters<ToolCall>[0], 'traceId'> & {
+  readonly call: ToolCall;
+  readonly meta: Parameters<typeof withToolSpan>[0]['meta'];
+}) => {
+  const traceId = generateTraceId();
+
+  return call({ tool, args, clientName, traceId }).pipe(
+    withToolSpan({ toolName: tool.name, meta, traceId }),
+  );
+};
+
+const requestClientName = (ctx: McpServerContext) => {
+  const envelope: unknown = ctx.mcpReq.envelope;
+
+  if (!Predicate.hasProperty(envelope, CLIENT_INFO_META_KEY)) {
+    return undefined;
+  }
+
+  const info = envelope[CLIENT_INFO_META_KEY];
+
+  return Predicate.hasProperty(info, 'name') && Predicate.isString(info.name)
+    ? info.name
+    : undefined;
+};
 
 const v2ToolConfig = (tool: NeonTool) => {
   const registration = toolRegistration(tool);
@@ -47,15 +85,17 @@ export const registerTools = (
   call: ToolCall,
 ): void => {
   for (const tool of tools) {
-    server.registerTool(tool.name, v2ToolConfig(tool), async (args, ctx) => {
-      const traceId = generateTraceId();
-
-      return runToolCallback(
-        call({ tool, args, ctx, traceId }).pipe(
-          withToolSpan({ toolName: tool.name, ctx, traceId }),
-        ),
+    server.registerTool(tool.name, v2ToolConfig(tool), async (args, ctx) =>
+      runToolCallback(
+        runRegisteredTool({
+          call,
+          tool,
+          args,
+          clientName: requestClientName(ctx),
+          meta: ctx.mcpReq._meta,
+        }),
         toolCallSignal(ctx),
-      );
-    });
+      ),
+    );
   }
 };

@@ -118,9 +118,11 @@ const executeAndFinalize = ({
 /** One authenticated tool call: tracked, logged, tagged, and run with the caller's key. */
 export const authenticatedToolCall =
   (server: AuthenticatedServer): ToolCall =>
-  ({ tool, args, ctx, traceId }) =>
+  ({ tool, args, clientName, traceId }) =>
     Effect.gen(function* () {
-      const caller = yield* Effect.sync(() => authenticatedCall(server, ctx));
+      const caller = yield* Effect.sync(() =>
+        authenticatedCall(server, clientName),
+      );
 
       yield* trackServerInit(caller, server.state);
 

@@ -1,7 +1,4 @@
-import type {
-  CallToolResult,
-  ServerContext as McpServerContext,
-} from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { Effect, Predicate } from 'effect';
 import { Analytics } from '../analytics/analytics-service';
 import { appendAccessWarnings } from '../tools/access-warnings';
@@ -15,7 +12,7 @@ import {
   grantAnalyticsProperties,
   normalizeStoredGrant,
 } from '../utils/grant-context';
-import { appContext, requestClientName } from './mcp-request';
+import { appContext } from './mcp-request';
 
 /** Who the client is, as far as this request has learned. */
 export type ClientIdentity = { identified: IdentifiedClient };
@@ -54,21 +51,13 @@ export const toolListContext = (authInfo: AuthenticatedAuthInfo) => {
   return { grant, readOnly: authInfo.extra?.readOnly === true };
 };
 
-const clientNameFor = (
-  ctx: McpServerContext,
-  { identified }: ClientIdentity,
-  userAgent: string | undefined,
-) =>
-  requestClientName(ctx) ??
-  (identified.clientName === 'unknown' ? userAgent : identified.clientName);
-
 /**
  * The caller of one tool call. Updates the client identity from the request's
  * metadata and remembers the context for `onerror`.
  */
 export const authenticatedCall = (
   { authInfo, client, state }: AuthenticatedServer,
-  ctx: McpServerContext,
+  clientName: string | undefined,
 ) => {
   const { extra } = authInfo;
 
@@ -82,7 +71,10 @@ export const authenticatedCall = (
   }
 
   client.identified = identifyClient(
-    clientNameFor(ctx, client, extra.userAgent),
+    clientName ??
+      (client.identified.clientName === 'unknown'
+        ? extra.userAgent
+        : client.identified.clientName),
     extra.client?.name,
   );
 

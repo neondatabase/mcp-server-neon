@@ -15,7 +15,6 @@ import type { ServerState } from './authenticated-session';
 import { authenticatedToolCall } from './authenticated-tool-call';
 import { mcpHandler } from './mcp-request';
 import type { McpRequestHandler } from './mcp-request';
-import { registerTools } from './register-tools';
 import { createSdkErrorReporter } from './sdk-errors';
 
 /** The MCP server for one request from an authenticated caller. */
@@ -29,23 +28,20 @@ export const createAuthenticatedMcpHandler = (
     agentSentryTags(client.identified),
   );
 
-  return mcpHandler({
-    initialize: (server) => {
-      const state: ServerState = {
-        trackedServerInit: false,
-        lastKnownContext: undefined,
-      };
+  const state: ServerState = {
+    trackedServerInit: false,
+    lastKnownContext: undefined,
+  };
 
+  return mcpHandler({
+    tools: getAvailableTools(grant, readOnly),
+    call: authenticatedToolCall({ authInfo, client, state }),
+    initialize: (server) => {
       // The SDK's Protocol takes its lifecycle hooks as properties only.
       Object.assign(server.server, {
         oninitialized: onInitialized(client),
         onerror: onServerError(client, state, sdkErrors),
       });
-      registerTools(
-        server,
-        getAvailableTools(grant, readOnly),
-        authenticatedToolCall({ authInfo, client, state }),
-      );
     },
     capabilities: { tools: NO_LIST_CHANGED, resources: NO_LIST_CHANGED },
     instructions: formatAccessControlInstructions(grant, readOnly),

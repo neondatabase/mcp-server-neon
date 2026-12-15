@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { NeonTool, ToolInputSchema } from './tool-definition';
+import type { NeonTool } from './tool-definition';
 
 // Hosts may cache this schema and its instructions independently of the grant.
 const PROJECT_ID_GUIDANCE =
@@ -16,38 +16,17 @@ const withProjectIdGuidance = (description: string | undefined): string => {
   return `${/[.!?]$/u.test(base) ? base : `${base}.`} ${PROJECT_ID_GUIDANCE}`;
 };
 
-// One published schema per definition, so `inputContract` compiles it once
-// instead of once per request.
-const optionalProjectIdSchemas = new WeakMap<z.ZodObject, ToolInputSchema>();
+// Effect caches descriptors by tool identity and the SDK caches validators by schema.
+const publishedTools = new WeakMap<NeonTool, NeonTool>();
 
-const publishedSchema = (
-  schema: z.ZodObject,
-  projectIdSchema: z.ZodType,
-): ToolInputSchema => {
-  const cached = optionalProjectIdSchemas.get(schema);
+/** `tool` with `project_id` optional on the wire, or null when it has none. */
+export const optionalProjectIdSchema = (tool: NeonTool): NeonTool | null => {
+  const cached = publishedTools.get(tool);
 
   if (cached !== undefined) {
     return cached;
   }
 
-  const published = z.strictObject({
-    ...schema.shape,
-    project_id: z
-      .optional(projectIdSchema)
-      .describe(
-        withProjectIdGuidance(
-          z.globalRegistry.get(projectIdSchema)?.description,
-        ),
-      ),
-  });
-
-  optionalProjectIdSchemas.set(schema, published);
-
-  return published;
-};
-
-/** `tool` with `project_id` optional on the wire, or null when it has none. */
-export const optionalProjectIdSchema = (tool: NeonTool): NeonTool | null => {
   const schema = tool.inputSchema;
 
   if (!tool.projectScoped || !(schema instanceof z.ZodObject)) {
@@ -60,5 +39,20 @@ export const optionalProjectIdSchema = (tool: NeonTool): NeonTool | null => {
     return null;
   }
 
-  return { ...tool, inputSchema: publishedSchema(schema, projectIdSchema) };
+  const inputSchema = z.strictObject({
+    ...schema.shape,
+    project_id: z
+      .optional(projectIdSchema)
+      .describe(
+        withProjectIdGuidance(
+          z.globalRegistry.get(projectIdSchema)?.description,
+        ),
+      ),
+  });
+
+  const published = { ...tool, inputSchema };
+
+  publishedTools.set(tool, published);
+
+  return published;
 };

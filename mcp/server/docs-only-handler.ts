@@ -7,7 +7,6 @@ import { logger } from '../utils/logger';
 import { docsToolCall } from './docs-tool-call';
 import { mcpHandler } from './mcp-request';
 import type { McpRequestHandler } from './mcp-request';
-import { registerTools } from './register-tools';
 import { createSdkErrorReporter } from './sdk-errors';
 
 // The docs-only handler bypasses OAuth entirely. It only registers the
@@ -31,9 +30,8 @@ export const createDocsOnlyMcpHandler = (
   const sdkErrors = createSdkErrorReporter(() => agentSentryTags(agent));
 
   return mcpHandler({
-    initialize: (server) => {
-      registerTools(server, DOCS_ONLY_TOOLS, docsToolCall(agent, userAgent));
-    },
+    tools: DOCS_ONLY_TOOLS,
+    call: docsToolCall(agent, userAgent),
     capabilities: { tools: NO_LIST_CHANGED },
     onEvent: (event) => {
       if (event.type === 'ERROR') {
