@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { publishedId } from '@neon/tools';
+import { createNeonTools, publishedId } from '@neon/tools';
 import * as z from 'zod';
 import { NEON_TOOLS, PACKAGE_TOOLS } from '../tools/definitions';
 import { toListedTool } from '../tools/listed-schema';
@@ -63,6 +63,21 @@ const MCP_NOTED_TOOL_NAMES = new Set([
   'list_log_fields',
   'list_log_field_values',
 ]);
+
+const PACKAGE_LOG_TOOLS = createNeonTools({
+  tools: [
+    'logs.query',
+    'logs.loki.queryRange',
+    'logs.fields',
+    'logs.fieldValues',
+  ],
+  names: {
+    'logs.query': 'query_logs',
+    'logs.loki.queryRange': 'query_loki_logs',
+    'logs.fields': 'list_log_fields',
+    'logs.fieldValues': 'list_log_field_values',
+  },
+});
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -466,6 +481,22 @@ describe('MCP description notes', () => {
       'unavailable in read-only mode',
     );
   });
+
+  it.each([
+    ['query_logs', 'logs.query'],
+    ['query_loki_logs', 'logs.loki.queryRange'],
+    ['list_log_fields', 'logs.fields'],
+    ['list_log_field_values', 'logs.fieldValues'],
+  ] as const)(
+    '%s keeps its temporary description backport distinct from package text',
+    (name, packageToolId) => {
+      const tool = byName(name);
+
+      expect(tool.description).not.toBe(
+        PACKAGE_LOG_TOOLS[packageToolId].description,
+      );
+    },
+  );
 
   it('adds no notes to other tools', () => {
     for (const tool of NEON_TOOLS.filter(
