@@ -45,6 +45,19 @@ const listedInspectSchema = z.object({
   required: z.array(z.string()),
 });
 
+const listedLogToolSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  inputSchema: z
+    .object({
+      properties: z.record(
+        z.string(),
+        z.object({ description: z.string().optional() }).loose(),
+      ),
+    })
+    .loose(),
+});
+
 function createTestContext(overrides?: Partial<ServerContext>): ServerContext {
   return {
     apiKey: 'test-api-key',
@@ -127,30 +140,75 @@ describe('MCP server e2e tool calls', () => {
     await withConnectedClient(createTestContext(), async (client) => {
       const result = await client.listTools();
       const toolNames = result.tools.map((tool) => tool.name);
-      const queryLogsTool = result.tools.find(
-        (tool) => tool.name === 'query_logs',
+      const queryLogsTool = listedLogToolSchema.parse(
+        result.tools.find((tool) => tool.name === 'query_logs'),
       );
+
       const listLogFieldsTool = result.tools.find(
         (tool) => tool.name === 'list_log_fields',
       );
+
       const listLogFieldValuesTool = result.tools.find(
         (tool) => tool.name === 'list_log_field_values',
+      );
+
+      const queryLokiLogsTool = listedLogToolSchema.parse(
+        result.tools.find((tool) => tool.name === 'query_loki_logs'),
       );
 
       expect(toolNames).toContain('query_logs');
       expect(toolNames).toContain('list_log_fields');
       expect(toolNames).toContain('list_log_field_values');
+
+      expect(toolNames).toContain('query_loki_logs');
       expect(toolNames).toContain('reset_from_parent');
       expect(toolNames).toContain('compare_database_schema');
       expect(toolNames).not.toContain('reset_from_parent_branches');
       expect(toolNames).not.toContain('compare_schema_branches');
-      expect(queryLogsTool?.inputSchema).toMatchObject({
+      expect(queryLogsTool.inputSchema).toMatchObject({
         type: 'object',
         properties: {
           project_id: { type: 'string' },
           branch_id: { type: 'string' },
         },
       });
+      expect(queryLogsTool.description).toContain('normalized log records');
+
+      expect(queryLogsTool.description).toContain(
+        'currently rejects `minimum_severity`',
+      );
+
+      expect(queryLogsTool.description).toContain(
+        'underlying API page can exceed that count on a timestamp tie',
+      );
+
+      expect(
+        queryLogsTool.inputSchema.properties.minimum_severity?.description,
+      ).toContain('use `severity_text` instead');
+
+      expect(queryLogsTool.inputSchema.properties.limit?.description).toContain(
+        'Maximum total records returned by the tool across pages.',
+      );
+
+      expect(queryLogsTool.inputSchema.properties.logql?.description).toContain(
+        'string label filters and optional line filters',
+      );
+
+      expect(queryLokiLogsTool.description).toContain(
+        "Loki's native log-stream response",
+      );
+
+      expect(queryLokiLogsTool.description).toContain(
+        'for LogQL log-stream queries',
+      );
+
+      expect(
+        queryLokiLogsTool.inputSchema.properties.query?.description,
+      ).toContain('string label filters and optional line filters');
+
+      expect(
+        queryLokiLogsTool.inputSchema.properties.query?.description,
+      ).not.toContain('metric queries');
       expect(listLogFieldsTool?.inputSchema).toMatchObject({
         type: 'object',
         properties: {

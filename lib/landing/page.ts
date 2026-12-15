@@ -8,6 +8,7 @@ import {
   HERO_LEAD,
   INSTALL_PART,
   INSTALL_TABS,
+  LOG_TOOL_GUIDANCE,
   PARTS,
   paramEffect,
 } from './content';
@@ -125,7 +126,7 @@ const layoutBody = lazily(() => {
     install: `<div><nav class="tabs-row" aria-label="MCP clients" data-clients>${clientLinks}</nav>${clientPanels()}</div>`,
     'api-key': prose(API_KEY_BODY),
     access: `${accessParams}${prose(ACCESS_NOTES)}`,
-    tools: `<div class="tool-groups">${TOOL_GROUPS_HTML}</div>`,
+    tools: `${prose(LOG_TOOL_GUIDANCE)}<div class="tool-groups">${TOOL_GROUPS_HTML}</div>`,
   } satisfies Record<PartId, string>;
 
   return `<div class="desk">

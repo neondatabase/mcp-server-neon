@@ -4,23 +4,38 @@ import { GET, OPTIONS } from '../../app/api/list-tools/route';
 import { NEON_TOOLS } from '../../mcp/tools/definitions';
 import { getFilteredTools } from '../../mcp/tools/grant-filter';
 
-type ListToolsResponse = {
-  grant: {
-    projectId: string | null;
-    scopes: string[] | null;
-  };
-  readOnly: boolean;
-  notices?: string[];
-  warnings?: string[];
-  tools: {
-    name: string;
-    title: string;
-    scope: string;
-    readOnlySafe: boolean;
-    description: string;
-    inputSchema: Record<string, unknown>;
-  }[];
-};
+const listToolsResponseSchema = z.object({
+  grant: z
+    .object({
+      projectId: z.string().nullable(),
+      scopes: z.array(z.string()).nullable(),
+    })
+    .loose(),
+  readOnly: z.boolean(),
+  notices: z.array(z.string()).optional(),
+  warnings: z.array(z.string()).optional(),
+  tools: z.array(
+    z
+      .object({
+        name: z.string(),
+        title: z.string(),
+        scope: z.string(),
+        readOnlySafe: z.boolean(),
+        description: z.string(),
+        inputSchema: z
+          .object({
+            properties: z.record(
+              z.string(),
+              z.object({ description: z.string().optional() }).loose(),
+            ),
+          })
+          .loose(),
+      })
+      .loose(),
+  ),
+});
+
+type ListToolsResponse = z.infer<typeof listToolsResponseSchema>;
 
 async function callListTools(
   queryParams: Record<string, string | string[]> = {},
@@ -40,7 +55,7 @@ async function callListTools(
   const req = new Request(url.toString());
   const res = await GET(req);
 
-  return res.json() as Promise<ListToolsResponse>;
+  return listToolsResponseSchema.parse(await res.json());
 }
 
 describe('/api/list-tools endpoint', () => {
@@ -52,6 +67,69 @@ describe('/api/list-tools endpoint', () => {
       projectId: null,
       scopes: null,
     });
+
+    const descriptions = new Map(
+      body.tools.map(({ name, description }) => [name, description]),
+    );
+
+    expect(descriptions.get('query_logs')).toContain('normalized log records');
+
+    expect(descriptions.get('query_logs')).toContain(
+      'currently rejects `minimum_severity`',
+    );
+
+    expect(descriptions.get('query_logs')).toContain(
+      'underlying API page can exceed that count on a timestamp tie',
+    );
+
+    const queryLogs = body.tools.find(({ name }) => name === 'query_logs');
+    expect(
+      queryLogs?.inputSchema.properties.minimum_severity?.description,
+    ).toContain('use `severity_text` instead');
+
+    expect(queryLogs?.inputSchema.properties.limit?.description).toContain(
+      'Maximum total records returned by the tool across pages.',
+    );
+
+    expect(queryLogs?.inputSchema.properties.logql?.description).toContain(
+      'string label filters and optional line filters',
+    );
+
+    const queryLokiLogs = body.tools.find(
+      ({ name }) => name === 'query_loki_logs',
+    );
+
+    expect(queryLokiLogs?.inputSchema.properties.query?.description).toContain(
+      'string label filters and optional line filters',
+    );
+
+    expect(
+      queryLokiLogs?.inputSchema.properties.query?.description,
+    ).not.toContain('metric queries');
+
+    expect(descriptions.get('query_loki_logs')).toContain(
+      "Loki's native log-stream response",
+    );
+
+    expect(descriptions.get('query_loki_logs')).toContain(
+      'for LogQL log-stream queries',
+    );
+
+    expect(descriptions.get('list_log_fields')).toContain('service_name');
+
+    expect(descriptions.get('list_log_fields')).toContain(
+      'currently advertised',
+    );
+
+    expect(descriptions.get('list_log_fields')).toContain(
+      'not filtered by a query or time range',
+    );
+
+    expect(descriptions.get('list_log_field_values')).toContain('values: []');
+
+    expect(descriptions.get('list_log_field_values')).toContain(
+      'selector and time bounds',
+    );
   });
 
   it('previews a pinned roleName: grant, notice, and no connection strings', async () => {
@@ -143,7 +221,7 @@ describe('/api/list-tools endpoint', () => {
     });
 
     const res = await GET(req);
-    const body = (await res.json()) as ListToolsResponse;
+    const body = listToolsResponseSchema.parse(await res.json());
     expect(body.readOnly).toBe(true);
     expect(body.tools).toHaveLength(
       getFilteredTools({ projectId: null, scopes: null }, true).length,
@@ -159,7 +237,7 @@ describe('/api/list-tools endpoint', () => {
     });
 
     const res = await GET(req);
-    const body = (await res.json()) as ListToolsResponse;
+    const body = listToolsResponseSchema.parse(await res.json());
     expect(body.readOnly).toBe(false);
     expect(body.tools).toHaveLength(NEON_TOOLS.length);
   });

@@ -52,6 +52,18 @@ const OMITTED_ACCESS_CONTROL_WRITES = [
 
 const OMITTED_BLOB_TOOLS = ['storage_objects_get'];
 
+const MCP_NOTED_TOOL_NAMES = new Set([
+  'list_projects',
+  'count_projects',
+  'create_project',
+  'get_connection_string',
+  'get_realtime_secret',
+  'query_logs',
+  'query_loki_logs',
+  'list_log_fields',
+  'list_log_field_values',
+]);
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -370,6 +382,16 @@ function byName(name: string) {
   return tool;
 }
 
+const inputFieldNames = (toolName: string): string[] => {
+  const { inputSchema } = byName(toolName);
+
+  if (!(inputSchema instanceof z.ZodObject)) {
+    throw new TypeError(`${toolName} input schema must be a Zod object`);
+  }
+
+  return Object.keys(inputSchema.shape);
+};
+
 describe('published tool names', () => {
   it('publishes every name in mcp-tool-names.json under its selector', () => {
     expect(NEON_TOOLS.map((tool) => tool.name).sort()).toEqual(
@@ -446,18 +468,9 @@ describe('MCP description notes', () => {
   });
 
   it('adds no notes to other tools', () => {
-    for (const tool of NEON_TOOLS) {
-      if (
-        [
-          'list_projects',
-          'count_projects',
-          'create_project',
-          'get_connection_string',
-          'get_realtime_secret',
-        ].includes(tool.name)
-      ) {
-        continue;
-      }
+    for (const tool of NEON_TOOLS.filter(
+      (candidate) => !MCP_NOTED_TOOL_NAMES.has(candidate.name),
+    )) {
       expect(tool.description, tool.name).toBe(
         PACKAGE_TOOLS[tool.id].description,
       );
@@ -468,38 +481,68 @@ describe('MCP description notes', () => {
 describe('generated tool interface', () => {
   it('does not take a cursor on paginated lists', () => {
     for (const name of [
-      'query_logs',
       'list_operations',
       'list_projects',
       'list_functions_custom_domains',
       'get_project_consumption',
       'get_branch_consumption',
     ]) {
-      expect(generatedShape(byName(name)), name).not.toHaveProperty('cursor');
+      expect(toListedTool(byName(name)).inputSchema, name).not.toHaveProperty(
+        'cursor',
+      );
       expect(byName(name).description, name).toContain('Returns every page');
     }
   });
 
   it('keeps query_logs filter and time-window constraints', () => {
     const { description } = byName('query_logs');
+
+    expect(inputFieldNames('query_logs')).not.toContain('cursor');
+
     expect(description).toContain('logql');
     expect(description).toContain('since');
     expect(description).toContain('start_time');
     expect(description).toContain('not both');
   });
 
-  it('names list_log_field_values on list_log_fields', () => {
-    const { description } = byName('list_log_fields');
-    expect(description).toContain('list_log_field_values');
-    expect(description).not.toContain('field-values endpoint');
-  });
+  it.each([
+    {
+      name: 'query_logs',
+      sourceSchema: PACKAGE_TOOLS['logs.query'].inputSchema,
+      inputs: [
+        {
+          project_id: 'project',
+          branch_id: 'branch',
+          limit: 1,
+          minimum_severity: 'error',
+        },
+        { project_id: 'project', branch_id: 'branch', limit: 0 },
+      ],
+    },
+    {
+      name: 'query_loki_logs',
+      sourceSchema: PACKAGE_TOOLS['logs.loki.queryRange'].inputSchema,
+      inputs: [
+        {
+          project_id: 'project',
+          branch_id: 'branch',
+          query: '{entity_type="function"} |= "error"',
+        },
+        { project_id: 'project', branch_id: 'branch', query: '' },
+      ],
+    },
+  ])(
+    '$name input descriptions preserve its parser',
+    ({ name, sourceSchema, inputs }) => {
+      const { inputSchema } = byName(name);
 
-  it('keeps list_log_field_values window constraints', () => {
-    const { description } = byName('list_log_field_values');
-    expect(description).toContain('unknown_field');
-    expect(description).toContain('six hours');
-    expect(description).not.toContain('previous hour');
-  });
+      for (const input of inputs) {
+        expect(inputSchema.safeParse(input)).toStrictEqual(
+          sourceSchema.safeParse(input),
+        );
+      }
+    },
+  );
 
   it('exposes query_loki_logs as a read-only observability tool that points at the log discovery tools', () => {
     const tool = byName('query_loki_logs');
@@ -508,9 +551,8 @@ describe('generated tool interface', () => {
     expect(tool.annotations.destructiveHint).toBe(false);
     expect(tool.description).toContain('query_logs');
     expect(tool.description).toContain('list_log_fields');
-    expect(tool.description).toMatch(/no cursor/i);
     expect(
-      NEON_TOOLS.some((t) => /labels?_.*loki|loki.*labels?/.test(t.name)),
+      NEON_TOOLS.some((t) => /labels?_.*loki|loki.*labels?/u.test(t.name)),
     ).toBe(false);
   });
 

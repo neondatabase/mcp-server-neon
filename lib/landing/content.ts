@@ -141,6 +141,12 @@ export const ACCESS_NOTES = [
   `Preview the tools a URL publishes at <${LIST_TOOLS_URL}> with the same query parameters.`,
 ].join('\n\n');
 
+export const LOG_TOOL_GUIDANCE = [
+  '### Choosing log tools',
+  'Use `query_logs` for normalized records (structured filters or a LogQL log-stream selector, not both). Use `query_loki_logs` for native Loki log streams grouped by labels, with `[nanosecond timestamp, line]` pairs. Both accept LogQL log-stream selectors with string label filters and optional line filters: `{entity_type="function"} |= "error"` goes in `logql` for `query_logs` or `query` for `query_loki_logs`.',
+  '`query_logs` uses SDK pagination. The API currently rejects `minimum_severity`; use `severity_text` instead. When set, the tool returns at most `limit` records. The underlying API page can exceed that count on a timestamp tie, so the tool may omit tied records. `query_loki_logs` has no cursor; narrow the time window or selector to reduce results. Check `warnings` for row-cap truncation; no warning does not prove completeness. `list_log_fields` lists currently advertised names regardless of query or time window, and does not enumerate every stored log attribute. `list_log_field_values` applies its selector and time bounds; no cursor, so narrow them to reduce results and check `is_truncated`.',
+].join('\n\n');
+
 const API_KEY_PART = {
   id: 'api-key',
   nav: 'API key',

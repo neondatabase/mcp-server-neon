@@ -32,6 +32,19 @@ describe('landing page at the MCP URL', () => {
     expect(body).toContain('vscode-insiders:mcp/install?');
     expect(body).toContain(`Tools (${NEON_TOOLS.length})`);
     expect(body).toContain('<code>run_sql</code>');
+    expect(text).toContain('Choosing log tools');
+    expect(text).toContain('query_logs');
+    expect(text).toContain('query_loki_logs');
+    expect(text).toContain(
+      'LogQL log-stream selectors with string label filters',
+    );
+    expect(text).toContain('native Loki log streams');
+    expect(text).toContain('row-cap truncation');
+    expect(text).toContain('currently advertised names');
+    expect(text).toContain('currently rejects minimum_severity');
+    expect(text).toContain('tool returns at most limit records');
+    expect(text).toContain('API page can exceed that count on a timestamp tie');
+    expect(text).toContain('tool may omit tied records');
   });
 
   it('serves HTML for browser navigation to a docs-only URL', async () => {
@@ -148,6 +161,16 @@ describe('landing page at the MCP URL', () => {
     expect(body).toContain('claude mcp add --transport http');
     expect(body).toContain(`## Tools (${NEON_TOOLS.length})`);
     expect(body).toContain('- `run_sql` (read-only): ');
+    expect(body).toContain('### Choosing log tools');
+    expect(body).toContain('{entity_type="function"} |= "error"');
+    expect(body).toContain(
+      'LogQL log-stream selectors with string label filters',
+    );
+    expect(body).toContain('native Loki log streams');
+    expect(body).toContain('list_log_field_values');
+    expect(body).toContain('currently advertised names');
+    expect(body).toContain('applies its selector and time bounds');
+    expect(body).toContain('no cursor, so narrow them to reduce results');
   });
 
   it('serves the Markdown page at /mcp.md whatever the Accept', async () => {

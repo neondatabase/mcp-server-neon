@@ -38,7 +38,15 @@ function pinnedNames(): Record<string, string> {
 const ORG_ID_AUTO_SELECTION =
   '`org_id` is optional: organization API keys use their organization; personal API keys auto-select when unambiguous and otherwise return the IDs to choose from.';
 
-const OAUTH_PROVIDER_DESCRIPTIONS: Partial<Record<ToolId, string>> = {
+const MCP_DESCRIPTION_OVERRIDES: Partial<Record<ToolId, string>> = {
+  'logs.query':
+    'Returns normalized log records for a branch. Structured filters combine with AND. `logql` accepts a LogQL stream selector with string label filters and optional line filters; use it or structured filters, not both. For a Loki stream response, use `query_loki_logs`. Pass `since` or `start_time`, not both; default window: last hour, maximum seven days. Private beta: a branch without logs returns 404 `telemetry_not_enabled`. `neon_auth` records include end-user IPs, user agents, and user IDs; do not echo them unless asked. The API currently rejects `minimum_severity`; use `severity_text` instead. Results use SDK pagination. When set, the tool returns at most `limit` records. The underlying API page can exceed that count on a timestamp tie, so the tool may omit tied records.',
+  'logs.fields':
+    'Lists the currently advertised low-cardinality stream labels for value lookup: `service_name`, `severity_text`, `scope_name`, and `entity_type`. The list is not filtered by a query or time range and does not enumerate every stored log attribute. Use `list_log_field_values` with one currently advertised name; that lookup applies its selector and time bounds.',
+  'logs.fieldValues':
+    'Lists distinct values for an advertised low-cardinality stream label, applying its selector and time bounds. Use `field_name` from `list_log_fields`; an unadvertised name returns `unknown_field`, while an advertised label with no matches in the selected window returns `values: []`. No cursor: narrow the selector or time range to reduce results; check `is_truncated`. Default window: six hours; maximum seven days.',
+  'logs.loki.queryRange':
+    "Use `query_loki_logs` for LogQL log-stream queries on a branch; it returns Loki's native log-stream response, with streams grouped by labels and `[nanosecond timestamp, line]` entries. Use `query_logs` for normalized records; it accepts structured filters or LogQL log-stream expressions. `list_log_fields` and `list_log_field_values` discover fields and values. No cursor: narrow the time window or selector to reduce results. Check `warnings` for row-cap truncation; absence of a warning does not prove completeness.",
   'auth.oauthProviders.list':
     "Lists the social login providers (Google, GitHub, Microsoft, Vercel, Apple, Discord) of a branch's Neon Auth. For Neon Auth as an OAuth server, use get_auth_oauth_server.",
   'auth.oauthProviders.add':
@@ -61,7 +69,7 @@ const MCP_DESCRIPTION_NOTES: Partial<Record<ToolId, string>> = {
 
 function withMcpNotes({ operationId, description }: NeonToolDescriptionSource) {
   const override = isToolId(operationId)
-    ? OAUTH_PROVIDER_DESCRIPTIONS[operationId]
+    ? MCP_DESCRIPTION_OVERRIDES[operationId]
     : undefined;
 
   if (override !== undefined) {

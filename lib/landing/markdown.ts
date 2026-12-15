@@ -6,6 +6,7 @@ import {
   API_KEY_BODY,
   HERO_LEAD,
   INSTALL_TABS,
+  LOG_TOOL_GUIDANCE,
   PARTS,
   paramEffect,
 } from './content';
@@ -24,10 +25,13 @@ const toolLine = (tool: NeonTool): string => {
   return `- \`${tool.name}\`${flag}: ${tool.description.replaceAll(/\s+/gu, ' ').trim()}`;
 };
 
-const TOOLS_MARKDOWN = TOOL_GROUPS.map(
-  ({ label, tools }) =>
-    `### ${label} (${tools.length})\n\n${tools.map((tool) => toolLine(tool)).join('\n')}`,
-).join('\n\n');
+const TOOLS_MARKDOWN = [
+  LOG_TOOL_GUIDANCE,
+  ...TOOL_GROUPS.map(
+    ({ label, tools }) =>
+      `### ${label} (${tools.length})\n\n${tools.map((tool) => toolLine(tool)).join('\n')}`,
+  ),
+].join('\n\n');
 
 const ACCESS_MARKDOWN = [
   ACCESS_PARAMS.map(

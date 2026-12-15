@@ -12204,7 +12204,7 @@
   {
     "name": "query_logs",
     "title": "Query branch logs",
-    "description": "Returns a branch's log records. Filters combine with AND; pass logql or structured filters, not both. Pass since or start_time, not both; window: default last hour, max seven days. Private beta: a branch without logs 404s telemetry_not_enabled. neon_auth records include end users' IPs, user agents, and user IDs; don't echo them unasked. Stream labels: query_loki_logs. Returns every page. Pass limit to cap how many.",
+    "description": "Returns normalized log records for a branch. Structured filters combine with AND. `logql` accepts a LogQL stream selector with string label filters and optional line filters; use it or structured filters, not both. For a Loki stream response, use `query_loki_logs`. Pass `since` or `start_time`, not both; default window: last hour, maximum seven days. Private beta: a branch without logs returns 404 `telemetry_not_enabled`. `neon_auth` records include end-user IPs, user agents, and user IDs; do not echo them unless asked. The API currently rejects `minimum_severity`; use `severity_text` instead. Results use SDK pagination. When set, the tool returns at most `limit` records. The underlying API page can exceed that count on a timestamp tie, so the tool may omit tied records.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12237,10 +12237,10 @@
           "description": "Exclusive end of the query window."
         },
         "limit": {
+          "description": "Maximum total records returned by the tool across pages. Timestamp ties may be incomplete when the API page exceeds this limit.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000,
-          "description": "Maximum number of log records to return per page."
+          "maximum": 1000
         },
         "sort_order": {
           "type": "string",
@@ -12272,6 +12272,7 @@
           "description": "Match the OpenTelemetry instrumentation scope name exactly."
         },
         "minimum_severity": {
+          "description": "Currently rejected by the API; use `severity_text` instead.",
           "type": "string",
           "enum": [
             "trace",
@@ -12280,8 +12281,7 @@
             "warn",
             "error",
             "fatal"
-          ],
-          "description": "An OpenTelemetry severity level."
+          ]
         },
         "severity_text": {
           "type": "string",
@@ -12299,9 +12299,9 @@
           "description": "Match records associated with this OpenTelemetry trace ID."
         },
         "logql": {
+          "description": "Raw LogQL stream selector with string label filters and optional line filters, evaluated against this branch's log stream.",
           "type": "string",
-          "minLength": 1,
-          "description": "Escape hatch for selections the structured filters cannot express: a raw LogQL expression, evaluated against this branch's log stream."
+          "minLength": 1
         }
       },
       "required": [
@@ -12399,7 +12399,7 @@
   {
     "name": "list_log_fields",
     "title": "List branch log fields",
-    "description": "Lists the low-cardinality log fields seen on a branch, for list_log_field_values.",
+    "description": "Lists the currently advertised low-cardinality stream labels for value lookup: `service_name`, `severity_text`, `scope_name`, and `entity_type`. The list is not filtered by a query or time range and does not enumerate every stored log attribute. Use `list_log_field_values` with one currently advertised name; that lookup applies its selector and time bounds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12446,7 +12446,7 @@
   {
     "name": "list_log_field_values",
     "title": "List branch log field values",
-    "description": "Lists the distinct values of one log field; a field the branch never emitted returns unknown_field. Pass since or start_time, not both; default last six hours, max seven days.",
+    "description": "Lists distinct values for an advertised low-cardinality stream label, applying its selector and time bounds. Use `field_name` from `list_log_fields`; an unadvertised name returns `unknown_field`, while an advertised label with no matches in the selected window returns `values: []`. No cursor: narrow the selector or time range to reduce results; check `is_truncated`. Default window: six hours; maximum seven days.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12545,7 +12545,7 @@
   {
     "name": "query_loki_logs",
     "title": "Query branch logs (Loki)",
-    "description": "Runs a LogQL range query on a branch's logs and returns Loki's response: data.result groups lines by stream label as [nanosecond timestamp, line]. query_logs has structured filters; list_log_fields and list_log_field_values list labels. No cursor: limit lines, or the silent 10,000 cap, may mean more exist; narrow the window.",
+    "description": "Use `query_loki_logs` for LogQL log-stream queries on a branch; it returns Loki's native log-stream response, with streams grouped by labels and `[nanosecond timestamp, line]` entries. Use `query_logs` for normalized records; it accepts structured filters or LogQL log-stream expressions. `list_log_fields` and `list_log_field_values` discover fields and values. No cursor: narrow the time window or selector to reduce results. Check `warnings` for row-cap truncation; absence of a warning does not prove completeness.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12563,7 +12563,7 @@
         "query": {
           "type": "string",
           "minLength": 1,
-          "description": "LogQL stream selector with optional line filters, e.g. {entity_type=\"function\"} |= \"error\". The source label is entity_type. No parsers, formatting stages, or metric queries."
+          "description": "LogQL stream selector with string label filters and optional line filters, e.g. `{entity_type=\"function\"} |= \"error\"`. The source label is `entity_type`."
         },
         "since": {
           "type": "string",

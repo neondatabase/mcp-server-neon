@@ -19,6 +19,50 @@ export const PACKAGE_TOOLS: Record<ToolId, PackageTool> = NEON_PACKAGE_TOOLS;
 const connectionStringShape =
   NEON_PACKAGE_TOOLS['postgres.connectionString'].inputSchema.shape;
 
+const withInputDescriptions = (
+  schema: z.ZodType,
+  descriptions: Record<string, string>,
+): z.ZodType => {
+  if (!(schema instanceof z.ZodObject)) {
+    return schema;
+  }
+
+  const fields = Object.fromEntries(
+    Object.entries(descriptions).flatMap(
+      ([name, description]): [string, z.ZodType][] => {
+        const field: unknown = schema.shape[name];
+
+        return field instanceof z.ZodType
+          ? [[name, field.describe(description)]]
+          : [];
+      },
+    ),
+  );
+
+  return schema.extend(fields);
+};
+
+const LOG_INPUT_SCHEMAS: Partial<Record<ToolId, z.ZodType>> = {
+  'logs.query': withInputDescriptions(
+    NEON_PACKAGE_TOOLS['logs.query'].inputSchema,
+    {
+      logql:
+        "Raw LogQL stream selector with string label filters and optional line filters, evaluated against this branch's log stream.",
+      minimum_severity:
+        'Currently rejected by the API; use `severity_text` instead.',
+      limit:
+        'Maximum total records returned by the tool across pages. Timestamp ties may be incomplete when the API page exceeds this limit.',
+    },
+  ),
+  'logs.loki.queryRange': withInputDescriptions(
+    NEON_PACKAGE_TOOLS['logs.loki.queryRange'].inputSchema,
+    {
+      query:
+        'LogQL stream selector with string label filters and optional line filters, e.g. `{entity_type="function"} |= "error"`. The source label is `entity_type`.',
+    },
+  ),
+};
+
 /**
  * `get_connection_string` has always taken the compute as `compute_id` and has
  * never offered `pooled`, so its published schema keeps that shape.
@@ -191,7 +235,7 @@ function toolDefinition(toolId: ToolId): NeonTool {
     name: tool.id,
     scope: GENERATED_TOOL_SCOPES[toolId],
     description: tool.description,
-    inputSchema: tool.inputSchema,
+    inputSchema: LOG_INPUT_SCHEMAS[toolId] ?? tool.inputSchema,
     outputSchema: outputSchema(toolId, tool),
     readOnlySafe,
     returnsOnlySecrets,
