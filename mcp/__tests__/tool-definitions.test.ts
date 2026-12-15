@@ -9,8 +9,15 @@
 import { describe, it, expect } from 'vitest';
 import { createNeonTools, publishedId } from '@neon/tools';
 import * as z from 'zod';
-import { NEON_TOOLS, PACKAGE_TOOLS } from '../tools/definitions';
-import { toListedTool } from '../tools/listed-schema';
+import {
+  NEON_API_HOST,
+  NEON_API_SPEC_URL,
+  NEON_DOCS_BASE_URL,
+  NEON_FEEDBACK_URL,
+  NEON_SITE_SEARCH_URL,
+} from '../../lib/config';
+import { NEON_TOOLS } from '../tools/definitions';
+import { toListedInputSchema, toListedTool } from '../tools/listed-schema';
 import MCP_TOOL_NAMES from '../tools/mcp-tool-names.json';
 import { GENERATED_TOOL_SCOPES, TOOL_IDS } from '../tools/operations';
 import { NEON_HANDLERS } from '../tools/tools';
@@ -62,21 +69,23 @@ const MCP_NOTED_TOOL_NAMES = new Set([
   'query_loki_logs',
   'list_log_fields',
   'list_log_field_values',
+  'list_auth_oauth_providers',
+  'add_auth_oauth_provider',
+  'update_auth_oauth_provider',
+  'delete_auth_oauth_provider',
 ]);
 
-const PACKAGE_LOG_TOOLS = createNeonTools({
-  tools: [
-    'logs.query',
-    'logs.loki.queryRange',
-    'logs.fields',
-    'logs.fieldValues',
-  ],
-  names: {
-    'logs.query': 'query_logs',
-    'logs.loki.queryRange': 'query_loki_logs',
-    'logs.fields': 'list_log_fields',
-    'logs.fieldValues': 'list_log_field_values',
-  },
+const PACKAGE_TOOLS = createNeonTools({
+  tools: TOOL_IDS,
+  names: Object.fromEntries(
+    Object.entries(MCP_TOOL_NAMES).map(([name, id]) => [id, name]),
+  ),
+  baseUrl: NEON_API_HOST,
+  siteSearchUrl: NEON_SITE_SEARCH_URL,
+  docsBaseUrl: NEON_DOCS_BASE_URL,
+  apiSpecUrl: NEON_API_SPEC_URL,
+  feedbackUrl: NEON_FEEDBACK_URL,
+  feedbackSource: 'neon_mcp',
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -397,6 +406,28 @@ function byName(name: string) {
   return tool;
 }
 
+const inputFieldDescription = (
+  schema: z.ZodType,
+  fieldName: string,
+): string | undefined => {
+  const { properties } = z
+    .object({
+      properties: z.record(
+        z.string(),
+        z.object({ description: z.string().optional() }),
+      ),
+    })
+    .parse(toListedInputSchema(schema));
+
+  const field = properties[fieldName];
+
+  if (field === undefined) {
+    throw new TypeError(`Expected a Zod field named ${fieldName}`);
+  }
+
+  return field.description;
+};
+
 const inputFieldNames = (toolName: string): string[] => {
   const { inputSchema } = byName(toolName);
 
@@ -493,7 +524,27 @@ describe('MCP description notes', () => {
       const tool = byName(name);
 
       expect(tool.description).not.toBe(
-        PACKAGE_LOG_TOOLS[packageToolId].description,
+        PACKAGE_TOOLS[packageToolId].description,
+      );
+    },
+  );
+
+  it.each([
+    ['query_logs', 'logs.query', 'logql'],
+    ['query_logs', 'logs.query', 'minimum_severity'],
+    ['query_logs', 'logs.query', 'limit'],
+    ['query_loki_logs', 'logs.loki.queryRange', 'query'],
+    ['query_loki_logs', 'logs.loki.queryRange', 'limit'],
+  ] as const)(
+    '%s (%s) input %s keeps its temporary description backport distinct from package text',
+    (name, packageToolId, fieldName) => {
+      const tool = byName(name);
+
+      expect(inputFieldDescription(tool.inputSchema, fieldName)).not.toBe(
+        inputFieldDescription(
+          PACKAGE_TOOLS[packageToolId].inputSchema,
+          fieldName,
+        ),
       );
     },
   );
