@@ -21,14 +21,14 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@neon/effect':
-        specifier: 0.5.16
-        version: 0.5.16(effect@4.2.1)
+        specifier: 0.5.19
+        version: 0.5.19(effect@4.2.1)
       '@neon/sdk':
-        specifier: 7.22.0
-        version: 7.22.0
+        specifier: 7.24.0
+        version: 7.24.0
       '@neon/tools':
-        specifier: 2.22.1
-        version: 2.22.1(@neon/effect@0.5.16(effect@4.2.1))(effect@4.2.1)
+        specifier: 3.2.1
+        version: 3.2.1(@neon/effect@0.5.19(effect@4.2.1))(effect@4.2.1)
       '@neondatabase/serverless':
         specifier: 1.0.0
         version: 1.0.0
@@ -939,21 +939,21 @@ packages:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
 
-  '@neon/effect@0.5.16':
-    resolution: {integrity: sha512-aaTcbkBzeBlFJiyrpSniip+pvaXpLMLA65aBo/6wn2nH8vUnZobMdYWf1niOaDgE9cM7J7l+m30K2gf2y3P77A==}
+  '@neon/effect@0.5.19':
+    resolution: {integrity: sha512-Wm0lC+zRSPXH5vaBSu+a5fqmiynVmHLCI8bf6JqfDz5k1IIOE//jG+II9nPGpsDmi9E4HNiBkse5pn9o2d9PrA==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       effect: ^4.0.0-rc.117
 
-  '@neon/sdk@7.22.0':
-    resolution: {integrity: sha512-87vS/fgO1VkIybEXK7E7htIf36VLD8H3SpzW8rHAnp3biBHfgVH5hR5A+bjNGbJff8uIz8giQYGmk+86xGc+Jg==}
+  '@neon/sdk@7.24.0':
+    resolution: {integrity: sha512-QzGZ9rfDtOrR+2zKRB24ipJkGoRzR74WUjXVHNh5Sihz5vOOIWsOVjMmAAhLMt8nEE6NLf25Yqc3fQYCYSaQeA==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/tools@2.22.1':
-    resolution: {integrity: sha512-/JmL2dnMg1xJVD0elOpGnClIwmfCYwQz/h8+nW3+Gv4ET4YobOW7wJftBzW0ihyqmRz1TLjSSH1URIbMyDgnsw==}
+  '@neon/tools@3.2.1':
+    resolution: {integrity: sha512-unhv8GTS8kZ1/iw/UwotHCdPg0fzjmnNb6E0ar7vX3Z1vN90GDb4oVDW5GMq3SWBwiL6mMPEQbL7zSdXeCu8TQ==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
-      '@neon/effect': ^0.5.16
+      '@neon/effect': ^0.5.19
       effect: ^4.1.2
     peerDependenciesMeta:
       '@neon/effect':
@@ -3487,20 +3487,20 @@ snapshots:
       '@tybys/wasm-util': 0.10.1
     optional: true
 
-  '@neon/effect@0.5.16(effect@4.2.1)':
+  '@neon/effect@0.5.19(effect@4.2.1)':
     dependencies:
-      '@neon/sdk': 7.22.0
+      '@neon/sdk': 7.24.0
       effect: 4.2.1
 
-  '@neon/sdk@7.22.0': {}
+  '@neon/sdk@7.24.0': {}
 
-  '@neon/tools@2.22.1(@neon/effect@0.5.16(effect@4.2.1))(effect@4.2.1)':
+  '@neon/tools@3.2.1(@neon/effect@0.5.19(effect@4.2.1))(effect@4.2.1)':
     dependencies:
-      '@neon/sdk': 7.22.0
+      '@neon/sdk': 7.24.0
       '@neondatabase/serverless': 1.0.0
       zod: 4.6.5
     optionalDependencies:
-      '@neon/effect': 0.5.16(effect@4.2.1)
+      '@neon/effect': 0.5.19(effect@4.2.1)
       effect: 4.2.1
 
   '@neondatabase/serverless@1.0.0':

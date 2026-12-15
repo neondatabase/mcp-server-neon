@@ -55,6 +55,20 @@ const OMITTED_BLOB_TOOLS = ['storage_objects_get'];
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const listedPropertiesSchema = z.object({
+  properties: z.record(
+    z.string(),
+    z.object({ description: z.string().optional() }),
+  ),
+});
+
+const listedFieldDescription = (
+  tool: (typeof NEON_TOOLS)[number],
+  field: string,
+): string | undefined =>
+  listedPropertiesSchema.parse(toListedTool(tool).inputSchema).properties[field]
+    ?.description;
+
 describe('NEON_TOOLS definitions', () => {
   it('every tool has a name, scope (or null), kind, projectScoped, and readOnlySafe flag', () => {
     for (const tool of NEON_TOOLS) {
@@ -481,11 +495,25 @@ describe('generated tool interface', () => {
   });
 
   it('keeps query_logs filter and time-window constraints', () => {
-    const { description } = byName('query_logs');
-    expect(description).toContain('logql');
-    expect(description).toContain('since');
-    expect(description).toContain('start_time');
-    expect(description).toContain('not both');
+    const tool = byName('query_logs');
+
+    expect(tool.description).toContain('LogQL');
+    expect(tool.description).toContain('not both');
+    expect(tool.description).toContain('severity_text');
+    expect(tool.description).toContain('minimum_severity');
+    expect(tool.description).toContain('query_loki_logs');
+    expect(listedFieldDescription(tool, 'logql')).toContain(
+      'exclusive with structured',
+    );
+    expect(listedFieldDescription(tool, 'minimum_severity')).toContain(
+      'severity_text',
+    );
+    expect(listedFieldDescription(tool, 'since')).toContain(
+      'exclusive with start_time',
+    );
+    expect(listedFieldDescription(tool, 'start_time')).toContain(
+      'exclusive with since',
+    );
   });
 
   it('names list_log_field_values on list_log_fields', () => {
@@ -495,10 +523,18 @@ describe('generated tool interface', () => {
   });
 
   it('keeps list_log_field_values window constraints', () => {
-    const { description } = byName('list_log_field_values');
-    expect(description).toContain('unknown_field');
-    expect(description).toContain('six hours');
-    expect(description).not.toContain('previous hour');
+    const tool = byName('list_log_field_values');
+
+    expect(tool.description).toContain('unknown_field');
+    expect(tool.description).toContain('is_truncated');
+    expect(tool.description).not.toContain('previous hour');
+    expect(listedFieldDescription(tool, 'since')).toContain('default 6h');
+    expect(listedFieldDescription(tool, 'since')).toContain(
+      'exclusive with start_time',
+    );
+    expect(listedFieldDescription(tool, 'start_time')).toContain(
+      'exclusive with since',
+    );
   });
 
   it('exposes query_loki_logs as a read-only observability tool that points at the log discovery tools', () => {
