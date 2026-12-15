@@ -273,6 +273,7 @@ export const CUSTOM_TOOL_GRANTS = {
 Overrides stay MCP-specific:
 
 - Description text that only holds on this server (`org_id` auto-selection, read-only mode, connection scope) goes in `MCP_DESCRIPTION_NOTES` in `neon-tools.ts`, appended to the package text. Name other tools with `{{selector}}` so the reference resolves to their MCP name.
+- `MCP_DESCRIPTION_OVERRIDES` and `LOG_INPUT_SCHEMAS` may temporarily backport corrected tool-description metadata while the pinned `@neon/tools` package has stale text. Remove a backport only after the pinned package contains the canonical text and published metadata parity tests confirm it; remove the tool from `MCP_NOTED_TOOL_NAMES` at the same time when applicable.
 - A result that MCP clients already parse in a shape the package does not return gets a renderer in `RESULT_RENDERERS` in `tools.ts`. Every other result is JSON text. Secret fields are hidden by `@neon/tools` from the tool's `metadata.secretOutputFields`.
 - `kind: 'custom'` tools take annotations from the package; generated tools derive them in `definitions.ts`.
 

@@ -179,7 +179,7 @@ describe('MCP server e2e tool calls', () => {
       );
 
       expect(queryLogsTool.description).toContain(
-        'underlying API page can exceed that count on a timestamp tie',
+        'If a page reports more results but omits its cursor, the tool returns an error',
       );
 
       expect(

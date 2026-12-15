@@ -12204,7 +12204,7 @@
   {
     "name": "query_logs",
     "title": "Query branch logs",
-    "description": "Returns normalized log records for a branch. Structured filters combine with AND. `logql` accepts a LogQL stream selector with string label filters and optional line filters; use it or structured filters, not both. For a Loki stream response, use `query_loki_logs`. Pass `since` or `start_time`, not both; default window: last hour, maximum seven days. Private beta: a branch without logs returns 404 `telemetry_not_enabled`. `neon_auth` records include end-user IPs, user agents, and user IDs; do not echo them unless asked. The API currently rejects `minimum_severity`; use `severity_text` instead. Results use SDK pagination. When set, the tool returns at most `limit` records. The underlying API page can exceed that count on a timestamp tie, so the tool may omit tied records.",
+    "description": "Returns normalized log records for a branch. Structured filters combine with AND. `logql` accepts a LogQL stream selector with string label filters and optional line filters; use it or structured filters, not both. For a Loki stream response, use `query_loki_logs`. Pass `since` or `start_time`, not both; default window: last hour, maximum seven days. Private beta: a branch without logs returns 404 `telemetry_not_enabled`. `neon_auth` records include end-user IPs, user agents, and user IDs; do not echo them unless asked. The API currently rejects `minimum_severity`; use `severity_text` instead. The tool automatically follows cursor pages: without `limit`, it continues until the API indicates completion; with `limit`, it caps total records. If a page reports more results but omits its cursor, the tool returns an error. A total cap may split records with tied timestamps.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12399,7 +12399,7 @@
   {
     "name": "list_log_fields",
     "title": "List branch log fields",
-    "description": "Lists the currently advertised low-cardinality stream labels for value lookup: `service_name`, `severity_text`, `scope_name`, and `entity_type`. The list is not filtered by a query or time range and does not enumerate every stored log attribute. Use `list_log_field_values` with one currently advertised name; that lookup applies its selector and time bounds.",
+    "description": "Lists the currently advertised low-cardinality stream labels for value lookup: `service_name`, `severity_text`, `scope_name`, and `entity_type`. The list is not filtered by a query or time range and does not enumerate every stored log attribute. Use `list_log_field_values` with one currently advertised name; that lookup applies its `source` filter and time bounds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12446,7 +12446,7 @@
   {
     "name": "list_log_field_values",
     "title": "List branch log field values",
-    "description": "Lists distinct values for an advertised low-cardinality stream label, applying its selector and time bounds. Use `field_name` from `list_log_fields`; an unadvertised name returns `unknown_field`, while an advertised label with no matches in the selected window returns `values: []`. No cursor: narrow the selector or time range to reduce results; check `is_truncated`. Default window: six hours; maximum seven days.",
+    "description": "Lists distinct values for an advertised low-cardinality stream label, applying its `source` filter and time bounds. Pass `since` or `start_time`, not both. Use `field_name` from `list_log_fields`; an unadvertised name returns `unknown_field`, while an advertised label with no matches in the selected window returns `values: []`. No cursor: narrow `source` or the time range to reduce results; check `is_truncated`. Default window: six hours; maximum seven days.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12545,7 +12545,7 @@
   {
     "name": "query_loki_logs",
     "title": "Query branch logs (Loki)",
-    "description": "Use `query_loki_logs` for LogQL log-stream queries on a branch; it returns Loki's native log-stream response, with streams grouped by labels and `[nanosecond timestamp, line]` entries. Use `query_logs` for normalized records; it accepts structured filters or LogQL log-stream expressions. `list_log_fields` and `list_log_field_values` discover fields and values. No cursor: narrow the time window or selector to reduce results. Check `warnings` for row-cap truncation; absence of a warning does not prove completeness.",
+    "description": "Use `query_loki_logs` for LogQL log-stream queries on a branch; it returns Loki's native log-stream response, with streams grouped by labels and `[nanosecond timestamp, line]` entries. Use `query_logs` for normalized records; it accepts structured filters or LogQL log-stream expressions. `list_log_fields` and `list_log_field_values` discover fields and values. No cursor: a response that reaches `limit` or the 10,000-row cap may be incomplete; narrow the time window or selector. Check `warnings` for row-cap truncation; absence of a warning does not prove completeness.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12578,10 +12578,10 @@
           "description": "Window end as RFC 3339 or Unix nanoseconds. Defaults to now."
         },
         "limit": {
+          "description": "Maximum log lines to return. A result reaching this limit may be incomplete. Check `warnings` for server row-cap truncation; absence of a warning does not prove completeness.",
           "type": "integer",
           "exclusiveMinimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Maximum log lines. The server enforces its own cap."
+          "maximum": 9007199254740991
         },
         "direction": {
           "type": "string",

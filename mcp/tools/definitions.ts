@@ -59,6 +59,8 @@ const LOG_INPUT_SCHEMAS: Partial<Record<ToolId, z.ZodType>> = {
     {
       query:
         'LogQL stream selector with string label filters and optional line filters, e.g. `{entity_type="function"} |= "error"`. The source label is `entity_type`.',
+      limit:
+        'Maximum log lines to return. A result reaching this limit may be incomplete. Check `warnings` for server row-cap truncation; absence of a warning does not prove completeness.',
     },
   ),
 };

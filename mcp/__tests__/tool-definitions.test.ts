@@ -480,6 +480,8 @@ describe('MCP description notes', () => {
 
 describe('generated tool interface', () => {
   it('does not take a cursor on paginated lists', () => {
+    expect(inputFieldNames('query_logs'), 'query_logs').not.toContain('cursor');
+
     for (const name of [
       'list_operations',
       'list_projects',
@@ -487,9 +489,7 @@ describe('generated tool interface', () => {
       'get_project_consumption',
       'get_branch_consumption',
     ]) {
-      expect(toListedTool(byName(name)).inputSchema, name).not.toHaveProperty(
-        'cursor',
-      );
+      expect(inputFieldNames(name), name).not.toContain('cursor');
       expect(byName(name).description, name).toContain('Returns every page');
     }
   });
@@ -497,8 +497,13 @@ describe('generated tool interface', () => {
   it('keeps query_logs filter and time-window constraints', () => {
     const { description } = byName('query_logs');
 
-    expect(inputFieldNames('query_logs')).not.toContain('cursor');
-
+    expect(description).toContain('automatically follows cursor pages');
+    expect(description).toContain(
+      'If a page reports more results but omits its cursor, the tool returns an error',
+    );
+    expect(description).toContain(
+      'A total cap may split records with tied timestamps',
+    );
     expect(description).toContain('logql');
     expect(description).toContain('since');
     expect(description).toContain('start_time');

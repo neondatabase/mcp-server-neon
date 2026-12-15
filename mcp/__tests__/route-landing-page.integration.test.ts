@@ -42,9 +42,16 @@ describe('landing page at the MCP URL', () => {
     expect(text).toContain('row-cap truncation');
     expect(text).toContain('currently advertised names');
     expect(text).toContain('currently rejects minimum_severity');
-    expect(text).toContain('tool returns at most limit records');
-    expect(text).toContain('API page can exceed that count on a timestamp tie');
-    expect(text).toContain('tool may omit tied records');
+    expect(text).toContain('automatically follows cursor pages');
+    expect(text).toContain(
+      'If a page reports more results but omits its cursor',
+    );
+    expect(text).toContain(
+      'A total cap may split records with tied timestamps',
+    );
+    expect(text).toContain(
+      'reaches limit or the 10,000-row cap may be incomplete',
+    );
   });
 
   it('serves HTML for browser navigation to a docs-only URL', async () => {
@@ -169,8 +176,15 @@ describe('landing page at the MCP URL', () => {
     expect(body).toContain('native Loki log streams');
     expect(body).toContain('list_log_field_values');
     expect(body).toContain('currently advertised names');
-    expect(body).toContain('applies its selector and time bounds');
-    expect(body).toContain('no cursor, so narrow them to reduce results');
+    expect(body).toContain('applies its `source` filter and time bounds');
+    expect(body).toContain('pass `since` or `start_time`, not both');
+    expect(body).toContain('automatically follows cursor pages');
+    expect(body).toContain(
+      'If a page reports more results but omits its cursor, the tool returns an error',
+    );
+    expect(body).toContain(
+      'reaches `limit` or the 10,000-row cap may be incomplete',
+    );
   });
 
   it('serves the Markdown page at /mcp.md whatever the Accept', async () => {

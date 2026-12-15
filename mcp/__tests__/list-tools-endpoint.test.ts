@@ -79,7 +79,11 @@ describe('/api/list-tools endpoint', () => {
     );
 
     expect(descriptions.get('query_logs')).toContain(
-      'underlying API page can exceed that count on a timestamp tie',
+      'The tool automatically follows cursor pages',
+    );
+
+    expect(descriptions.get('query_logs')).toContain(
+      'A total cap may split records with tied timestamps',
     );
 
     const queryLogs = body.tools.find(({ name }) => name === 'query_logs');
@@ -107,12 +111,20 @@ describe('/api/list-tools endpoint', () => {
       queryLokiLogs?.inputSchema.properties.query?.description,
     ).not.toContain('metric queries');
 
+    expect(queryLokiLogs?.inputSchema.properties.limit?.description).toContain(
+      'A result reaching this limit may be incomplete.',
+    );
+
     expect(descriptions.get('query_loki_logs')).toContain(
       "Loki's native log-stream response",
     );
 
     expect(descriptions.get('query_loki_logs')).toContain(
       'for LogQL log-stream queries',
+    );
+
+    expect(descriptions.get('query_loki_logs')).toContain(
+      'reaches `limit` or the 10,000-row cap may be incomplete',
     );
 
     expect(descriptions.get('list_log_fields')).toContain('service_name');
@@ -128,8 +140,19 @@ describe('/api/list-tools endpoint', () => {
     expect(descriptions.get('list_log_field_values')).toContain('values: []');
 
     expect(descriptions.get('list_log_field_values')).toContain(
-      'selector and time bounds',
+      'applying its `source` filter and time bounds',
     );
+
+    expect(descriptions.get('list_log_field_values')).toContain(
+      'Pass `since` or `start_time`, not both',
+    );
+
+    const fieldValues = body.tools.find(
+      ({ name }) => name === 'list_log_field_values',
+    );
+
+    expect(fieldValues?.inputSchema.properties).toHaveProperty('source');
+    expect(fieldValues?.inputSchema.properties).not.toHaveProperty('query');
   });
 
   it('previews a pinned roleName: grant, notice, and no connection strings', async () => {
