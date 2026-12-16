@@ -12973,7 +12973,7 @@
   {
     "name": "deploy_function",
     "title": "Deploy code to a function",
-    "description": "Deploys a function from any of zip, environment, and runtime; omitted ones carry over from the last successful one, and the first needs zip. It can return while pending.",
+    "description": "Deploys a function from any of zip, environment, config, and runtime; omitted ones carry over from the last successful one, and the first needs zip. It can return while pending.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -13009,7 +13009,11 @@
           "description": "The function's runtime."
         },
         "environment": {
-          "description": "JSON map of environment variables; an empty value deletes one.",
+          "description": "JSON map of write-only secret variables; an empty value deletes one.",
+          "type": "string"
+        },
+        "config": {
+          "description": "JSON map of readable config variables (never secrets); an empty value deletes one. A current secret's name 409s: delete it first, then set in a later deploy.",
           "type": "string"
         }
       },
@@ -13058,6 +13062,12 @@
               "items": {
                 "type": "string"
               }
+            },
+            "config": {
+              "type": [
+                "object",
+                "null"
+              ]
             },
             "error": {
               "type": [

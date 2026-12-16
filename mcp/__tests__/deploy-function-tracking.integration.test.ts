@@ -55,7 +55,6 @@ type SqlBehavior =
   | { readonly kind: 'endpoint-down' };
 
 let deployBehavior: DeployBehavior = { kind: 'ok' };
-let deployPostCount = 0;
 let sqlBehavior: SqlBehavior = { kind: 'ok' };
 
 const buildZipBase64 = (
@@ -187,8 +186,6 @@ const answer = (req: IncomingMessage, res: ServerResponse) => {
     const apiPath = rawPath.replace(/^\/api\/v2/u, '');
 
     if (apiPath === DEPLOY_PATH && req.method === 'POST') {
-      deployPostCount += 1;
-
       if (deployBehavior.kind === 'hang') {
         deployBehavior.onReceived();
         req.socket.on('close', deployBehavior.onClosed);
@@ -333,14 +330,15 @@ describe(
         slug: 'api',
         zip,
         environment: '{"SECRET_KEY":"top-secret-value-999"}',
+        config: '{"PUBLIC_KEY":"config-value-888"}',
       });
 
       expect(isError).toBe(false);
       expect(toolCallsFor('deploy_function')).toHaveLength(before + 1);
       expect(event?.properties).toMatchObject({
         toolOutcome: 'success',
-        toolFields: 'branch_id,environment,project_id,slug,zip',
-        deployFields: 'environment,zip',
+        toolFields: 'branch_id,config,environment,project_id,slug,zip',
+        deployFields: 'config,environment,zip',
         deployZipStatus: 'valid_with_js_entry',
         deployZipBytesBucket: 'lt_4kb',
       });
@@ -348,9 +346,10 @@ describe(
       expect(event?.properties).not.toHaveProperty('neonApiStatus');
       expect(event?.properties).not.toHaveProperty('neonApiCode');
       expect(JSON.stringify(delivered)).not.toContain('top-secret-value-999');
+      expect(JSON.stringify(delivered)).not.toContain('config-value-888');
       expect(JSON.stringify(delivered)).not.toContain('secret-code-marker');
       expect(capturedToolSpans.at(-1)?.data).toMatchObject({
-        'neon.deploy.fields': 'environment,zip',
+        'neon.deploy.fields': 'config,environment,zip',
         'neon.deploy.zip_status': 'valid_with_js_entry',
         'neon.deploy.zip_bytes_bucket': 'lt_4kb',
       });
@@ -405,14 +404,14 @@ describe(
       });
     });
 
-    it('records client-error, status, and code on a 409 environment-only deploy', async () => {
+    it('records client-error, status, and code on a 409 config-only deploy', async () => {
       deployBehavior = { kind: 'error', status: 409, code: 'SECRET_CONFLICT' };
 
       const { isError, event } = await callTool('deploy_function', {
         project_id: PROJECT_ID,
         branch_id: BRANCH_ID,
         slug: 'api',
-        environment: '{"EXISTING_KEY":"v"}',
+        config: '{"EXISTING_SECRET":"v"}',
       });
 
       expect(isError).toBe(true);
@@ -421,27 +420,10 @@ describe(
         errorType: 'NeonApiError',
         neonApiStatus: '409',
         neonApiCode: 'SECRET_CONFLICT',
-        deployFields: 'environment',
+        deployFields: 'config',
         deployZipStatus: 'none',
         deployZipBytesBucket: 'none',
       });
-    });
-
-    it('rejects config at MCP input validation before calling the Neon API', async () => {
-      deployBehavior = { kind: 'error', status: 500, code: 'SHOULD_NOT_CALL' };
-      const beforePosts = deployPostCount;
-      const beforeEvents = toolCallsFor('deploy_function').length;
-
-      const { isError } = await callTool('deploy_function', {
-        project_id: PROJECT_ID,
-        branch_id: BRANCH_ID,
-        slug: 'api',
-        config: '{"LOG_LEVEL":"debug"}',
-      });
-
-      expect(isError).toBe(true);
-      expect(deployPostCount).toBe(beforePosts);
-      expect(toolCallsFor('deploy_function')).toHaveLength(beforeEvents);
     });
 
     it('records server-error on a 500 API failure', async () => {
