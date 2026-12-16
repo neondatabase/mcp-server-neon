@@ -521,20 +521,16 @@
               "type": "boolean"
             },
             "migrationResult": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "deletedBranchId": {
               "type": [
@@ -612,20 +608,16 @@
             },
             "database_structure": {
               "description": "`[[], treeRows]`, or null when the tree query failed.",
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "database_structure_error": {
               "type": [
@@ -1054,46 +1046,34 @@
               "type": "string"
             },
             "appliedChanges": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "results": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                },
-                {
-                  "type": "null"
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
-              ]
+              }
             },
             "deletedBranches": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -2251,6 +2231,10 @@
         "settings": {
           "type": "object",
           "properties": {
+            "postgres_telemetry_enabled": {
+              "type": "boolean",
+              "description": "Postgres telemetry preference for the project."
+            },
             "quota": {
               "type": "object",
               "properties": {
@@ -2718,6 +2702,10 @@
         "settings": {
           "type": "object",
           "properties": {
+            "postgres_telemetry_enabled": {
+              "type": "boolean",
+              "description": "Postgres telemetry preference for the project."
+            },
             "quota": {
               "type": "object",
               "properties": {
@@ -3982,6 +3970,13 @@
             "type": "string"
           },
           "description": "Metric names from the tool description. An unknown name returns no data rather than an error."
+        },
+        "group_by": {
+          "description": "model splits each metric per AI Gateway model, named in each value's model field. Every metric must then be ai_gateway_*; HTTP 400 where per-model grouping is not enabled.",
+          "type": "string",
+          "enum": [
+            "model"
+          ]
         }
       },
       "required": [
@@ -4096,6 +4091,13 @@
             "type": "string"
           },
           "description": "Metric names from the tool description; any other returns HTTP 400."
+        },
+        "group_by": {
+          "description": "model splits each metric per AI Gateway model, named in each value's model field. Every metric must then be ai_gateway_*; HTTP 400 where per-model grouping is not enabled.",
+          "type": "string",
+          "enum": [
+            "model"
+          ]
         }
       },
       "required": [
@@ -4337,17 +4339,13 @@
                 ]
               },
               "restricted_actions": {
-                "anyOf": [
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object"
+                }
               },
               "recovery": {
                 "type": [
@@ -4549,17 +4547,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -4602,7 +4596,7 @@
   {
     "name": "create_branch",
     "title": "Create branch",
-    "description": "Creates a branch from its parent's current data, with a read-write compute unless no_compute, and waits until it is ready. Returns no connection string; use get_connection_string.",
+    "description": "Creates a branch from the parent's latest data by default. For recovery, pass either parent_lsn or parent_timestamp within the parent's restore window. Adds a read-write compute unless no_compute and waits for readiness. Returns no connection string; use get_connection_string.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4622,6 +4616,16 @@
           "description": "Parent branch id (br-...). Omit for the project's default branch.",
           "type": "string",
           "pattern": "^[a-z0-9-]{1,60}$"
+        },
+        "parent_lsn": {
+          "description": "Parent WAL position, e.g. 0/19FEBF0.",
+          "type": "string",
+          "pattern": "^[\\da-fA-F]{1,8}\\/[\\da-fA-F]{1,8}$"
+        },
+        "parent_timestamp": {
+          "description": "RFC 3339 time on the parent, e.g. 2026-01-02T03:04:05Z.",
+          "type": "string",
+          "format": "date-time"
         },
         "compute": {
           "type": "object",
@@ -4790,17 +4794,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5024,17 +5024,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5103,180 +5099,172 @@
       "type": "object",
       "properties": {
         "data": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "project_id": {
-                  "type": "string"
-                },
-                "parent_id": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "parent_lsn": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "parent_timestamp": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "name": {
-                  "type": "string"
-                },
-                "current_state": {
-                  "type": "string"
-                },
-                "pending_state": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "state_changed_at": {
-                  "type": "string"
-                },
-                "logical_size": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "creation_source": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": [
-                    "boolean",
-                    "null"
-                  ]
-                },
-                "default": {
-                  "type": "boolean"
-                },
-                "protected": {
-                  "type": "boolean"
-                },
-                "cpu_used_sec": {
-                  "type": "number"
-                },
-                "compute_time_seconds": {
-                  "type": "number"
-                },
-                "active_time_seconds": {
-                  "type": "number"
-                },
-                "written_data_bytes": {
-                  "type": "number"
-                },
-                "data_transfer_bytes": {
-                  "type": "number"
-                },
-                "created_at": {
-                  "type": "string"
-                },
-                "updated_at": {
-                  "type": "string"
-                },
-                "ttl_interval_seconds": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "expires_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "last_reset_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "created_by": {
-                  "type": [
-                    "object",
-                    "null"
-                  ]
-                },
-                "init_source": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "restore_status": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "restored_from": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "restored_as": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "restricted_actions": {
-                  "anyOf": [
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "recovery": {
-                  "type": [
-                    "object",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "project_id",
-                "name",
-                "current_state",
-                "state_changed_at",
-                "creation_source",
-                "default",
-                "protected",
-                "cpu_used_sec",
-                "compute_time_seconds",
-                "active_time_seconds",
-                "written_data_bytes",
-                "data_transfer_bytes",
-                "created_at",
-                "updated_at"
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "parent_id": {
+              "type": [
+                "string",
+                "null"
               ]
             },
-            {
-              "type": "null"
+            "parent_lsn": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent_timestamp": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "current_state": {
+              "type": "string"
+            },
+            "pending_state": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state_changed_at": {
+              "type": "string"
+            },
+            "logical_size": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "creation_source": {
+              "type": "string"
+            },
+            "primary": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "protected": {
+              "type": "boolean"
+            },
+            "cpu_used_sec": {
+              "type": "number"
+            },
+            "compute_time_seconds": {
+              "type": "number"
+            },
+            "active_time_seconds": {
+              "type": "number"
+            },
+            "written_data_bytes": {
+              "type": "number"
+            },
+            "data_transfer_bytes": {
+              "type": "number"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "ttl_interval_seconds": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "expires_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "last_reset_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created_by": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "init_source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "restore_status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "restored_from": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "restored_as": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "restricted_actions": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
+            },
+            "recovery": {
+              "type": [
+                "object",
+                "null"
+              ]
             }
+          },
+          "required": [
+            "id",
+            "project_id",
+            "name",
+            "current_state",
+            "state_changed_at",
+            "creation_source",
+            "default",
+            "protected",
+            "cpu_used_sec",
+            "compute_time_seconds",
+            "active_time_seconds",
+            "written_data_bytes",
+            "data_transfer_bytes",
+            "created_at",
+            "updated_at"
           ]
         }
       },
@@ -5447,17 +5435,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5658,17 +5642,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -5873,17 +5853,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -9095,17 +9071,13 @@
               ]
             },
             "restricted_actions": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             },
             "recovery": {
               "type": [
@@ -10253,17 +10225,13 @@
               ]
             },
             "resources": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             }
           },
           "required": [
@@ -10387,17 +10355,13 @@
               ]
             },
             "resources": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
             }
           },
           "required": [
@@ -11685,17 +11649,13 @@
               ]
             },
             "enabled_events": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "timeout_seconds": {
               "type": [
@@ -11829,24 +11789,13 @@
                   ]
                 },
                 "available_schemas": {
-                  "anyOf": [
-                    {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "observed_at": {
                   "type": [
@@ -11879,7 +11828,6 @@
                   ]
                 },
                 "enabled": {
-                  "type": "boolean",
                   "const": true
                 }
               },
@@ -11893,7 +11841,6 @@
               "type": "object",
               "properties": {
                 "enabled": {
-                  "type": "boolean",
                   "const": false
                 }
               },
@@ -11997,7 +11944,7 @@
             },
             "jwt_role_claim_key": {
               "type": "string",
-              "description": "JWT claim key to use for role extraction"
+              "description": "JSON path to the JWT claim that holds the database role: `$` followed by `.name`, `[\"key\"]` or `[n]` segments, such as `$.role` or `$.user.role`."
             },
             "jwt_cache_max_lifetime": {
               "type": "integer",
@@ -12105,7 +12052,7 @@
         },
         "jwt_role_claim_key": {
           "type": "string",
-          "description": "JWT claim key to use for role extraction"
+          "description": "JSON path to the JWT claim that holds the database role: `$` followed by `.name`, `[\"key\"]` or `[n]` segments, such as `$.role` or `$.user.role`."
         },
         "jwt_cache_max_lifetime": {
           "type": "integer",
@@ -12204,7 +12151,7 @@
   {
     "name": "query_logs",
     "title": "Query branch logs",
-    "description": "Returns a branch's log records. Filters combine with AND; pass logql or structured filters, not both. Pass since or start_time, not both; window: default last hour, max seven days. Private beta: a branch without logs 404s telemetry_not_enabled. neon_auth records include end users' IPs, user agents, and user IDs; don't echo them unasked. Stream labels: query_loki_logs. Returns every page. Pass limit to cap how many.",
+    "description": "Queries a branch's structured logs with filters (AND) or raw LogQL (not both; one selector, no parsers or aggregations). Use severity_text instead of unsupported minimum_severity. Native Loki streams: query_loki_logs. Private beta: 404 telemetry_not_enabled when off. Don't echo neon_auth user IPs, user agents, or IDs unasked. Returns every page. Pass limit to cap how many.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12220,15 +12167,15 @@
           "description": "A br-... id, not a name."
         },
         "since": {
+          "description": "Lookback ending at end_time or now; default 1h, max 7d; exclusive with start_time.",
           "type": "string",
-          "pattern": "^[0-9]{1,6}(ms|s|m|h|d)$",
-          "description": "A length of time as a count and a unit, for example `30m`, `6h`, or `7d`."
+          "pattern": "^[0-9]{1,6}(ms|s|m|h|d)$"
         },
         "start_time": {
+          "description": "Inclusive start; end_time defaults to now; max 7d; exclusive with since.",
           "type": "string",
           "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-          "description": "Inclusive beginning of the query window."
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         },
         "end_time": {
           "type": "string",
@@ -12237,10 +12184,10 @@
           "description": "Exclusive end of the query window."
         },
         "limit": {
+          "description": "Caps total records across pages; also sets each page's API limit.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000,
-          "description": "Maximum number of log records to return per page."
+          "maximum": 1000
         },
         "sort_order": {
           "type": "string",
@@ -12251,7 +12198,7 @@
           "description": "Order matching records by timestamp."
         },
         "source": {
-          "description": "Only this service's records; neon_auth and ai_gateway 404 telemetry_not_enabled when their logs are off.",
+          "description": "Service records only; neon_auth/ai_gateway 404 telemetry_not_enabled if disabled.",
           "type": "string",
           "enum": [
             "function",
@@ -12272,6 +12219,7 @@
           "description": "Match the OpenTelemetry instrumentation scope name exactly."
         },
         "minimum_severity": {
+          "description": "Unsupported by the API; use severity_text instead.",
           "type": "string",
           "enum": [
             "trace",
@@ -12280,8 +12228,7 @@
             "warn",
             "error",
             "fatal"
-          ],
-          "description": "An OpenTelemetry severity level."
+          ]
         },
         "severity_text": {
           "type": "string",
@@ -12299,9 +12246,9 @@
           "description": "Match records associated with this OpenTelemetry trace ID."
         },
         "logql": {
+          "description": "Raw LogQL expression; exclusive with structured filters.",
           "type": "string",
-          "minLength": 1,
-          "description": "Escape hatch for selections the structured filters cannot express: a raw LogQL expression, evaluated against this branch's log stream."
+          "minLength": 1
         }
       },
       "required": [
@@ -12399,7 +12346,7 @@
   {
     "name": "list_log_fields",
     "title": "List branch log fields",
-    "description": "Lists the low-cardinality log fields seen on a branch, for list_log_field_values.",
+    "description": "Lists advertised low-cardinality log stream labels for a branch, for list_log_field_values. Other attributes may still be queryable via logql in query_logs.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12446,7 +12393,7 @@
   {
     "name": "list_log_field_values",
     "title": "List branch log field values",
-    "description": "Lists the distinct values of one log field; a field the branch never emitted returns unknown_field. Pass since or start_time, not both; default last six hours, max seven days.",
+    "description": "Lists observed values for an advertised label from list_log_fields (unadvertised names return unknown_field). Check is_truncated; results may be incomplete.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12464,18 +12411,18 @@
         "field_name": {
           "type": "string",
           "minLength": 1,
-          "description": "A field name from list_log_fields."
+          "description": "A low-cardinality label from list_log_fields."
         },
         "since": {
+          "description": "Lookback ending at end_time or now; default 6h, max 7d; exclusive with start_time.",
           "type": "string",
-          "pattern": "^[0-9]{1,6}(ms|s|m|h|d)$",
-          "description": "Length of the lookup window, ending at `end_time` or at the current time when `end_time` is omitted."
+          "pattern": "^[0-9]{1,6}(ms|s|m|h|d)$"
         },
         "start_time": {
+          "description": "Inclusive start; end_time defaults to now; max 7d; exclusive with since.",
           "type": "string",
           "format": "date-time",
-          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-          "description": "Inclusive beginning of the lookup window."
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         },
         "end_time": {
           "type": "string",
@@ -12484,7 +12431,7 @@
           "description": "Exclusive end of the lookup window."
         },
         "source": {
-          "description": "Only this service's records; neon_auth and ai_gateway 404 telemetry_not_enabled when their logs are off.",
+          "description": "Service records only; neon_auth/ai_gateway 404 telemetry_not_enabled if disabled.",
           "type": "string",
           "enum": [
             "function",
@@ -12545,7 +12492,7 @@
   {
     "name": "query_loki_logs",
     "title": "Query branch logs (Loki)",
-    "description": "Runs a LogQL range query on a branch's logs and returns Loki's response: data.result groups lines by stream label as [nanosecond timestamp, line]. query_logs has structured filters; list_log_fields and list_log_field_values list labels. No cursor: limit lines, or the silent 10,000 cap, may mean more exist; narrow the window.",
+    "description": "Runs a native LogQL range query against a branch's Loki endpoint and returns raw stream entries. No cursor: a result with limit lines or warnings may be incomplete; narrow the window. Use query_logs for structured records; list_log_fields and list_log_field_values for labels.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12563,7 +12510,7 @@
         "query": {
           "type": "string",
           "minLength": 1,
-          "description": "LogQL stream selector with optional line filters, e.g. {entity_type=\"function\"} |= \"error\". The source label is entity_type. No parsers, formatting stages, or metric queries."
+          "description": "One log-stream selector with line or string-metadata filters; no metric or volume queries (e.g. count_over_time). Use entity_type, not source, e.g. {entity_type=\"function\"} |= \"error\"."
         },
         "since": {
           "type": "string",
@@ -12610,22 +12557,18 @@
               "type": "string"
             },
             "data": {
-              "description": "Log streams: each has its labels and `[timestamp_ns, line]` pairs.",
+              "description": "Log-query streams have labels and `[timestamp_ns, line]` pairs.",
               "type": "object"
             },
             "warnings": {
-              "description": "Loki query warnings.",
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "description": "Loki warnings, including row caps.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -13058,18 +13001,19 @@
           "description": "Base64 ZIP of the function source; required for the first deployment."
         },
         "runtime": {
-          "description": "The Node.js runtime for the deployment.",
           "type": "string",
           "enum": [
-            "nodejs24"
-          ]
+            "nodejs24",
+            "python314"
+          ],
+          "description": "The function's runtime."
         },
         "environment": {
           "description": "JSON map of write-only secret variables; an empty value deletes one.",
           "type": "string"
         },
         "config": {
-          "description": "JSON map of config variables, readable through the API, so never secrets. A current secret's name 409s.",
+          "description": "JSON map of readable config variables (never secrets); an empty value deletes one. A current secret's name 409s: delete it first, then set in a later deploy.",
           "type": "string"
         }
       },
@@ -13102,30 +13046,22 @@
               "type": "string"
             },
             "environment": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "secrets": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             },
             "config": {
               "type": [
@@ -15267,17 +15203,13 @@
               ]
             },
             "allowed_origins": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
