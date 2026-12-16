@@ -11,6 +11,10 @@ import { logger } from '../utils/logger';
 import { captureException } from '@sentry/node';
 import { agentSentryTags } from '../sentry/utils';
 import type { IdentifiedClient } from '../utils/client-application';
+import {
+  apiClientErrorResponse,
+  postgresBillingErrorAction,
+} from './billing-error-actions';
 
 export class InvalidArgumentError extends Schema.TaggedError<
   InvalidArgumentError,
@@ -164,6 +168,12 @@ function errorText(error: unknown): string {
         lines.push(`${label}: ${value}`);
       }
     }
+
+    const action = postgresBillingErrorAction(error);
+
+    if (action !== undefined) {
+      lines.push(action);
+    }
   }
 
   if (error instanceof NeonApiError) {
@@ -207,29 +217,6 @@ function apiErrorReason(body: unknown): string | undefined {
   return typeof body.reason === 'string' ? body.reason : undefined;
 }
 
-const apiClientErrorResponse = (error: NeonApiError) => {
-  const reason = apiErrorReason(error.body);
-  const statusLine = `[HTTP ${error.status}] ${error.message}${reason ? ` (reason: ${reason})` : ''}`;
-  return {
-    isError: true,
-    content: [
-      {
-        type: 'text' as const,
-        text: error.message,
-      },
-      {
-        type: 'text' as const,
-        text: [
-          statusLine,
-          requestIdLine(neonApiErrorDetails(error).neonApiRequestId),
-        ]
-          .filter((line) => line !== undefined)
-          .join('\n'),
-      },
-    ],
-  };
-};
-
 /**
  * Whether an error a package tool or a step threw is the server's failure
  * rather than a mistake in the call (bad input, a statement Postgres rejected,
@@ -271,7 +258,7 @@ export function handleToolError(
   }
 
   if (error instanceof NeonApiError && error.status < 500) {
-    return apiClientErrorResponse(error);
+    return apiClientErrorResponse(error, apiErrorReason(error.body));
   }
 
   const apiDetails =
