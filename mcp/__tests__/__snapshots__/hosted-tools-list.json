@@ -1096,7 +1096,7 @@
   {
     "name": "list_slow_queries",
     "title": "List Slow Queries",
-    "description": "Lists queries from pg_stat_statements, slowest mean execution time first, leaving out Neon's own setup and session-reset statements. For sizes, indexes, locks, cache, bloat, or replication, use inspect_database.",
+    "description": "Lists one database's queries from pg_stat_statements, slowest mean execution time first, leaving out Neon's own setup and session-reset statements. For sizes, indexes, locks, cache, bloat, or replication, use inspect_database.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
