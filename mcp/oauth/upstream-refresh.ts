@@ -119,7 +119,7 @@ const logUpstreamFailure = (input: {
       // Critical for diagnosing the `invalid_request` cliff_upstream
       // sub-bucket (~50% of all cliffs as of 2026-05-12) where Hydra
       // rejects the call without us being able to tell why from the
-      // response alone. See ai-notes/cliff-upstream-investigation.md.
+      // response alone.
       // Never contains the refresh_token or client_secret values — only
       // a length + 6-char prefix fingerprint for the RT.
       upstreamRequest: input.upstreamRequest,

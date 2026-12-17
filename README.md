@@ -6,8 +6,6 @@
 
 # Neon MCP Server
 
-Organization spending limits: use `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` with `org_id`. Set takes positive integer `spending_limit_cents` in USD cents. For new limits, omitted `spending_limit_enabled` defaults suspension on when rollout is available; for existing limits, omission preserves the saved setting, including notifications-only limits. Explicit `false` creates notifications only. Saves succeed before current-invoice usage is available. Enabled limits awaiting their first observation preserve the amount and suspension choice with null usage and observation time and pending limit and enforcement status. Existing unexpired blocks stay reached while usage is unknown; safe increases and disables retain their recovery behavior. Disable atomically retains the current amount and email notifications. Delete removes the amount, email notifications, and suspension. Organization Admin permission is required for writes. Detection can lag by 1-2 hours and storage charges continue. Saves acknowledge configuration asynchronously; missing status is unavailable, and applied status does not confirm all workloads stopped or resumed. See [billing semantics and release prerequisites](ai-notes/organization-spending-limits.md).
-
 [![Install MCP Server in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en-US/install-mcp?name=Neon&config=eyJ1cmwiOiJodHRwczovL21jcC5uZW9uLnRlY2gvbWNwP2NhdGVnb3J5PXByb2plY3RzJmNhdGVnb3J5PWJyYW5jaGVzJmNhdGVnb3J5PWVuZHBvaW50cyZjYXRlZ29yeT1xdWVyeWluZyZjYXRlZ29yeT1zY2hlbWEifQ%3D%3D)
 [![Add to Kiro](https://kiro.dev/images/add-to-kiro.svg)](https://kiro.dev/launch/powers/add?name=neon)
 
@@ -384,6 +382,11 @@ Notes:
 - **`create_project`**: Creates a Neon project and waits for the default compute. Does not return a connection string. Arguments are `{ "name": "…", "org_id": "…", "region_id": "…" }`. Call `get_connection_string` after it succeeds.
 - **`delete_project`**: Deletes an existing Neon project. Arguments are `{ "project_id": "…" }`.
 - **`list_organizations`**: Lists all organizations that the current user has access to. Optionally filter by organization name or ID using the search parameter.
+- **`get_organization_spending_limit`**: Returns an organization's monthly spending limit, observed current-invoice usage, and enforcement status (`{ "org_id": "…" }`). Usage detection lags by 1-2 hours.
+- **`set_organization_spending_limit`**: Sets the limit in USD cents (`{ "org_id": "…", "spending_limit_cents": 10000 }` is $100). `spending_limit_enabled: false` sends email notifications only; `true` also suspends eligible services when usage reaches the limit. Omitting it keeps an existing limit's setting. Storage charges continue during suspension.
+- **`disable_organization_spending_limit`**: Turns suspension off and keeps the amount and notification emails.
+- **`delete_organization_spending_limit`**: Removes the amount, notification emails, and suspension.
+- The four spending limit tools need access to all projects; writes need Organization Admin permission, and read-only connections get only `get_organization_spending_limit`.
 
 **Branch Management:**
 
