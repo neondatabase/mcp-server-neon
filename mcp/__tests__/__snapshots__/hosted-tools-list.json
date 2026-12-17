@@ -12492,7 +12492,7 @@
   {
     "name": "query_loki_logs",
     "title": "Query branch logs (Loki)",
-    "description": "Runs a native LogQL range query against a branch's Loki endpoint and returns raw stream entries. No cursor: a result with limit lines or warnings may be incomplete; narrow the window. Use query_logs for structured records; list_log_fields and list_log_field_values for labels.",
+    "description": "Runs a native LogQL range query against a branch's Loki endpoint and returns streams or a count matrix. No cursor: a result with limit lines or warnings may be incomplete; narrow the window. Use query_logs for structured records; list_log_fields and list_log_field_values for labels.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12510,7 +12510,7 @@
         "query": {
           "type": "string",
           "minLength": 1,
-          "description": "One log-stream selector with line or string-metadata filters; no metric or volume queries (e.g. count_over_time). Use entity_type, not source, e.g. {entity_type=\"function\"} |= \"error\"."
+          "description": "Stream selector with line or string-metadata filters, e.g. {entity_type=\"function\"} |= \"error\", or sum by (stream labels) (count_over_time(query[1m])). Use entity_type, not source."
         },
         "since": {
           "type": "string",
@@ -12557,7 +12557,7 @@
               "type": "string"
             },
             "data": {
-              "description": "Log-query streams have labels and `[timestamp_ns, line]` pairs.",
+              "description": "`streams` of `[ns, line]` or a matrix of `[seconds, count]`; don't sum points.",
               "type": "object"
             },
             "warnings": {

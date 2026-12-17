@@ -455,7 +455,7 @@ Notes:
 **Observability** (`?category=observability`): these tools require the Neon Platform Beta and are currently only available for projects in `aws-us-east-1`, `aws-us-east-2`, `aws-eu-central-1`, and `aws-ap-southeast-1`. A branch without logs access returns HTTP 404 with reason `telemetry_not_enabled`.
 
 - **`query_logs`**: Queries OpenTelemetry logs for a branch. POST in the Management API; treated as read-only by this server.
-- **`query_loki_logs`**: Runs a LogQL range query on the branch's Loki-compatible read API and returns Loki's response: lines grouped by stream labels, with nanosecond timestamps.
+- **`query_loki_logs`**: Runs a LogQL range query on the branch's Loki-compatible read API and returns Loki's response: lines grouped by stream labels, with nanosecond timestamps, or for `sum by (<stream labels>) (count_over_time(...))` a `matrix` of `[seconds, count]` points.
 - **`list_log_fields`**: Lists the log fields you can enumerate values for on a branch.
 - **`list_log_field_values`**: Lists the distinct values of a log field within a branch and time window.
 
