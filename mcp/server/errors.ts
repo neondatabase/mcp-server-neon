@@ -11,10 +11,8 @@ import { logger } from '../utils/logger';
 import { captureException } from '@sentry/node';
 import { agentSentryTags } from '../sentry/utils';
 import type { IdentifiedClient } from '../utils/client-application';
-import {
-  apiClientErrorResponse,
-  postgresBillingErrorAction,
-} from './billing-error-actions';
+import { postgresBillingErrorAction } from './billing-error-actions';
+import { apiClientErrorResponse } from './api-client-error-response';
 
 export class InvalidArgumentError extends Schema.TaggedError<
   InvalidArgumentError,

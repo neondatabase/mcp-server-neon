@@ -36,17 +36,29 @@ export const spendingLimitToolResult = (
     mode = setting ? 'enabled' : 'disabled (email notifications only)';
   }
 
-  const text = [
-    `Monthly notification threshold: ${value.spending_limit_cents === null ? 'not configured' : usd(value.spending_limit_cents)}`,
-    `Suspension opt-in: ${mode}`,
-    `Observed current-invoice usage: ${usd(value.current_usage_cents)}`,
-    `Usage observed at: ${value.usage_observed_at ?? 'unavailable'}`,
-    `Current invoice period: ${value.invoice_period_id ?? 'unavailable'}`,
-    `Spending limit status: ${value.status ?? 'unavailable'}`,
-    `Enforcement acknowledgement: ${value.enforcement_status ?? 'unavailable'}`,
-    `Monitoring delay: ${value.monitoring_delay ?? 'unavailable (normally 1-2 hours)'}`,
-    value.notice,
-  ];
+  const unconfigured =
+    value.spending_limit_cents === null &&
+    Object.entries(value).every(
+      ([key, field]) =>
+        key === 'spending_limit_cents' ||
+        key === 'notice' ||
+        field === null ||
+        field === undefined,
+    );
+
+  const text = unconfigured
+    ? ['No spending limit configured.', value.notice]
+    : [
+        `Monthly spending limit: ${value.spending_limit_cents === null ? 'not configured' : usd(value.spending_limit_cents)}`,
+        `Suspension opt-in: ${mode}`,
+        `Observed current-invoice usage: ${usd(value.current_usage_cents)}`,
+        `Usage observed at: ${value.usage_observed_at ?? 'unavailable'}`,
+        `Current invoice period: ${value.invoice_period_id ?? 'unavailable'}`,
+        `Spending limit status: ${value.status ?? 'unavailable'}`,
+        `Enforcement acknowledgement: ${value.enforcement_status ?? 'unavailable'}`,
+        `Monitoring delay: ${value.monitoring_delay ?? 'unavailable (normally 1-2 hours)'}`,
+        value.notice,
+      ];
 
   if (
     value.warning !== null &&
@@ -56,10 +68,5 @@ export const spendingLimitToolResult = (
     text.push(`Warning: ${value.warning}`);
   }
 
-  return {
-    content: [
-      { type: 'text', text: text.join('\n') },
-      { type: 'text', text: JSON.stringify(value, null, 2) },
-    ],
-  };
+  return { content: [{ type: 'text', text: text.join('\n') }] };
 };

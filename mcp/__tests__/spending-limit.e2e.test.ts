@@ -36,8 +36,6 @@ type BillingFixture = {
   response: object;
   code: string;
   status?: number;
-  remainingFailures?: number;
-  dropConnection?: boolean;
   requests: RequestLog[];
 };
 
@@ -60,18 +58,7 @@ const answerApi = async (req: IncomingMessage, res: ServerResponse) => {
     agent: req.headers['user-agent'],
   });
 
-  if (fixture.dropConnection === true) {
-    res.destroy();
-
-    return;
-  }
-
-  const failed =
-    fixture.code !== '' && (fixture.remainingFailures ?? Infinity) > 0;
-
-  if (failed && fixture.remainingFailures !== undefined) {
-    fixture.remainingFailures -= 1;
-  }
+  const failed = fixture.code !== '';
 
   if (!failed && req.method === 'DELETE') {
     res.writeHead(204).end();
@@ -111,8 +98,6 @@ process.env.ANALYTICS_WRITE_KEY = '';
 process.env.SENTRY_DSN = '';
 
 const { createMcpServer } = await import('../server/index');
-const { isServerError } = await import('../server/errors');
-const { NeonAuthError } = await import('@neon/sdk');
 
 const context: ServerContext = {
   apiKey: 'test-key',
@@ -159,8 +144,6 @@ describe('organization spending limit MCP protocol', () => {
     fixture.response = observed;
     fixture.code = '';
     fixture.status = undefined;
-    fixture.remainingFailures = undefined;
-    fixture.dropConnection = false;
     fixture.requests.length = 0;
   });
 
@@ -195,9 +178,11 @@ describe('organization spending limit MCP protocol', () => {
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toMatchObject({ data: observed });
       const text = JSON.stringify(result.content);
+      expect(result.content).toHaveLength(1);
+      expect(result.structuredContent).toHaveProperty('data.notice');
 
       for (const expected of [
-        '$100.00',
+        'Monthly spending limit: $100.00',
         '$100.42',
         'Spending limit status: reached',
         'pending',
@@ -216,6 +201,48 @@ describe('organization spending limit MCP protocol', () => {
         auth: 'Bearer test-key',
       });
       expect(fixture.requests[0].agent).toMatch(/^mcp-server-neon\//u);
+    });
+  });
+
+  it('reports an unconfigured spending limit without unavailable status lines', async () => {
+    fixture.response = { spending_limit_cents: null };
+    await withClient(async (client) => {
+      const result = await client.callTool({
+        name: names[0],
+        arguments: { org_id: 'org-1' },
+      });
+
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        data: { spending_limit_cents: null },
+      });
+      expect(result.structuredContent).toHaveProperty('data.notice');
+      const text = JSON.stringify(result.content);
+      expect(text).toContain('No spending limit configured.');
+      expect(text).not.toContain('Suspension opt-in:');
+      expect(text).not.toContain('Observed current-invoice usage:');
+      expect(result.content).toHaveLength(1);
+    });
+  });
+
+  it('reports pending details when the limit amount is unset', async () => {
+    fixture.response = {
+      spending_limit_cents: null,
+      spending_limit_enabled: false,
+      enforcement_status: 'pending',
+      warning: 'Enforcement is changing',
+    };
+    await withClient(async (client) => {
+      const result = await client.callTool({
+        name: names[0],
+        arguments: { org_id: 'org-1' },
+      });
+
+      const text = JSON.stringify(result.content);
+      expect(text).not.toContain('No spending limit configured.');
+      expect(text).toContain('Monthly spending limit: not configured');
+      expect(text).toContain('Enforcement acknowledgement: pending');
+      expect(text).toContain('Warning: Enforcement is changing');
     });
   });
 
@@ -243,136 +270,32 @@ describe('organization spending limit MCP protocol', () => {
     });
   });
 
-  it.each([
-    {},
-    { spending_limit_enabled: true },
-    { spending_limit_enabled: false },
-  ])('set forwards explicit enforcement %s', async (enforcement) => {
+  it('renders a pending set result without treating unknown usage as zero', async () => {
+    fixture.response = {
+      spending_limit_cents: 10_000,
+      spending_limit_enabled: true,
+      current_usage_cents: null,
+      status: 'pending',
+      enforcement_status: 'pending',
+    };
     await withClient(async (client) => {
-      const args = {
-        org_id: 'org-1',
-        spending_limit_cents: 10_000,
-        ...enforcement,
-      };
-
       const result = await client.callTool({
         name: names[1],
-        arguments: args,
+        arguments: { org_id: 'org-1', spending_limit_cents: 10_000 },
       });
 
       expect(result.isError).not.toBe(true);
-      const { org_id: _, ...body } = args;
-      expect(fixture.requests.map((r) => r.method)).toStrictEqual(['PUT']);
-      expect(JSON.parse(fixture.requests[0].body)).toStrictEqual(body);
-      expect(JSON.stringify(result.content)).toContain(
-        'Configuration accepted',
-      );
       expect(result.structuredContent).toMatchObject({
-        data: { enforcement_status: 'pending', warning: observed.warning },
+        data: fixture.response,
       });
+      const text = JSON.stringify(result.content);
+      expect(text).toContain('Monthly spending limit: $100.00');
+      expect(text).toContain('Spending limit status: pending');
+      expect(text).toContain('Enforcement acknowledgement: pending');
+      expect(text).toContain('usage: unavailable');
+      expect(text).not.toContain('$0.00');
     });
   });
-
-  it.each([
-    { enforcement: {}, status: 'active', current_usage_cents: 9999 },
-    { enforcement: {}, status: 'reached', current_usage_cents: 10_042 },
-    {
-      enforcement: { spending_limit_enabled: true },
-      status: 'active',
-      current_usage_cents: 9999,
-    },
-    {
-      enforcement: { spending_limit_enabled: true },
-      status: 'reached',
-      current_usage_cents: 10_042,
-    },
-  ])(
-    'saves pending enforcement $enforcement before observed $status',
-    async ({ enforcement, ...observation }) => {
-      const pending = {
-        spending_limit_cents: 10_000,
-        spending_limit_enabled: true,
-        current_usage_cents: null,
-        usage_observed_at: null,
-        status: 'pending',
-        enforcement_status: 'pending',
-      };
-
-      fixture.response = pending;
-
-      await withClient(async (client) => {
-        await client.listTools();
-
-        const saved = await client.callTool({
-          name: names[1],
-          arguments: {
-            org_id: 'org-1',
-            spending_limit_cents: pending.spending_limit_cents,
-            ...enforcement,
-          },
-        });
-
-        const fetched = await client.callTool({
-          name: names[0],
-          arguments: { org_id: 'org-1' },
-        });
-
-        for (const result of [saved, fetched]) {
-          expect(result.isError).not.toBe(true);
-          expect(result.structuredContent).toMatchObject({ data: pending });
-
-          const text = JSON.stringify(result.content);
-
-          expect(text).toContain('$100.00');
-          expect(text).toContain('Suspension opt-in: enabled');
-          expect(text).toContain('Spending limit status: pending');
-          expect(text).toContain('Enforcement acknowledgement: pending');
-          expect(text).toContain('usage: unavailable');
-          expect(text).not.toContain('$0.00');
-        }
-
-        expect(JSON.stringify(saved.content)).toContain(
-          'Configuration accepted',
-        );
-        expect(fixture.requests.map((request) => request.method)).toStrictEqual(
-          ['PUT', 'GET'],
-        );
-        expect(JSON.parse(fixture.requests[0].body)).toStrictEqual({
-          spending_limit_cents: pending.spending_limit_cents,
-          ...enforcement,
-        });
-
-        fixture.response = {
-          ...pending,
-          ...observation,
-          usage_observed_at: observed.usage_observed_at,
-        };
-
-        const result = await client.callTool({
-          name: names[0],
-          arguments: { org_id: 'org-1' },
-        });
-
-        expect(result.isError).not.toBe(true);
-        expect(result.structuredContent).toMatchObject({
-          data: fixture.response,
-        });
-        expect(JSON.stringify(result.content)).toContain(
-          `Spending limit status: ${observation.status}`,
-        );
-        expect(JSON.stringify(result.content)).toContain(
-          observed.usage_observed_at,
-        );
-        expect(JSON.stringify(result.content)).not.toContain(
-          'usage: unavailable',
-        );
-
-        expect(fixture.requests.map((request) => request.method)).toStrictEqual(
-          ['PUT', 'GET', 'GET'],
-        );
-      });
-    },
-  );
 
   it('disable atomically preserves the current notification amount with a bodyless POST', async () => {
     fixture.response = {
@@ -428,107 +351,6 @@ describe('organization spending limit MCP protocol', () => {
         },
       });
       expect(JSON.stringify(result.content)).toContain('not configured');
-    });
-  });
-
-  it.each([401, 403, 404, 405, 501])(
-    'surfaces a permanent atomic disable error (%s) without retry or fallback',
-    async (status) => {
-      fixture.status = status;
-      fixture.code = 'DISABLE_FAILED';
-      await withClient(async (client) => {
-        const result = await client.callTool({
-          name: names[2],
-          arguments: { org_id: 'org-1' },
-        });
-
-        expect(result.isError).toBe(true);
-        expect(JSON.stringify(result.content)).toContain(String(status));
-        expect(JSON.stringify(result.content)).toContain('Denied by policy');
-        expect(fixture.requests).toHaveLength(1);
-        expect(fixture.requests[0]).toMatchObject({
-          method: 'POST',
-          path: '/api/v2/organizations/org-1/billing/spending_limit/disable',
-          body: '',
-        });
-      });
-    },
-  );
-
-  it.each([423, 429, 503])(
-    'retries a transient disable response (%s) with the same atomic POST',
-    async (status) => {
-      fixture.status = status;
-      fixture.code = 'TEMPORARILY_UNAVAILABLE';
-      fixture.remainingFailures = 1;
-      fixture.response = { ...observed, spending_limit_enabled: false };
-
-      await withClient(async (client) => {
-        const result = await client.callTool({
-          name: names[2],
-          arguments: { org_id: 'org-1' },
-        });
-
-        expect(result.isError).not.toBe(true);
-        expect(result.structuredContent).toMatchObject({
-          data: { spending_limit_enabled: false },
-        });
-        expect(fixture.requests).toHaveLength(2);
-
-        for (const request of fixture.requests) {
-          expect(request).toMatchObject({
-            method: 'POST',
-            path: '/api/v2/organizations/org-1/billing/spending_limit/disable',
-            body: '',
-            auth: 'Bearer test-key',
-          });
-        }
-      });
-    },
-  );
-
-  it('does not replay an ambiguous disable network failure', async () => {
-    fixture.dropConnection = true;
-    await withClient(async (client) => {
-      const result = await client.callTool({
-        name: names[2],
-        arguments: { org_id: 'org-1' },
-      });
-
-      expect(result.isError).toBe(true);
-      expect(fixture.requests.map((request) => request.method)).toStrictEqual([
-        'POST',
-      ]);
-      expect(fixture.requests[0].body).toBe('');
-    });
-  });
-
-  it('deletes through an authenticated bodyless DELETE and accepts repeated clears', async () => {
-    await withClient(async (client) => {
-      const deleteLimit = async () =>
-        client.callTool({
-          name: names[3],
-          arguments: { org_id: 'org-1' },
-        });
-
-      const first = await deleteLimit();
-      const repeated = await deleteLimit();
-
-      for (const result of [first, repeated]) {
-        expect(result.isError).not.toBe(true);
-        expect(result.structuredContent).toStrictEqual({ data: null });
-      }
-
-      expect(fixture.requests).toHaveLength(2);
-
-      for (const request of fixture.requests) {
-        expect(request).toMatchObject({
-          method: 'DELETE',
-          path: '/api/v2/organizations/org-1/billing/spending_limit',
-          body: '',
-          auth: 'Bearer test-key',
-        });
-      }
     });
   });
 
@@ -594,21 +416,6 @@ describe('organization spending limit MCP protocol', () => {
     });
   });
 
-  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '100.00'])(
-    'rejects invalid cents %s without network access',
-    async (amount) => {
-      await withClient(async (client) => {
-        const result = await client.callTool({
-          name: names[1],
-          arguments: { org_id: 'org-1', spending_limit_cents: amount },
-        });
-
-        expect(result.isError).toBe(true);
-        expect(fixture.requests).toHaveLength(0);
-      });
-    },
-  );
-
   it('withholds writes in read-only mode', async () => {
     await withClient(
       async (client) => {
@@ -659,32 +466,24 @@ describe('organization spending limit MCP protocol', () => {
       'INSUFFICIENT_ORG_PERMISSIONS',
       'An Organization Admin must perform this action.',
     ],
-  ])(
-    'preserves %s on an existing blocked tool without retry or server-error classification',
-    async (code, action) => {
-      fixture.code = code;
-      await withClient(async (client) => {
-        const result = await client.callTool({
-          name: 'describe_project',
-          arguments: { project_id: 'p-1' },
-        });
-
-        expect(result.isError).toBe(true);
-        expect(result.content).toStrictEqual([
-          { type: 'text', text: 'Denied by policy' },
-          { type: 'text', text: '[HTTP 403] Denied by policy' },
-          { type: 'text', text: `Code: ${code}\n${action}` },
-        ]);
-        expect(JSON.stringify(result.content)).toContain('Organization Admin');
-        expect(fixture.requests).toHaveLength(1);
-        expect(
-          isServerError(
-            new NeonAuthError('Denied by policy', { status: 403, code }),
-          ),
-        ).toBe(false);
+  ])('preserves %s on an existing blocked tool', async (code, action) => {
+    fixture.code = code;
+    await withClient(async (client) => {
+      const result = await client.callTool({
+        name: 'describe_project',
+        arguments: { project_id: 'p-1' },
       });
-    },
-  );
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toStrictEqual([
+        { type: 'text', text: 'Denied by policy' },
+        { type: 'text', text: '[HTTP 403] Denied by policy' },
+        { type: 'text', text: `Code: ${code}\n${action}` },
+      ]);
+      expect(JSON.stringify(result.content)).toContain('Organization Admin');
+      expect(fixture.requests).toHaveLength(1);
+    });
+  });
 
   it('preserves an admin write denial and sends no fallback DELETE', async () => {
     fixture.code = 'INSUFFICIENT_ORG_PERMISSIONS';

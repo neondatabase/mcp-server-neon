@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+New `projects` tools: `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` manage an organization's spending limit. Read-only connections expose only get; project-scoped connections hide all four. Writes require Organization Admin permissions. Requires `@neon/tools` 3.3.0.
+
 `query_loki_logs` describes `sum by (<stream labels>) (count_over_time(...))` count queries and line filters in its `query` input, and its description and output schema name the `matrix` that count queries return. Requires `@neon/tools` 3.3.2.
 
 `list_slow_queries` returns only statements that ran in the selected database. Before, it ranked statements from every database on the compute, so another database's slow queries could appear in the result and push out the selected database's own. Requires `@neon/tools` 3.3.1.
