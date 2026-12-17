@@ -654,8 +654,7 @@ describe.concurrent('Token refresh flow', () => {
     });
 
     it('logs a sanitized upstream-request fingerprint on cliff_upstream', async () => {
-      // ai-notes/cliff-upstream-investigation.md: when Hydra answers
-      // invalid_request, the error log carries a summary of the request that
+      // When Hydra answers invalid_request, the error log carries a summary of the request that
       // was sent, so dashboards can split the bucket by request shape.
       const client = await registeredClient();
       const old = await seededPair({ client });

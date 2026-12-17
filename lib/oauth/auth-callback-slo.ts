@@ -3,7 +3,7 @@ import type { DownstreamAuthRequest } from '../../mcp/oauth/downstream-auth-requ
 
 /**
  * Auth-flow SLO outcome buckets emitted by /callback. Mirrors the refresh
- * SLO at /api/token (see ai-notes/refresh-slo.md). Bucket map:
+ * SLO at /api/token. Bucket map:
  *
  *  GOOD (numerator):
  *  - `success`                   200/302 successful exchange + redirect
@@ -44,9 +44,7 @@ import type { DownstreamAuthRequest } from '../../mcp/oauth/downstream-auth-requ
  *                                same connector). Bucketed separately from
  *                                `upstream_other_error` so the SLO isn't
  *                                punished for an upstream/integration issue
- *                                we can't fix unilaterally. Investigation
- *                                + evidence: ai-notes/3-day-slo-2026-05-21T14Z.md
- *                                §2 "Bad-event analysis".
+ *                                we can't fix unilaterally.
  *
  *  BAD (numerator):
  *  - `upstream_unmapped_error`   Hydra returned `?error=error` with
@@ -71,10 +69,6 @@ import type { DownstreamAuthRequest } from '../../mcp/oauth/downstream-auth-requ
  *  - `bad_request`               Bare GET to /callback without any of
  *                                code/state/error — direct navigation,
  *                                prefetch, browser history.
- *
- * Source-grounded justifications for the "correct_*" buckets live in
- * ai-notes/hydra-incident-2026-05-12T13-44Z.md §Update. See also
- * ai-notes/auth-callback-slo.md for the SLO definition + targets.
  */
 type AuthCallbackOutcome =
   | 'success'

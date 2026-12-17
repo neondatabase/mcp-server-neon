@@ -382,6 +382,11 @@ Notes:
 - **`create_project`**: Creates a Neon project and waits for the default compute. Does not return a connection string. Arguments are `{ "name": "…", "org_id": "…", "region_id": "…" }`. Call `get_connection_string` after it succeeds.
 - **`delete_project`**: Deletes an existing Neon project. Arguments are `{ "project_id": "…" }`.
 - **`list_organizations`**: Lists all organizations that the current user has access to. Optionally filter by organization name or ID using the search parameter.
+- **`get_organization_spending_limit`**: Returns an organization's monthly spending limit, observed current-invoice usage, and enforcement status (`{ "org_id": "…" }`). Usage detection lags by 1-2 hours.
+- **`set_organization_spending_limit`**: Sets the limit in USD cents (`{ "org_id": "…", "spending_limit_cents": 10000 }` is $100). `spending_limit_enabled: false` sends email notifications only; `true` also suspends eligible services when usage reaches the limit. Omitting it keeps an existing limit's setting and turns suspension on for a new limit where the organization supports it. Storage charges continue during suspension.
+- **`disable_organization_spending_limit`**: Turns suspension off and keeps the amount and notification emails.
+- **`delete_organization_spending_limit`**: Removes the amount, notification emails, and suspension.
+- The four spending limit tools need access to all projects; writes need Organization Admin permission, and read-only connections get only `get_organization_spending_limit`.
 
 **Branch Management:**
 

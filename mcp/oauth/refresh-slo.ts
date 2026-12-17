@@ -5,7 +5,7 @@ import type { ClientApplication } from '../utils/client-application';
 import type { RefreshReplay } from './refresh-result';
 
 /**
- * Outcome bucket for the refresh-token SLO. See ai-notes/refresh-slo.md.
+ * Outcome bucket for the refresh-token SLO.
  *
  * - `success`                    — 200 returned (fresh upstream rotation OR
  *                                  cached cross-instance hit). Counts good.

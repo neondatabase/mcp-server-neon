@@ -15,7 +15,6 @@ mcp/__tests__/__snapshots__/
 .claude/
 .cursor/
 .github/
-ai-notes/
 CHANGELOG.md
 LICENSE
 skills-lock.json
