@@ -15,12 +15,17 @@ import type { ServerState } from './authenticated-session';
 import { authenticatedToolCall } from './authenticated-tool-call';
 import { mcpHandler } from './mcp-request';
 import type { McpRequestHandler } from './mcp-request';
-import { registerTools } from './register-tools';
+import { registerHiddenToolCall, registerTools } from './register-tools';
+import type { HiddenToolCall } from './register-tools';
 import { createSdkErrorReporter } from './sdk-errors';
 
-/** The MCP server for one request from an authenticated caller. */
+/**
+ * The MCP server for one request from an authenticated caller. `hidden` is set
+ * when the request calls a tool the grant leaves out.
+ */
 export const createAuthenticatedMcpHandler = (
   authInfo: AuthenticatedAuthInfo,
+  hidden?: HiddenToolCall,
 ): McpRequestHandler => {
   const { grant, readOnly } = toolListContext(authInfo);
   const client = newClientIdentity();
@@ -46,6 +51,10 @@ export const createAuthenticatedMcpHandler = (
         getAvailableTools(grant, readOnly),
         authenticatedToolCall({ authInfo, client, state }),
       );
+
+      if (hidden !== undefined) {
+        registerHiddenToolCall(server, hidden);
+      }
     },
     capabilities: { tools: NO_LIST_CHANGED, resources: NO_LIST_CHANGED },
     instructions: formatAccessControlInstructions(grant, readOnly),

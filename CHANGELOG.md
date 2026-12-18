@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+Calling a tool that the connection's project scope, categories, or read-only mode leaves out of its tool list returns a tool error that names the restriction and how to reconnect without it, for example `list_projects is not available on this connection: the connection is scoped to project "<id>", and list_projects is not limited to one project. ...`. Before, the call failed with `MCP error -32602: Tool list_projects not found`, which clients that reuse one tool catalog across connections, such as published ChatGPT and Codex apps, hit on project-scoped connections. Unknown tool names still get `Tool <name> not found`.
+
 New `projects` tools: `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` manage an organization's spending limit. Read-only connections expose only get; project-scoped connections hide all four. Writes require Organization Admin permissions. Requires `@neon/tools` 3.3.0.
 
 `query_loki_logs` describes `sum by (<stream labels>) (count_over_time(...))` count queries and line filters in its `query` input, and its description and output schema name the `matrix` that count queries return. Requires `@neon/tools` 3.3.2.

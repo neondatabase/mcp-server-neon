@@ -1,8 +1,9 @@
 import type {
+  CallToolResult,
   McpServer,
   ServerContext as McpServerContext,
 } from '@modelcontextprotocol/server';
-import type { Effect } from 'effect';
+import { Effect } from 'effect';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { withToolSpan } from '../sentry/tool-span';
 import { inputContract } from '../tools/input-contract';
@@ -58,4 +59,42 @@ export const registerTools = (
       );
     });
   }
+};
+
+/** A `tools/call` for a tool the caller's grant leaves out of its tool list. */
+export type HiddenToolCall = {
+  readonly toolName: string;
+  readonly reason: string;
+  readonly clientId: string;
+};
+
+/**
+ * Answers `hidden` with its reason instead of the SDK's "Tool not found".
+ * Only the server for that one request registers the tool, so no tool list
+ * includes it.
+ */
+export const registerHiddenToolCall = (
+  server: McpServer,
+  hidden: HiddenToolCall,
+): void => {
+  server.registerTool(
+    hidden.toolName,
+    { description: hidden.reason },
+    async (ctx) =>
+      runToolCallback(
+        Effect.logWarning(
+          'Tool call refused: the connection grant hides the tool',
+        ).pipe(
+          Effect.annotateLogs({
+            toolName: hidden.toolName,
+            clientId: hidden.clientId,
+          }),
+          Effect.as<CallToolResult>({
+            content: [{ type: 'text', text: hidden.reason }],
+            isError: true,
+          }),
+        ),
+        toolCallSignal(ctx),
+      ),
+  );
 };
