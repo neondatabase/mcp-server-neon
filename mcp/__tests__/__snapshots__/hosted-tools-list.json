@@ -12527,7 +12527,7 @@
   {
     "name": "query_logs",
     "title": "Query branch logs",
-    "description": "Queries a branch's structured logs with filters (AND) or raw LogQL (not both; one selector, no parsers or aggregations). Use severity_text instead of unsupported minimum_severity. Native Loki streams: query_loki_logs. Private beta: 404 telemetry_not_enabled when off. Don't echo neon_auth user IPs, user agents, or IDs unasked. Returns every page. Pass limit to cap how many.",
+    "description": "Queries branch logs with filters (AND) or LogQL (one selector, no parsers or aggregations). For Loki streams use query_loki_logs. Private beta: 404 telemetry_not_enabled when off. Don't echo neon_auth user IPs, user agents, or IDs unasked. Returns every page. Pass limit to cap how many. Use filters or LogQL, not both. Use severity_text instead of unsupported minimum_severity.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12722,7 +12722,7 @@
   {
     "name": "list_log_fields",
     "title": "List branch log fields",
-    "description": "Lists advertised low-cardinality log stream labels for a branch, for list_log_field_values. Other attributes may still be queryable via logql in query_logs.",
+    "description": "Lists branch labels for list_log_field_values. LogQL in query_logs can match other attributes.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12769,7 +12769,7 @@
   {
     "name": "list_log_field_values",
     "title": "List branch log field values",
-    "description": "Lists observed values for an advertised label from list_log_fields (unadvertised names return unknown_field). Check is_truncated; results may be incomplete.",
+    "description": "Lists values for a label from list_log_fields. Other names return unknown_field. Check is_truncated.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12929,15 +12929,15 @@
           "type": "object",
           "properties": {
             "status": {
-              "description": "Loki's response status, `success`.",
+              "description": "Expected: success.",
               "type": "string"
             },
             "data": {
-              "description": "`streams` of `[ns, line]` or a matrix of `[seconds, count]`; don't sum points.",
+              "description": "Streams [ns, line] or matrix [seconds, count]. Don't sum points.",
               "type": "object"
             },
             "warnings": {
-              "description": "Loki warnings, including row caps.",
+              "description": "Includes row caps.",
               "type": [
                 "array",
                 "null"
@@ -13349,7 +13349,7 @@
   {
     "name": "deploy_function",
     "title": "Deploy code to a function",
-    "description": "Deploys a function from any of zip, environment, config, and runtime; omitted ones carry over from the last successful one, and the first needs zip. It can return while pending.",
+    "description": "Deploys a function with zip, environment, config, runtime or concurrency. Omitted fields inherit the last successful deployment. May return pending. Later deployments can omit zip; the first needs zip.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -13391,6 +13391,12 @@
         "config": {
           "description": "JSON map of readable config variables (never secrets); an empty value deletes one. A current secret's name 409s: delete it first, then set in a later deploy.",
           "type": "string"
+        },
+        "concurrency": {
+          "description": "Max WebSocket connections per instance, subject to project limits.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         }
       },
       "required": [
@@ -13414,6 +13420,12 @@
             },
             "memory_mib": {
               "type": "number"
+            },
+            "concurrency": {
+              "type": [
+                "number",
+                "null"
+              ]
             },
             "runtime": {
               "type": "string"

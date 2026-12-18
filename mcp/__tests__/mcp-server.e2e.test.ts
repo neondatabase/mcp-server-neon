@@ -298,23 +298,27 @@ describe('MCP server e2e tool calls', () => {
     });
   });
 
-  it('returns MCP tool error content for invalid slug', async () => {
-    await withConnectedClient(createTestContext(), async (client) => {
-      const result = await client.callTool({
-        name: 'get_doc',
-        arguments: { slug: 'https://evil.example/bad' },
-      });
-      const content = result.content as Array<{ type: string; text?: string }>;
+  it.each(['https://evil.example/bad', 'docs/connect/connection-pooling '])(
+    'rejects get_doc slug %j before fetching',
+    async (slug) => {
+      await withConnectedClient(createTestContext(), async (client) => {
+        const result = await client.callTool({
+          name: 'get_doc',
+          arguments: { slug },
+        });
 
-      expect(result.isError).toBe(true);
-      expect(content[0].type).toBe('text');
-      if (content[0].type === 'text') {
-        expect(content[0].text).toContain(
-          'Invalid doc slug: absolute URLs are not allowed',
+        expect(result.isError).toBe(true);
+        expect(result.content).toHaveProperty('0.type', 'text');
+        expect(result.content).toHaveProperty(
+          '0.text',
+          expect.stringContaining(
+            'NeonClientError: Invalid doc slug: pass the slug of a docs search hit',
+          ),
         );
-      }
-    });
-  });
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   // This server outlives the handshake, so `clientInfo` from `initialize` is
   // still the client identity when a tool is called later. Both events must

@@ -3,6 +3,7 @@ import { inspectZipBytes } from './zip-inspector';
 import type { ZipInspection } from './zip-inspector';
 
 export const DeployFunctionRequest = Schema.Struct({
+  concurrency: Schema.optional(Schema.Unknown),
   config: Schema.optional(Schema.Unknown),
   environment: Schema.optional(Schema.Unknown),
   runtime: Schema.optional(Schema.Unknown),
@@ -32,7 +33,13 @@ export type DeployFunctionSpanAttributes = {
   readonly 'neon.deploy.zip_bytes_bucket': DeployZipBytesBucket;
 };
 
-const TRACKED_FIELDS = ['config', 'environment', 'runtime', 'zip'] as const;
+const TRACKED_FIELDS = [
+  'concurrency',
+  'config',
+  'environment',
+  'runtime',
+  'zip',
+] as const;
 
 const EMPTY_ANALYTICS: DeployFunctionAnalytics = {
   deployFields: 'none',

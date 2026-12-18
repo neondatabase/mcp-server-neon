@@ -355,6 +355,30 @@ describe(
       });
     });
 
+    it('records a concurrency-only deployment without a zip', async () => {
+      deployBehavior = { kind: 'ok' };
+
+      const { isError, event } = await callTool('deploy_function', {
+        project_id: PROJECT_ID,
+        branch_id: BRANCH_ID,
+        slug: 'api',
+        concurrency: 25,
+      });
+
+      expect(isError).toBe(false);
+      expect(event?.properties).toMatchObject({
+        toolOutcome: 'success',
+        toolFields: 'branch_id,concurrency,project_id,slug',
+        deployFields: 'concurrency',
+        deployZipStatus: 'none',
+        deployZipBytesBucket: 'none',
+      });
+      expect(capturedToolSpans.at(-1)?.data).toHaveProperty(
+        ['neon.deploy.fields'],
+        'concurrency',
+      );
+    });
+
     it('records valid_no_js_entry when a valid zip has no root index.mjs or index.js', async () => {
       deployBehavior = { kind: 'ok' };
 

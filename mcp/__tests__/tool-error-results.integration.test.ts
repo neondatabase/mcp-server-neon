@@ -438,6 +438,11 @@ const CASES = {
     name: 'search_docs',
     arguments: { query: 'branching', categories: ['docs', 'docs'] },
   },
+  'docs-only connection, malformed doc slug': {
+    query: '?category=docs',
+    name: 'get_doc',
+    arguments: { slug: 'docs/guides/prisma?x=1' },
+  },
   'SDK rejects a path parameter': {
     query: '',
     name: 'run_sql',

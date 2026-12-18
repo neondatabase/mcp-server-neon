@@ -53,6 +53,9 @@ const MCP_DESCRIPTION_NOTES: Partial<Record<ToolId, string>> = {
   'projects.list': ORG_ID_AUTO_SELECTION,
   'projects.count': ORG_ID_AUTO_SELECTION,
   'projects.create': ORG_ID_AUTO_SELECTION,
+  'logs.query':
+    'Use filters or LogQL, not both. Use severity_text instead of unsupported minimum_severity.',
+  'functions.deploy': 'Later deployments can omit zip; the first needs zip.',
   'postgres.connectionString':
     '`project_id` follows the connection scope. Requires write access: the connection string carries a privileged role password, so it is unavailable in read-only mode. A read-only caller who needs a DATABASE_URL must copy it from https://console.neon.tech manually.',
   'realtime.secret':

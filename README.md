@@ -467,7 +467,7 @@ Notes:
 **Documentation and Resources** (`?category=docs`):
 
 - **`search_docs`**: Searches neon.com (docs, API reference, PostgreSQL tutorial, guides, FAQs, changelog, and blog) with the same search as the neon.com search box. Takes `query`, optional `categories` (`docs`, `api`, `postgresql`, `guides`, `faqs`, `blog`, `changelog`), and optional `limit` (1-40, default 10). Returns ranked pages with `title`, `url`, `slug`, `category`, `breadcrumb`, `heading`, and `excerpt`; pass `slug` to `get_doc` to read the page.
-- **`get_doc`**: Fetches one neon.com page as markdown. Takes `slug` from a `search_docs` hit (for example `docs/guides/prisma` or `postgresql/tutorial/inner-join`).
+- **`get_doc`**: Fetches one neon.com page as markdown. Pass the `slug` from a `search_docs` hit (for example `docs/guides/prisma` or `postgresql/tutorial/inner-join`). A slug starts with an ASCII letter or digit and contains only ASCII letters, digits, `/`, `-`, `_` and `.`. Two consecutive dots are invalid.
 - **`search_api`**: Searches the released Neon OpenAPI spec for endpoints that match `query` (optional `limit`, 1-20, default 5). Returns each endpoint's `method`, `path`, `summary`, `operation_id`, and its path, query, and body `fields`, with body fields as dotted paths. Needs no login.
 
 **Neon API passthrough** (only on a connection with every category, every project, and no pinned role, in write mode, with `secrets` set to `setup` or `all`):
@@ -476,7 +476,7 @@ Notes:
 
 **Functions** (`?category=functions`):
 
-- **`list_functions`**, **`get_function`**, **`update_function`**, **`delete_function`**, **`deploy_function`**
+- **`list_functions`**, **`get_function`**, **`update_function`**, **`delete_function`**, **`deploy_function`**. On supported projects, `deploy_function` accepts `concurrency` to set the maximum number of WebSocket connections per instance.
 - **`list_functions_custom_domains`**, **`register_functions_custom_domain`**, **`delete_functions_custom_domain`**
 - **`list_triggers`**, **`get_trigger`**, **`create_trigger`**, **`update_trigger`**, **`delete_trigger`**: Scheduled function triggers (`type: "schedule"`, five-field UTC cron).
 
