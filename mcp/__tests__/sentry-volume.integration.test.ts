@@ -24,8 +24,15 @@ await import('../sentry/instrument');
 
 const { logger } = await import('../utils/logger');
 const { ANALYTICS_HOST } = await import('../constants');
-const { ROUTINE_TRACE_SAMPLE_RATE } = await import('../sentry/trace-filter');
-const { IN_SAMPLE, OUT_OF_SAMPLE } = await import('../../e2e/trace-sample');
+
+const {
+  ROUTINE_TRACE_SAMPLE_RATE,
+  SLOW_TOOL_CALL_TRACE_SECONDS,
+  TOOL_CALL_TRACE_SAMPLE_RATE,
+} = await import('../sentry/trace-filter');
+
+const { IN_SAMPLE, IN_TOOL_CALL_SAMPLE, OUT_OF_SAMPLE } =
+  await import('../../e2e/trace-sample');
 
 const SPAN_STATUS_ERROR = 2 as const;
 
@@ -100,10 +107,10 @@ describe('production Sentry setup', () => {
     fixture.close();
   });
 
-  it('keeps a tool call chain without framework, pool, or analytics spans', async () => {
+  it('keeps a sampled healthy tool call chain without framework, pool, or analytics spans', async () => {
     const name = `POST /mcp ${crypto.randomUUID()}`;
 
-    inTrace(OUT_OF_SAMPLE, () => {
+    inTrace(IN_TOOL_CALL_SAMPLE, () => {
       startSpan({ name, op: 'http.server' }, () => {
         startSpan(
           {
@@ -157,12 +164,76 @@ describe('production Sentry setup', () => {
     ]);
     expect(spans.get('tools/call run_sql')?.parent_span_id).toBe(rootId);
     expect(spans.get('pg.connect')?.parent_span_id).toBe(rootId);
-    // Tool-call counts stay unscaled: only sampled routine traces report 0.1.
+    expect(sent?.transaction.contexts.trace.data['sentry.sample_rate']).toBe(
+      TOOL_CALL_TRACE_SAMPLE_RATE,
+    );
+    expect(sent?.envelopeTrace.sample_rate).toBe(
+      String(TOOL_CALL_TRACE_SAMPLE_RATE),
+    );
+  });
+
+  it('drops a fast healthy tool call outside the tool-call sample and keeps failed or slow ones', async () => {
+    const id = crypto.randomUUID();
+
+    const slowStartTime = Date.now() / 1000 - SLOW_TOOL_CALL_TRACE_SECONDS - 1;
+
+    const names = {
+      unsampledOk: `POST /mcp ok unsampled ${id}`,
+      failedTool: `POST /mcp tool failed ${id}`,
+      slowTool: `POST /mcp tool slow ${id}`,
+    };
+
+    inTrace(OUT_OF_SAMPLE, () => {
+      startSpan({ name: names.unsampledOk, op: 'http.server' }, () => {
+        startSpan(
+          { name: 'tools/call list_projects', op: 'mcp.server' },
+          () => undefined,
+        );
+      });
+    });
+
+    inTrace(OUT_OF_SAMPLE, () => {
+      startSpan({ name: names.failedTool, op: 'http.server' }, () => {
+        startSpan({ name: 'tools/call run_sql', op: 'mcp.server' }, (span) => {
+          span.setStatus(failSpan('internal_error'));
+        });
+      });
+    });
+
+    inTrace(OUT_OF_SAMPLE, () => {
+      startSpan(
+        { name: names.slowTool, op: 'http.server', startTime: slowStartTime },
+        () => {
+          startSpan(
+            {
+              name: 'tools/call create_project',
+              op: 'mcp.server',
+              startTime: slowStartTime,
+            },
+            () => undefined,
+          );
+        },
+      );
+    });
+
+    const failed = await transactionNamed(names.failedTool);
+
+    const slow = await transactionNamed(names.slowTool);
+
+    await expect(transactionNamed(names.unsampledOk)).resolves.toBeUndefined();
+    expect(failed).toBeDefined();
     expect(
-      sent?.transaction.contexts.trace.data['sentry.sample_rate'],
-    ).not.toBe(ROUTINE_TRACE_SAMPLE_RATE);
-    expect(sent?.envelopeTrace.sample_rate).not.toBe(
-      String(ROUTINE_TRACE_SAMPLE_RATE),
+      failed?.transaction.contexts.trace.data['sentry.sample_rate'],
+    ).not.toBe(TOOL_CALL_TRACE_SAMPLE_RATE);
+    expect(failed?.envelopeTrace.sample_rate).not.toBe(
+      String(TOOL_CALL_TRACE_SAMPLE_RATE),
+    );
+    expect(slow).toBeDefined();
+    expect(
+      slow?.transaction.contexts.trace.data['sentry.sample_rate'],
+    ).not.toBe(TOOL_CALL_TRACE_SAMPLE_RATE);
+    expect(slow?.envelopeTrace.sample_rate).not.toBe(
+      String(TOOL_CALL_TRACE_SAMPLE_RATE),
     );
   });
 
