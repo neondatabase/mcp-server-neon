@@ -8,6 +8,11 @@
   "bugs": "https://github.com/neondatabase/mcp-server-neon/issues",
   "type": "module",
   "packageManager": "pnpm@10.33.0",
+  "pnpm": {
+    "overrides": {
+      "@neon/effect@0.5.20>@neon/sdk": "$@neon/sdk"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

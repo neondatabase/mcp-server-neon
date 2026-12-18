@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@neon/effect@0.5.20>@neon/sdk': 7.25.0
+
 importers:
 
   .:
@@ -944,10 +947,6 @@ packages:
     engines: {node: '>=20.19.0'}
     peerDependencies:
       effect: ^4.0.0-rc.117
-
-  '@neon/sdk@7.24.1':
-    resolution: {integrity: sha512-pk200zay8zdY4yO5kTOQGr1S0nsKzbWhr8aI6oz4bW7TNELMWO0CV+uJxwtB2wrmS88sl631pr/RhlzBmlo5PQ==}
-    engines: {node: '>=20.19.0'}
 
   '@neon/sdk@7.25.0':
     resolution: {integrity: sha512-qst2uyHH3LEO/l74DBScs6hC7IkA0qalOdltY/+wJbkkfnkNsR4P3dZvLP0deu4Fnbb+Eza54ufLnAq+7ALH4g==}
@@ -3493,10 +3492,8 @@ snapshots:
 
   '@neon/effect@0.5.20(effect@4.2.1)':
     dependencies:
-      '@neon/sdk': 7.24.1
+      '@neon/sdk': 7.25.0
       effect: 4.2.1
-
-  '@neon/sdk@7.24.1': {}
 
   '@neon/sdk@7.25.0': {}
 
