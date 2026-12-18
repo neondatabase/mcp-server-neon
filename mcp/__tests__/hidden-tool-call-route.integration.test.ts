@@ -112,11 +112,7 @@ const callTool = (bearerToken: string, name: string, queryString = '') =>
     queryString,
   );
 
-const refusal = async (
-  bearerToken: string,
-  name: string,
-  queryString = '',
-) => {
+const refusal = async (bearerToken: string, name: string, queryString = '') => {
   const body = ToolCallBody.parse(
     await callTool(bearerToken, name, queryString),
   );
