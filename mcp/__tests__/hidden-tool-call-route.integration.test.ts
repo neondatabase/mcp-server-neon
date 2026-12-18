@@ -37,7 +37,7 @@ const neon = fakeNeon({
   },
 });
 
-const upstream = await serveLoopback((request) => neon.answer(request));
+const upstream = await serveLoopback(async (request) => neon.answer(request));
 
 const keepalives = collectKeepalives();
 
@@ -105,7 +105,7 @@ const ErrorBody = z.object({
   error: z.object({ code: z.number(), message: z.string() }),
 });
 
-const callTool = (bearerToken: string, name: string, queryString = '') =>
+const callTool = async (bearerToken: string, name: string, queryString = '') =>
   send(
     bearerToken,
     { method: 'tools/call', params: { name, arguments: {} } },
