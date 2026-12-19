@@ -19,6 +19,7 @@ import {
 import { mcpHandler } from './mcp-request';
 import type { McpRequestHandler } from './mcp-request';
 import { registerHiddenToolCall, registerTools } from './register-tools';
+import type { HiddenToolCall } from './register-tools';
 import { createSdkErrorReporter } from './sdk-errors';
 
 /**
@@ -27,7 +28,7 @@ import { createSdkErrorReporter } from './sdk-errors';
  */
 export const createAuthenticatedMcpHandler = (
   authInfo: AuthenticatedAuthInfo,
-  hidden?: Parameters<typeof registerHiddenToolCall>[1],
+  hidden?: HiddenToolCall,
 ): McpRequestHandler => {
   const { grant, readOnly } = toolListContext(authInfo);
   const client = newClientIdentity();

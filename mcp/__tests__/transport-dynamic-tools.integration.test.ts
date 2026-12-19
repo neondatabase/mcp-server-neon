@@ -759,6 +759,7 @@ describe('transport dynamic tool composition', () => {
           readOnly: 'true',
           toolOutcome: 'client-error',
           errorType: 'ToolHiddenByGrantError',
+          toolFields: 'project_id,sql_statements',
         },
       },
     ]);

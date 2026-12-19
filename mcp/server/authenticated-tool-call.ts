@@ -179,7 +179,7 @@ const HIDDEN_TOOL_ERROR_TYPE = 'ToolHiddenByGrantError';
 /** A call to a tool the grant hides: tracked and logged like any tool call, answered with why instead of run. */
 export const authenticatedRefusal =
   (server: AuthenticatedServer): RefusedToolCall =>
-  ({ hidden: { tool, reason }, ctx, traceId }) =>
+  ({ hidden: { tool, reason, args }, ctx, traceId }) =>
     Effect.gen(function* () {
       const caller = yield* Effect.sync(() => authenticatedCall(server, ctx));
 
@@ -199,8 +199,6 @@ export const authenticatedRefusal =
           errorType: HIDDEN_TOOL_ERROR_TYPE,
         }),
         Effect.tap((outcome) => logToolError(outcome, properties)),
-        withTrackedToolCall(
-          trackedEvent({ caller, tool, args: undefined, properties }),
-        ),
+        withTrackedToolCall(trackedEvent({ caller, tool, args, properties })),
       );
     });

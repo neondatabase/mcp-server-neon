@@ -15,22 +15,29 @@ const serve = (request: Request, handler: McpRequestHandler) =>
   withProtocolVersionHeader(request, withMcpSession(request, handler(request)));
 
 // The SDK answers an unparseable body or a batch itself.
-const calledToolName = (request: Request) =>
-  Effect.promise(async (): Promise<string | undefined> => {
-    try {
-      const body: unknown = await request.clone().json();
+const calledTool = (request: Request) =>
+  Effect.promise(
+    async (): Promise<{ name: string; args: unknown } | undefined> => {
+      try {
+        const body: unknown = await request.clone().json();
 
-      return Predicate.hasProperty(body, 'method') &&
-        body.method === 'tools/call' &&
-        Predicate.hasProperty(body, 'params') &&
-        Predicate.hasProperty(body.params, 'name') &&
-        Predicate.isString(body.params.name)
-        ? body.params.name
-        : undefined;
-    } catch {
-      return undefined;
-    }
-  });
+        return Predicate.hasProperty(body, 'method') &&
+          body.method === 'tools/call' &&
+          Predicate.hasProperty(body, 'params') &&
+          Predicate.hasProperty(body.params, 'name') &&
+          Predicate.isString(body.params.name)
+          ? {
+              name: body.params.name,
+              args: Predicate.hasProperty(body.params, 'arguments')
+                ? body.params.arguments
+                : undefined,
+            }
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+  );
 
 const hiddenToolCall = Effect.fnUntraced(function* (
   request: Request,
@@ -40,15 +47,16 @@ const hiddenToolCall = Effect.fnUntraced(function* (
     return undefined;
   }
 
-  const toolName = yield* calledToolName(request);
+  const called = yield* calledTool(request);
 
-  if (toolName === undefined) {
+  if (called === undefined) {
     return undefined;
   }
 
   const { grant, readOnly } = toolListContext(authInfo);
+  const hidden = hiddenTool(called.name, grant, readOnly);
 
-  return hiddenTool(toolName, grant, readOnly);
+  return hidden === undefined ? undefined : { ...hidden, args: called.args };
 });
 
 /**

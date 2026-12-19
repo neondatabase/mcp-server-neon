@@ -61,9 +61,12 @@ export const registerTools = (
   }
 };
 
+/** A `tools/call` for a tool the grant hides, with the arguments it sent. */
+export type HiddenToolCall = HiddenTool & { readonly args: unknown };
+
 /** What a call to a tool the grant hides runs, inside its `tools/call` span. */
 export type RefusedToolCall = (call: {
-  readonly hidden: HiddenTool;
+  readonly hidden: HiddenToolCall;
   readonly ctx: McpServerContext;
   readonly traceId: string;
 }) => Effect.Effect<ToolCallOutcome, never, McpCallbackServices>;
@@ -75,7 +78,7 @@ export type RefusedToolCall = (call: {
  */
 export const registerHiddenToolCall = (
   server: McpServer,
-  hidden: HiddenTool,
+  hidden: HiddenToolCall,
   refuse: RefusedToolCall,
 ): void => {
   server.registerTool(
