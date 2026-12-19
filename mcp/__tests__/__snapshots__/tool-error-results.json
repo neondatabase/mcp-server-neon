@@ -74,6 +74,34 @@
       "errorType": "InvalidArgumentError"
     }
   },
+  "tool the connection grant hides": {
+    "tool": "list_projects",
+    "query": "?projectId=proj-sql",
+    "arguments": {},
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "list_projects is not available on this connection: it is scoped to project \"proj-sql\" and list_projects is not limited to one project; tools that act on that project still work and take its ID automatically. To use list_projects, the user removes projectId from the MCP server URL, then reconnects; with OAuth, they also log out of the Neon MCP server in the MCP client and authorize again, choosing \"All projects you can access\" on the consent page."
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "ToolHiddenByGrantError"
+    }
+  },
   "project_id missing on an unscoped connection": {
     "tool": "describe_branch",
     "query": "",

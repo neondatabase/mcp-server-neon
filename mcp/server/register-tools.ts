@@ -1,5 +1,4 @@
 import type {
-  CallToolResult,
   McpServer,
   ServerContext as McpServerContext,
 } from '@modelcontextprotocol/server';
@@ -68,6 +67,8 @@ export type HiddenToolCall = {
   readonly clientId: string;
 };
 
+const HIDDEN_TOOL_ERROR_TYPE = 'ToolHiddenByGrantError';
+
 /**
  * Answers `hidden` with its reason instead of the SDK's "Tool not found".
  * Only the server for that one request registers the tool, so no tool list
@@ -89,9 +90,21 @@ export const registerHiddenToolCall = (
             toolName: hidden.toolName,
             clientId: hidden.clientId,
           }),
-          Effect.as<CallToolResult>({
-            content: [{ type: 'text', text: hidden.reason }],
-            isError: true,
+          Effect.andThen(
+            Effect.annotateCurrentSpan('error.type', HIDDEN_TOOL_ERROR_TYPE),
+          ),
+          Effect.as<ToolCallOutcome>({
+            result: {
+              content: [{ type: 'text', text: hidden.reason }],
+              isError: true,
+            },
+            kind: 'client-error',
+            errorType: HIDDEN_TOOL_ERROR_TYPE,
+          }),
+          withToolSpan({
+            toolName: hidden.toolName,
+            ctx,
+            traceId: generateTraceId(),
           }),
         ),
         toolCallSignal(ctx),
