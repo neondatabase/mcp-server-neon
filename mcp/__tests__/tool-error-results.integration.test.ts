@@ -422,6 +422,11 @@ const CASES = {
     name: 'describe_project',
     arguments: { project_id: 'proj-other' },
   },
+  'tool the connection grant hides': {
+    query: `?projectId=${PROJECT.sql}`,
+    name: 'list_projects',
+    arguments: {},
+  },
   'project_id missing on an unscoped connection': {
     query: '',
     name: 'describe_branch',

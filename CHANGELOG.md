@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+Calling a tool that the connection's grant leaves out of its tool list returns a tool error naming each restriction and how to remove it, from the MCP server URL or on the consent page, instead of `MCP error -32602: Tool <name> not found`. Clients that reuse one tool catalog across connections, such as published ChatGPT and Codex apps, hit this on project-scoped connections.
+
 `get_doc` rejects slugs with percent escapes, query strings, fragments or whitespace as `NeonClientError` before requesting a page. Pass the `slug` from `search_docs`. `deploy_function` accepts and returns `concurrency`, the WebSocket connection limit per instance. Operation results recognize `upgrade_pg_version_*` actions for Postgres upgrades. Requires `@neon/tools` 3.4.1 and `@neon/sdk` 7.25.0.
 
 New `projects` tools: `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` manage an organization's spending limit. Read-only connections expose only get; project-scoped connections hide all four. Writes require Organization Admin permissions. Requires `@neon/tools` 3.3.0.

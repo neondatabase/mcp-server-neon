@@ -50,6 +50,17 @@ describe('narrowGrantToRequest', () => {
     ]);
   });
 
+  it('reports a secrets mode the request tightens', () => {
+    const access = narrowGrantToRequest(
+      { grant: { projectId: null, scopes: null }, scope: 'read write' },
+      { params: new URLSearchParams('secrets=none'), headers: new Headers() },
+    );
+
+    expect(access.differences).toStrictEqual([
+      { param: 'secrets', kind: 'narrowed' },
+    ]);
+  });
+
   it('keeps the stored unknown categories first', () => {
     const access = narrowGrantToRequest(
       {

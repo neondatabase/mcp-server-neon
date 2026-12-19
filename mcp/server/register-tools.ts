@@ -5,6 +5,7 @@ import type {
 import type { Effect } from 'effect';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { withToolSpan } from '../sentry/tool-span';
+import type { HiddenTool } from '../tools/hidden-tool-reason';
 import { inputContract } from '../tools/input-contract';
 import { toolRegistration } from '../tools/registration';
 import type { NeonTool } from '../tools/tool-definition';
@@ -58,4 +59,40 @@ export const registerTools = (
       );
     });
   }
+};
+
+/** A `tools/call` for a tool the grant hides, with the arguments it sent. */
+export type HiddenToolCall = HiddenTool & { readonly args: unknown };
+
+/** What a call to a tool the grant hides runs, inside its `tools/call` span. */
+export type RefusedToolCall = (call: {
+  readonly hidden: HiddenToolCall;
+  readonly ctx: McpServerContext;
+  readonly traceId: string;
+}) => Effect.Effect<ToolCallOutcome, never, McpCallbackServices>;
+
+/**
+ * Answers a call to `hidden` with `refuse` instead of the SDK's "Tool not
+ * found". Only the server for that one request registers the tool, so no tool
+ * list includes it.
+ */
+export const registerHiddenToolCall = (
+  server: McpServer,
+  hidden: HiddenToolCall,
+  refuse: RefusedToolCall,
+): void => {
+  server.registerTool(
+    hidden.tool.name,
+    { description: hidden.reason },
+    async (ctx) => {
+      const traceId = generateTraceId();
+
+      return runToolCallback(
+        refuse({ hidden, ctx, traceId }).pipe(
+          withToolSpan({ toolName: hidden.tool.name, ctx, traceId }),
+        ),
+        toolCallSignal(ctx),
+      );
+    },
+  );
 };

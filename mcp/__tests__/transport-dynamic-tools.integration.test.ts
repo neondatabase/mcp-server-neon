@@ -266,6 +266,13 @@ const eventsFor = (userId: string) =>
     .filter((event) => event.userId === userId)
     .toSorted((a, b) => (a.event ?? '').localeCompare(b.event ?? ''));
 
+const ToolError = z.object({
+  result: z.object({
+    isError: z.boolean(),
+    content: z.array(z.object({ type: z.literal('text'), text: z.string() })),
+  }),
+});
+
 const InitializeResult = z.object({
   result: z
     .object({
@@ -735,14 +742,28 @@ describe('transport dynamic tool composition', () => {
     });
 
     expect(call.status).toBe(200);
-    expect(call.body).toMatchObject({
-      jsonrpc: '2.0',
-      id: 3,
-      error: {
-        code: -32_602,
-        message: 'Tool run_sql_transaction not found',
+    const { result } = ToolError.parse(call.body);
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe(
+      'run_sql_transaction is not available on this connection: it is read-only. ' +
+        'To use run_sql_transaction, the user disconnects the Neon MCP server in the MCP client and connects again, choosing "Read and write" on the consent page.',
+    );
+    expect(neon.connectionUriRequests()).toStrictEqual([]);
+    expect(neon.sql).toStrictEqual([]);
+    expect(eventsFor(readOnly.userId)).toMatchObject([
+      { event: 'server_init', properties: { readOnly: 'true' } },
+      {
+        event: 'tool_call',
+        properties: {
+          toolName: 'run_sql_transaction',
+          readOnly: 'true',
+          toolOutcome: 'client-error',
+          errorType: 'ToolHiddenByGrantError',
+          toolFields: 'project_id,sql_statements',
+        },
       },
-    });
+    ]);
   });
 
   it('scopes an all-projects OAuth token to the URL projectId', async () => {
