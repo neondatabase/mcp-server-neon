@@ -108,7 +108,6 @@ const API = new Map<string, z.core.util.JSONType>([
     '/users/me',
     { id: 'user_test_123', name: 'Test User', email: 'test@example.com' },
   ],
-  ['/users/me/organizations', { organizations: [] }],
   [
     `/projects/${PROJECT_ID}/connection_uri`,
     {
@@ -213,6 +212,12 @@ const answer = (req: IncomingMessage, res: ServerResponse) => {
           created_at: '2026-12-10T00:00:00Z',
         },
       });
+
+      return;
+    }
+
+    if (apiPath === '/users/me/organizations') {
+      json(res, 403, { code: 'FORBIDDEN', message: 'Access denied' });
 
       return;
     }
@@ -353,6 +358,30 @@ describe(
         'neon.deploy.zip_status': 'valid_with_js_entry',
         'neon.deploy.zip_bytes_bucket': 'lt_4kb',
       });
+    });
+
+    it('records a concurrency-only deployment without a zip', async () => {
+      deployBehavior = { kind: 'ok' };
+
+      const { isError, event } = await callTool('deploy_function', {
+        project_id: PROJECT_ID,
+        branch_id: BRANCH_ID,
+        slug: 'api',
+        concurrency: 25,
+      });
+
+      expect(isError).toBe(false);
+      expect(event?.properties).toMatchObject({
+        toolOutcome: 'success',
+        toolFields: 'branch_id,concurrency,project_id,slug',
+        deployFields: 'concurrency',
+        deployZipStatus: 'none',
+        deployZipBytesBucket: 'none',
+      });
+      expect(capturedToolSpans.at(-1)?.data).toHaveProperty(
+        ['neon.deploy.fields'],
+        'concurrency',
+      );
     });
 
     it('records valid_no_js_entry when a valid zip has no root index.mjs or index.js', async () => {
@@ -525,6 +554,18 @@ describe(
         deployZipBytesBucket: 'lt_4kb',
       });
       expect(calls.at(-1)?.properties).not.toHaveProperty('errorType');
+    });
+
+    it('keeps the API error when automatic organization selection is denied', async () => {
+      const { isError, event } = await callTool('list_projects', {});
+
+      expect(isError).toBe(true);
+      expect(event?.properties).toMatchObject({
+        toolOutcome: 'client-error',
+        errorType: 'NeonAuthError',
+        neonApiStatus: '403',
+        neonApiCode: 'FORBIDDEN',
+      });
     });
 
     it('records toolOutcome and toolFields without deploy fields on other tools', async () => {
