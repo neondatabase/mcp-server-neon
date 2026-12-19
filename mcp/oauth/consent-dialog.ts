@@ -985,6 +985,7 @@ export function renderConsentHtml(props: ConsentDialogProps): string {
     .client-meta a { color: var(--text); text-underline-offset: 3px; }
     .panel { padding: 20px 0; border-bottom: 1px solid var(--line); }
     .panel-permissions { border-bottom: 0; padding-bottom: 28px; }
+    .setup-link { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
     .panel-requested { border-bottom-style: dashed; }
     .choice, .permission-options { min-width: 0; margin: 0; padding: 0; border: 0; }
     .check-option { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 21px; cursor: pointer; }
@@ -1094,6 +1095,7 @@ export function renderConsentHtml(props: ConsentDialogProps): string {
       </header>
       <div class="card-body" tabindex="0" role="region" aria-label="Connection access details">
       ${clientVerification}
+      <p class="note"><a class="setup-link" href="/mcp#read-only" target="_blank" rel="noopener noreferrer">Set up read-only SQL</a> with a restricted Postgres role.</p>
       ${grantHtml}
       ${props.mode === 'confirmation' ? renderToolSections(view, false) : ''}
       ${renderScopeSection({
