@@ -228,6 +228,36 @@
       "errorType": "ZodError"
     }
   },
+  "docs-only connection, malformed doc slug": {
+    "tool": "get_doc",
+    "query": "?category=docs",
+    "arguments": {
+      "slug": "docs/guides/prisma?x=1"
+    },
+    "response": {
+      "status": 200,
+      "message": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "NeonClientError: Invalid doc slug: pass the slug of a docs search hit, such as \"docs/guides/prisma\". A slug starts with a letter or digit and contains only letters, digits, \"/\", \"-\", \"_\" and \".\""
+            }
+          ],
+          "isError": true,
+          "resultType": "complete",
+          "_meta": {}
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "sentryErrorEvents": 0,
+    "toolSpan": {
+      "status": "ok",
+      "errorType": "NeonClientError"
+    }
+  },
   "SDK rejects a path parameter": {
     "tool": "run_sql",
     "query": "",

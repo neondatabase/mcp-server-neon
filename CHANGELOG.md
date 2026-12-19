@@ -4,6 +4,8 @@
 
 Calling a tool that the connection's grant leaves out of its tool list returns a tool error naming each restriction and how to remove it, from the MCP server URL or on the consent page, instead of `MCP error -32602: Tool <name> not found`. Clients that reuse one tool catalog across connections, such as published ChatGPT and Codex apps, hit this on project-scoped connections.
 
+`get_doc` rejects slugs with percent escapes, query strings, fragments or whitespace as `NeonClientError` before requesting a page. Pass the `slug` from `search_docs`. `deploy_function` accepts and returns `concurrency`, the WebSocket connection limit per instance. Operation results recognize `upgrade_pg_version_*` actions for Postgres upgrades. Requires `@neon/tools` 3.4.1 and `@neon/sdk` 7.25.0.
+
 New `projects` tools: `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` manage an organization's spending limit. Read-only connections expose only get; project-scoped connections hide all four. Writes require Organization Admin permissions. Requires `@neon/tools` 3.3.0.
 
 `query_loki_logs` describes `sum by (<stream labels>) (count_over_time(...))` count queries and line filters in its `query` input, and its description and output schema name the `matrix` that count queries return. Requires `@neon/tools` 3.3.2.
@@ -20,7 +22,7 @@ On an OAuth connection, the MCP server URL's `readonly`, `projectId`, `category`
 
 The `add_auth_oauth_provider` description says only Google can use Neon's shared credentials, and only for development and pre-production testing, and that every other provider, and Google in production, needs your own `client_id` and `client_secret`. Before, it named only Microsoft, Apple, and Discord as needing your own, though GitHub and Vercel do too. The `update_auth_oauth_provider` description says Neon Auth starts with Google on the shared credentials, that sending your own `client_id` and `client_secret` replaces them, and that production needs your own.
 
-`get_doc` rejects a slug that contains a NUL character with `NeonClientError: Invalid doc slug: NUL characters are not allowed` before requesting the page, so the call is reported as the caller's mistake. Before, it requested the page, neon.com answered 400, and the call failed as a server error. Requires `@neon/tools` 2.21.5 and `@neon/sdk` 7.20.0.
+`get_doc` rejects a slug that contains a NUL character as a `NeonClientError` before requesting the page. Before, it requested the page, neon.com answered 400, and the call failed as a server error. Requires `@neon/tools` 2.21.5 and `@neon/sdk` 7.20.0.
 
 A tool call that fails with a Neon API 5xx (such as a 500, 502, or 524) now ends its error text with the next step. A read-only tool's result says to call it again in a moment. Any other tool's result says the call may have taken effect and to check with the matching `list_`, `get_`, or `describe_` tool before calling it again. Every such result also points to `list_incidents`. `complete_query_tuning` reports such failures as its own error and gets no such sentence.
 
