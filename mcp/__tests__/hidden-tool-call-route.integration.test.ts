@@ -204,8 +204,9 @@ describe('a call to a tool the grant hides', () => {
     await expect(
       refusal(API_KEY, 'call_api', '?category=querying'),
     ).resolves.toBe(
-      'call_api is not available on this connection: call_api reaches any Neon API route, so it needs every tool category, all projects, and no pinned Postgres role. ' +
-        'To use call_api, the user removes projectId, category, and roleName from the MCP server URL, then reconnects.',
+      'call_api is not available on this connection: it does not include every tool category. ' +
+        'call_api reaches any Neon API route, so it needs all projects, every tool category, and no pinned Postgres role. ' +
+        'To use call_api, the user removes category from the MCP server URL, then reconnects.',
     );
   });
 

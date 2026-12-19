@@ -1,11 +1,11 @@
 import { SCOPE_CATEGORY_LABELS } from '../oauth/consent-dialog';
+import { SCOPE_CATEGORIES } from '../utils/grant-context';
 import type { GrantContext } from '../utils/grant-context';
 import { withoutWithheldSecretTools } from '../utils/secrets';
 import { NEON_TOOLS } from './definitions';
 import {
   ALWAYS_AVAILABLE_TOOLS,
   getFilteredTools,
-  isUnrestrictedGrant,
   PINNED_ROLE_WITHHELD_TOOLS,
   UNRESTRICTED_GRANT_TOOLS,
 } from './grant-filter';
@@ -37,6 +37,8 @@ type Restriction = {
   readonly change?: string;
   readonly header?: string;
   readonly consentChoice: string;
+  /** A sentence after the reasons. */
+  readonly note?: string;
 };
 
 const withheldBySecrets = (
@@ -45,21 +47,49 @@ const withheldBySecrets = (
   readOnly: boolean,
 ) => withoutWithheldSecretTools([tool], grant, readOnly).length === 0;
 
-const callApiRestriction = (
-  tool: NeonTool,
-  grant: GrantContext,
-): Restriction[] =>
-  isUnrestrictedGrant(grant)
-    ? []
-    : [
-        {
-          why: `${tool.name} reaches any Neon API route, so it needs every tool category, all projects, and no pinned Postgres role`,
-          params: ['projectId', 'category', 'roleName'],
-          remove: ['projectId', 'category', 'roleName'],
-          consentChoice:
-            '"All projects you can access", every tool category, and an empty Postgres role name',
-        },
-      ];
+const CALL_API_NOTE =
+  'call_api reaches any Neon API route, so it needs all projects, every tool category, and no pinned Postgres role.';
+
+const callApiRestrictions = (grant: GrantContext): Restriction[] => {
+  const restrictions: Restriction[] = [];
+
+  if (grant.projectId !== null) {
+    restrictions.push({
+      why: `it is scoped to project "${grant.projectId}"`,
+      params: ['projectId'],
+      remove: ['projectId'],
+      consentChoice: '"All projects you can access"',
+      note: CALL_API_NOTE,
+    });
+  }
+
+  const { scopes } = grant;
+
+  if (
+    scopes !== null &&
+    !SCOPE_CATEGORIES.every((category) => scopes.includes(category))
+  ) {
+    restrictions.push({
+      why: 'it does not include every tool category',
+      params: ['category'],
+      remove: ['category'],
+      consentChoice: 'every tool category',
+      note: CALL_API_NOTE,
+    });
+  }
+
+  if (grant.roleName !== undefined) {
+    restrictions.push({
+      why: `it pins the Postgres role "${grant.roleName}"`,
+      params: ['roleName'],
+      remove: ['roleName'],
+      consentChoice: 'an empty Postgres role name',
+      note: CALL_API_NOTE,
+    });
+  }
+
+  return restrictions;
+};
 
 const projectRestriction = (
   tool: NeonTool,
@@ -73,6 +103,7 @@ const projectRestriction = (
           params: ['projectId'],
           remove: ['projectId'],
           consentChoice: '"All projects you can access"',
+          note: `Tools that act on project "${grant.projectId}" still work and take its ID automatically.`,
         },
       ];
 
@@ -112,7 +143,7 @@ const grantRestrictions = (
   grant: GrantContext,
 ): Restriction[] =>
   UNRESTRICTED_GRANT_TOOLS.has(tool.name)
-    ? callApiRestriction(tool, grant)
+    ? callApiRestrictions(grant)
     : [
         ...projectRestriction(tool, grant),
         ...categoryRestriction(tool, grant),
@@ -241,14 +272,16 @@ export const hiddenTool = ({
 
   const restrictions = restrictionsFor(tool, grant, readOnly);
 
-  const projectNote =
-    grant.projectId !== null &&
-    restrictions.some((restriction) => restriction.params.includes('projectId'))
-      ? ` Tools that act on project "${grant.projectId}" still work and take its ID automatically.`
-      : '';
+  const notes = [
+    ...new Set(
+      restrictions.flatMap((restriction) =>
+        restriction.note === undefined ? [] : [restriction.note],
+      ),
+    ),
+  ];
 
   return {
     tool,
-    reason: `${toolName} is not available on this connection: ${restrictions.map((restriction) => restriction.why).join('; ')}.${projectNote} ${howToUse(toolName, restrictions, source)}`,
+    reason: `${toolName} is not available on this connection: ${restrictions.map((restriction) => restriction.why).join('; ')}. ${[...notes, howToUse(toolName, restrictions, source)].join(' ')}`,
   };
 };
