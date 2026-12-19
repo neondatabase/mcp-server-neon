@@ -11,7 +11,7 @@ import {
   withAccessWarnings,
 } from './authenticated-session';
 import type { AuthenticatedServer } from './authenticated-session';
-import type { ToolCall } from './register-tools';
+import type { RefusedToolCall, ToolCall } from './register-tools';
 import { renderToolCall } from './tool-call';
 import type { ToolCallOutcome } from './tool-call';
 import { withTrackedToolCall } from './tool-outcome';
@@ -49,6 +49,26 @@ const logToolError = ({ result }: ToolCallOutcome, properties: Properties) =>
       firstContentType: result.content?.[0]?.type,
     }),
   );
+
+const trackedEvent = ({
+  caller: { context, agent },
+  tool,
+  args,
+  properties,
+}: Pick<Parameters<ToolCall>[0], 'tool' | 'args'> & {
+  readonly caller: Caller;
+  readonly properties: Record<string, string>;
+}) => ({
+  userId: context.account.id,
+  inputSchema: tool.inputSchema,
+  args,
+  properties,
+  context: {
+    client: context.client,
+    app: context.app,
+    clientName: agent.clientName,
+  },
+});
 
 const runTool = ({
   server,
@@ -135,8 +155,6 @@ export const authenticatedToolCall =
 
       yield* prepareToolCall(caller, logProperties, specific.spanAttributes);
 
-      const { context, agent } = caller;
-
       return yield* executeAndFinalize({
         server,
         caller,
@@ -145,16 +163,44 @@ export const authenticatedToolCall =
         properties: logProperties,
         traceId,
       }).pipe(
-        withTrackedToolCall({
-          userId: context.account.id,
-          inputSchema: tool.inputSchema,
-          args,
-          properties: { ...baseProperties, ...specific.trackProperties },
-          context: {
-            client: context.client,
-            app: context.app,
-            clientName: agent.clientName,
-          },
+        withTrackedToolCall(
+          trackedEvent({
+            caller,
+            tool,
+            args,
+            properties: { ...baseProperties, ...specific.trackProperties },
+          }),
+        ),
+      );
+    });
+
+const HIDDEN_TOOL_ERROR_TYPE = 'ToolHiddenByGrantError';
+
+/** A call to a tool the grant hides: tracked and logged like any tool call, answered with why instead of run. */
+export const authenticatedRefusal =
+  (server: AuthenticatedServer): RefusedToolCall =>
+  ({ hidden: { tool, reason }, ctx, traceId }) =>
+    Effect.gen(function* () {
+      const caller = yield* Effect.sync(() => authenticatedCall(server, ctx));
+
+      yield* trackServerInit(caller, server.state);
+
+      const properties = toolCallProperties(tool.name, caller, traceId);
+
+      yield* prepareToolCall(caller, properties, undefined);
+
+      return yield* Effect.annotateCurrentSpan(
+        'error.type',
+        HIDDEN_TOOL_ERROR_TYPE,
+      ).pipe(
+        Effect.as<ToolCallOutcome>({
+          result: { content: [{ type: 'text', text: reason }], isError: true },
+          kind: 'client-error',
+          errorType: HIDDEN_TOOL_ERROR_TYPE,
         }),
+        Effect.tap((outcome) => logToolError(outcome, properties)),
+        withTrackedToolCall(
+          trackedEvent({ caller, tool, args: undefined, properties }),
+        ),
       );
     });

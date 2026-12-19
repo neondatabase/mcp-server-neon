@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NEON_TOOLS } from '../tools/definitions';
 import { getFilteredTools } from '../tools/grant-filter';
-import { hiddenToolReason } from '../tools/hidden-tool-reason';
+import { hiddenTool } from '../tools/hidden-tool-reason';
 import type { GrantContext } from '../utils/grant-context';
 
 const GRANTS = {
@@ -30,7 +30,7 @@ const isWellFormed = (tool: string, reason: string | undefined): boolean =>
     'u',
   ).test(reason);
 
-describe('hiddenToolReason', () => {
+describe('hiddenTool', () => {
   it.each(CASES)(
     'names a restriction for every tool $name (readOnly: $readOnly) hides, and none for listed tools',
     ({ grant, readOnly }) => {
@@ -41,12 +41,12 @@ describe('hiddenToolReason', () => {
       );
 
       expect(
-        listed.map((tool) => hiddenToolReason(tool, grant, readOnly)),
+        listed.map((tool) => hiddenTool(tool, grant, readOnly)),
       ).toStrictEqual(listed.map(() => undefined));
       expect(
         hidden.filter(
           (tool) =>
-            !isWellFormed(tool, hiddenToolReason(tool, grant, readOnly)),
+            !isWellFormed(tool, hiddenTool(tool, grant, readOnly)?.reason),
         ),
       ).toStrictEqual([]);
     },
@@ -54,7 +54,7 @@ describe('hiddenToolReason', () => {
 
   it('ignores names that are not Neon tools', () => {
     expect(
-      hiddenToolReason('no_such_tool', GRANTS.projectScoped, true),
+      hiddenTool('no_such_tool', GRANTS.projectScoped, true),
     ).toBeUndefined();
   });
 });

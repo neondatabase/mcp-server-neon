@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Predicate } from 'effect';
-import { hiddenToolReason } from '../tools/hidden-tool-reason';
+import { hiddenTool } from '../tools/hidden-tool-reason';
 import type { AuthenticatedAuthInfo } from '../transport/oauth-token';
 import { withMcpSession } from '../utils/mcp-session';
 import { withProtocolVersionHeader } from '../utils/protocol-version-header';
@@ -47,11 +47,8 @@ const hiddenToolCall = Effect.fnUntraced(function* (
   }
 
   const { grant, readOnly } = toolListContext(authInfo);
-  const reason = hiddenToolReason(toolName, grant, readOnly);
 
-  return reason === undefined
-    ? undefined
-    : { toolName, reason, clientId: authInfo.clientId };
+  return hiddenTool(toolName, grant, readOnly);
 });
 
 /**

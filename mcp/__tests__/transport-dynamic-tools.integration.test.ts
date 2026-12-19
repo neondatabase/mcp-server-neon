@@ -750,6 +750,18 @@ describe('transport dynamic tool composition', () => {
     );
     expect(neon.connectionUriRequests()).toStrictEqual([]);
     expect(neon.sql).toStrictEqual([]);
+    expect(eventsFor(readOnly.userId)).toMatchObject([
+      { event: 'server_init', properties: { readOnly: 'true' } },
+      {
+        event: 'tool_call',
+        properties: {
+          toolName: 'run_sql_transaction',
+          readOnly: 'true',
+          toolOutcome: 'client-error',
+          errorType: 'ToolHiddenByGrantError',
+        },
+      },
+    ]);
   });
 
   it('scopes an all-projects OAuth token to the URL projectId', async () => {

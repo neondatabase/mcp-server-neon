@@ -2,9 +2,10 @@ import type {
   McpServer,
   ServerContext as McpServerContext,
 } from '@modelcontextprotocol/server';
-import { Effect } from 'effect';
+import type { Effect } from 'effect';
 import type { McpCallbackServices } from '../../lib/effect/runtime';
 import { withToolSpan } from '../sentry/tool-span';
+import type { HiddenTool } from '../tools/hidden-tool-reason';
 import { inputContract } from '../tools/input-contract';
 import { toolRegistration } from '../tools/registration';
 import type { NeonTool } from '../tools/tool-definition';
@@ -60,54 +61,35 @@ export const registerTools = (
   }
 };
 
-/** A `tools/call` for a tool the caller's grant leaves out of its tool list. */
-export type HiddenToolCall = {
-  readonly toolName: string;
-  readonly reason: string;
-  readonly clientId: string;
-};
-
-const HIDDEN_TOOL_ERROR_TYPE = 'ToolHiddenByGrantError';
+/** What a call to a tool the grant hides runs, inside its `tools/call` span. */
+export type RefusedToolCall = (call: {
+  readonly hidden: HiddenTool;
+  readonly ctx: McpServerContext;
+  readonly traceId: string;
+}) => Effect.Effect<ToolCallOutcome, never, McpCallbackServices>;
 
 /**
- * Answers `hidden` with its reason instead of the SDK's "Tool not found".
- * Only the server for that one request registers the tool, so no tool list
- * includes it.
+ * Answers a call to `hidden` with `refuse` instead of the SDK's "Tool not
+ * found". Only the server for that one request registers the tool, so no tool
+ * list includes it.
  */
 export const registerHiddenToolCall = (
   server: McpServer,
-  hidden: HiddenToolCall,
+  hidden: HiddenTool,
+  refuse: RefusedToolCall,
 ): void => {
   server.registerTool(
-    hidden.toolName,
+    hidden.tool.name,
     { description: hidden.reason },
-    async (ctx) =>
-      runToolCallback(
-        Effect.logWarning(
-          'Tool call refused: the connection grant hides the tool',
-        ).pipe(
-          Effect.annotateLogs({
-            toolName: hidden.toolName,
-            clientId: hidden.clientId,
-          }),
-          Effect.andThen(
-            Effect.annotateCurrentSpan('error.type', HIDDEN_TOOL_ERROR_TYPE),
-          ),
-          Effect.as<ToolCallOutcome>({
-            result: {
-              content: [{ type: 'text', text: hidden.reason }],
-              isError: true,
-            },
-            kind: 'client-error',
-            errorType: HIDDEN_TOOL_ERROR_TYPE,
-          }),
-          withToolSpan({
-            toolName: hidden.toolName,
-            ctx,
-            traceId: generateTraceId(),
-          }),
+    async (ctx) => {
+      const traceId = generateTraceId();
+
+      return runToolCallback(
+        refuse({ hidden, ctx, traceId }).pipe(
+          withToolSpan({ toolName: hidden.tool.name, ctx, traceId }),
         ),
         toolCallSignal(ctx),
-      ),
+      );
+    },
   );
 };

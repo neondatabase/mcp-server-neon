@@ -101,16 +101,19 @@ const restrictionsFor = (
 
 const AND = new Intl.ListFormat('en', { type: 'conjunction' });
 
+/** A Neon tool missing from a connection's tool list, and why. */
+export type HiddenTool = { readonly tool: NeonTool; readonly reason: string };
+
 /**
- * Why a Neon tool is missing from this connection's tool list, or undefined
- * when the tool is listed or does not exist. Clients that reuse one tool
- * catalog across connections still offer the missing tools.
+ * The Neon tool `toolName` names when this connection's tool list leaves it
+ * out, or undefined when the tool is listed or does not exist. Clients that
+ * reuse one tool catalog across connections still offer the missing tools.
  */
-export const hiddenToolReason = (
+export const hiddenTool = (
   toolName: string,
   grant: GrantContext,
   readOnly: boolean,
-): string | undefined => {
+): HiddenTool | undefined => {
   const tool = NEON_TOOLS.find((candidate) => candidate.name === toolName);
 
   const listed = getFilteredTools(grant, readOnly).some(
@@ -127,10 +130,11 @@ export const hiddenToolReason = (
     restriction.consentChoice === undefined ? [] : [restriction.consentChoice],
   );
 
-  return (
+  const reason =
     `${toolName} is not available on this connection: ${restrictions.map((restriction) => restriction.why).join('; ')}. ` +
     `To use ${toolName}, the user ${AND.format(restrictions.map((restriction) => restriction.fix))}, then reconnects; ` +
     'with OAuth, they also log out of the Neon MCP server in the MCP client and authorize again, ' +
-    `${consentChoices.length > 0 ? `choosing ${AND.format(consentChoices)}` : 'granting that access'} on the consent page.`
-  );
+    `${consentChoices.length > 0 ? `choosing ${AND.format(consentChoices)}` : 'granting that access'} on the consent page.`;
+
+  return { tool, reason };
 };
