@@ -1,3 +1,4 @@
+import { SCOPE_CATEGORY_LABELS } from '../oauth/consent-dialog';
 import type { GrantContext } from '../utils/grant-context';
 import { withoutWithheldSecretTools } from '../utils/secrets';
 import { NEON_TOOLS } from './definitions';
@@ -10,10 +11,32 @@ import {
 } from './grant-filter';
 import type { NeonTool } from './tool-definition';
 
+export type GrantParam =
+  | 'projectId'
+  | 'category'
+  | 'roleName'
+  | 'readonly'
+  | 'secrets';
+
+/**
+ * Where a connection's restrictions are set. An API key takes them all from
+ * the request's URL and headers. An OAuth connection takes the params in
+ * `fromRequest` from the request and the rest from the grant chosen on the
+ * consent page.
+ */
+export type GrantSource =
+  | { readonly oauth: false }
+  | { readonly oauth: true; readonly fromRequest: ReadonlySet<GrantParam> };
+
 type Restriction = {
   readonly why: string;
-  readonly fix: string;
-  readonly consentChoice?: string;
+  readonly params: readonly GrantParam[];
+  /** URL params to remove. */
+  readonly remove: readonly string[];
+  /** A URL change other than a removal. */
+  readonly change?: string;
+  readonly header?: string;
+  readonly consentChoice: string;
 };
 
 const withheldBySecrets = (
@@ -22,55 +45,79 @@ const withheldBySecrets = (
   readOnly: boolean,
 ) => withoutWithheldSecretTools([tool], grant, readOnly).length === 0;
 
+const callApiRestriction = (
+  tool: NeonTool,
+  grant: GrantContext,
+): Restriction[] =>
+  isUnrestrictedGrant(grant)
+    ? []
+    : [
+        {
+          why: `${tool.name} reaches any Neon API route, so it needs every tool category, all projects, and no pinned Postgres role`,
+          params: ['projectId', 'category', 'roleName'],
+          remove: ['projectId', 'category', 'roleName'],
+          consentChoice:
+            '"All projects you can access", every tool category, and an empty Postgres role name',
+        },
+      ];
+
+const projectRestriction = (
+  tool: NeonTool,
+  grant: GrantContext,
+): Restriction[] =>
+  grant.projectId === null || tool.projectScoped
+    ? []
+    : [
+        {
+          why: `it is scoped to project "${grant.projectId}" and ${tool.name} works across projects`,
+          params: ['projectId'],
+          remove: ['projectId'],
+          consentChoice: '"All projects you can access"',
+        },
+      ];
+
+const categoryRestriction = (
+  tool: NeonTool,
+  grant: GrantContext,
+): Restriction[] =>
+  grant.scopes === null ||
+  tool.scope === null ||
+  ALWAYS_AVAILABLE_TOOLS.has(tool.name) ||
+  grant.scopes.includes(tool.scope)
+    ? []
+    : [
+        {
+          why: `it does not include the "${tool.scope}" tool category`,
+          params: ['category'],
+          remove: [],
+          change: `adds category=${tool.scope} to the MCP server URL or removes every category param`,
+          consentChoice: `the "${SCOPE_CATEGORY_LABELS[tool.scope]}" tool category`,
+        },
+      ];
+
+const roleRestriction = (tool: NeonTool, grant: GrantContext): Restriction[] =>
+  grant.roleName === undefined || !PINNED_ROLE_WITHHELD_TOOLS.has(tool.name)
+    ? []
+    : [
+        {
+          why: `it pins the Postgres role "${grant.roleName}", whose credentials ${tool.name} would hand out`,
+          params: ['roleName'],
+          remove: ['roleName'],
+          consentChoice: 'an empty Postgres role name',
+        },
+      ];
+
 const grantRestrictions = (
   tool: NeonTool,
   grant: GrantContext,
-): Restriction[] => {
-  if (UNRESTRICTED_GRANT_TOOLS.has(tool.name)) {
-    return isUnrestrictedGrant(grant)
-      ? []
-      : [
-          {
-            why: `${tool.name} reaches any Neon API route, so it needs every tool category, all projects, and no pinned Postgres role`,
-            fix: 'removes projectId, category, and roleName from the MCP server URL',
-          },
-        ];
-  }
-
-  const restrictions: Restriction[] = [];
-
-  if (grant.projectId !== null && !tool.projectScoped) {
-    restrictions.push({
-      why: `it is scoped to project "${grant.projectId}" and ${tool.name} is not limited to one project; tools that act on that project still work and take its ID automatically`,
-      fix: 'removes projectId from the MCP server URL',
-      consentChoice: '"All projects you can access"',
-    });
-  }
-
-  if (
-    grant.scopes !== null &&
-    tool.scope !== null &&
-    !ALWAYS_AVAILABLE_TOOLS.has(tool.name) &&
-    !grant.scopes.includes(tool.scope)
-  ) {
-    restrictions.push({
-      why: `it does not include the "${tool.scope}" tool category`,
-      fix: `adds category=${tool.scope} to the MCP server URL or removes every category param`,
-    });
-  }
-
-  if (
-    grant.roleName !== undefined &&
-    PINNED_ROLE_WITHHELD_TOOLS.has(tool.name)
-  ) {
-    restrictions.push({
-      why: `it pins the Postgres role "${grant.roleName}", whose credentials ${tool.name} would hand out`,
-      fix: 'removes roleName from the MCP server URL',
-    });
-  }
-
-  return restrictions;
-};
+): Restriction[] =>
+  UNRESTRICTED_GRANT_TOOLS.has(tool.name)
+    ? callApiRestriction(tool, grant)
+    : [
+        ...projectRestriction(tool, grant),
+        ...categoryRestriction(tool, grant),
+        ...roleRestriction(tool, grant),
+      ];
 
 const restrictionsFor = (
   tool: NeonTool,
@@ -85,14 +132,20 @@ const restrictionsFor = (
   ) {
     restrictions.push({
       why: 'it is read-only',
-      fix: 'removes readonly from the MCP server URL and drops any x-read-only header',
+      params: ['readonly'],
+      remove: ['readonly'],
+      header: 'x-read-only',
+      consentChoice: '"Read and write"',
     });
   }
 
   if (withheldBySecrets(tool, grant, false)) {
     restrictions.push({
       why: 'its secrets setting withholds tools that return only secrets',
-      fix: 'removes secrets from the MCP server URL and drops any X-Neon-Secrets header',
+      params: ['secrets'],
+      remove: ['secrets'],
+      header: 'X-Neon-Secrets',
+      consentChoice: '"All secrets"',
     });
   }
 
@@ -100,6 +153,62 @@ const restrictionsFor = (
 };
 
 const AND = new Intl.ListFormat('en', { type: 'conjunction' });
+
+const setInRequest = (restriction: Restriction, source: GrantSource) =>
+  !source.oauth ||
+  restriction.params.some((param) => source.fromRequest.has(param));
+
+const urlSteps = (restrictions: readonly Restriction[]): string[] => {
+  const steps: string[] = [];
+
+  const removals = restrictions.flatMap((restriction) => restriction.remove);
+
+  if (removals.length > 0) {
+    steps.push(`removes ${AND.format(removals)} from the MCP server URL`);
+  }
+
+  steps.push(
+    ...restrictions.flatMap((restriction) =>
+      restriction.change === undefined ? [] : [restriction.change],
+    ),
+  );
+
+  const headers = restrictions.flatMap((restriction) =>
+    restriction.header === undefined ? [] : [restriction.header],
+  );
+
+  if (headers.length > 0) {
+    steps.push(
+      `drops any ${AND.format(headers)} ${headers.length > 1 ? 'headers' : 'header'}`,
+    );
+  }
+
+  return steps;
+};
+
+const howToUse = (
+  toolName: string,
+  restrictions: readonly Restriction[],
+  source: GrantSource,
+): string => {
+  const steps = urlSteps(
+    restrictions.filter((restriction) => setInRequest(restriction, source)),
+  );
+
+  const choices = restrictions.flatMap((restriction) =>
+    setInRequest(restriction, source) ? [] : [restriction.consentChoice],
+  );
+
+  const signIn = `disconnects the Neon MCP server in the MCP client and connects again, choosing ${AND.format(choices)} on the consent page`;
+
+  if (choices.length === 0) {
+    return `To use ${toolName}, the user ${AND.format(steps)}, then reconnects.`;
+  }
+
+  return steps.length === 0
+    ? `To use ${toolName}, the user ${signIn}.`
+    : `To use ${toolName}, the user ${AND.format(steps)}, then ${signIn}.`;
+};
 
 /** A Neon tool missing from a connection's tool list, and why. */
 export type HiddenTool = { readonly tool: NeonTool; readonly reason: string };
@@ -109,11 +218,17 @@ export type HiddenTool = { readonly tool: NeonTool; readonly reason: string };
  * out, or undefined when the tool is listed or does not exist. Clients that
  * reuse one tool catalog across connections still offer the missing tools.
  */
-export const hiddenTool = (
-  toolName: string,
-  grant: GrantContext,
-  readOnly: boolean,
-): HiddenTool | undefined => {
+export const hiddenTool = ({
+  toolName,
+  grant,
+  readOnly,
+  source,
+}: {
+  readonly toolName: string;
+  readonly grant: GrantContext;
+  readonly readOnly: boolean;
+  readonly source: GrantSource;
+}): HiddenTool | undefined => {
   const tool = NEON_TOOLS.find((candidate) => candidate.name === toolName);
 
   const listed = getFilteredTools(grant, readOnly).some(
@@ -126,15 +241,14 @@ export const hiddenTool = (
 
   const restrictions = restrictionsFor(tool, grant, readOnly);
 
-  const consentChoices = restrictions.flatMap((restriction) =>
-    restriction.consentChoice === undefined ? [] : [restriction.consentChoice],
-  );
+  const projectNote =
+    grant.projectId !== null &&
+    restrictions.some((restriction) => restriction.params.includes('projectId'))
+      ? ` Tools that act on project "${grant.projectId}" still work and take its ID automatically.`
+      : '';
 
-  const reason =
-    `${toolName} is not available on this connection: ${restrictions.map((restriction) => restriction.why).join('; ')}. ` +
-    `To use ${toolName}, the user ${AND.format(restrictions.map((restriction) => restriction.fix))}, then reconnects; ` +
-    'with OAuth, they also log out of the Neon MCP server in the MCP client and authorize again, ' +
-    `${consentChoices.length > 0 ? `choosing ${AND.format(consentChoices)}` : 'granting that access'} on the consent page.`;
-
-  return { tool, reason };
+  return {
+    tool,
+    reason: `${toolName} is not available on this connection: ${restrictions.map((restriction) => restriction.why).join('; ')}.${projectNote} ${howToUse(toolName, restrictions, source)}`,
+  };
 };

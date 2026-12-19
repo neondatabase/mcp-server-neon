@@ -2,7 +2,7 @@
 
 # [NEXT]
 
-Calling a tool that the connection's grant leaves out of its tool list (project scope, categories, read-only mode, pinned role, or secrets setting) returns a tool error that names each restriction and how to reconnect without it, for example `list_projects is not available on this connection: it is scoped to project "<id>" and list_projects is not limited to one project; tools that act on that project still work and take its ID automatically. To use list_projects, the user removes projectId from the MCP server URL, then reconnects; ...`. Before, the call failed with `MCP error -32602: Tool list_projects not found`, which clients that reuse one tool catalog across connections, such as published ChatGPT and Codex apps, hit on project-scoped connections. Unknown tool names still get `Tool <name> not found`.
+Calling a tool that the connection's grant leaves out of its tool list returns a tool error naming each restriction and how to remove it, from the MCP server URL or on the consent page, instead of `MCP error -32602: Tool <name> not found`. Clients that reuse one tool catalog across connections, such as published ChatGPT and Codex apps, hit this on project-scoped connections.
 
 New `projects` tools: `get_organization_spending_limit`, `set_organization_spending_limit`, `disable_organization_spending_limit`, and `delete_organization_spending_limit` manage an organization's spending limit. Read-only connections expose only get; project-scoped connections hide all four. Writes require Organization Admin permissions. Requires `@neon/tools` 3.3.0.
 

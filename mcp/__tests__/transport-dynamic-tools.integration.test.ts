@@ -745,8 +745,9 @@ describe('transport dynamic tool composition', () => {
     const { result } = ToolError.parse(call.body);
 
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain(
-      'run_sql_transaction is not available on this connection: it is read-only',
+    expect(result.content[0]?.text).toBe(
+      'run_sql_transaction is not available on this connection: it is read-only. ' +
+        'To use run_sql_transaction, the user disconnects the Neon MCP server in the MCP client and connects again, choosing "Read and write" on the consent page.',
     );
     expect(neon.connectionUriRequests()).toStrictEqual([]);
     expect(neon.sql).toStrictEqual([]);

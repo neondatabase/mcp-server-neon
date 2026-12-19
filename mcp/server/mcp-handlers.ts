@@ -1,8 +1,10 @@
 import { Context, Effect, Layer, Predicate } from 'effect';
 import { hiddenTool } from '../tools/hidden-tool-reason';
+import type { GrantParam, GrantSource } from '../tools/hidden-tool-reason';
 import type { AuthenticatedAuthInfo } from '../transport/oauth-token';
 import { withMcpSession } from '../utils/mcp-session';
 import { withProtocolVersionHeader } from '../utils/protocol-version-header';
+import { SECRETS_HEADER, SECRETS_PARAM } from '../utils/secrets';
 import { createAuthenticatedMcpHandler } from './authenticated-handler';
 import { toolListContext } from './authenticated-session';
 import { createDocsOnlyMcpHandler } from './docs-only-handler';
@@ -39,6 +41,32 @@ const calledTool = (request: Request) =>
     },
   );
 
+// The token does not record whether `secrets` narrowed it, so a request that
+// sets it at all is pointed at its URL or header first.
+const grantSource = (
+  request: Request,
+  authInfo: AuthenticatedAuthInfo,
+): GrantSource => {
+  if (authInfo.extra?.authMethod !== 'oauth') {
+    return { oauth: false };
+  }
+
+  const fromRequest = new Set<GrantParam>(
+    (authInfo.extra.grantDifferences ?? [])
+      .filter(({ kind }) => kind === 'narrowed')
+      .map(({ param }) => (param === 'x-read-only' ? 'readonly' : param)),
+  );
+
+  if (
+    new URL(request.url).searchParams.has(SECRETS_PARAM) ||
+    request.headers.has(SECRETS_HEADER)
+  ) {
+    fromRequest.add('secrets');
+  }
+
+  return { oauth: true, fromRequest };
+};
+
 const hiddenToolCall = Effect.fnUntraced(function* (
   request: Request,
   authInfo: AuthenticatedAuthInfo,
@@ -54,7 +82,13 @@ const hiddenToolCall = Effect.fnUntraced(function* (
   }
 
   const { grant, readOnly } = toolListContext(authInfo);
-  const hidden = hiddenTool(called.name, grant, readOnly);
+
+  const hidden = hiddenTool({
+    toolName: called.name,
+    grant,
+    readOnly,
+    source: grantSource(request, authInfo),
+  });
 
   return hidden === undefined ? undefined : { ...hidden, args: called.args };
 });
