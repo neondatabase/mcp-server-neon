@@ -160,6 +160,30 @@ describe('a call to a tool the grant hides', () => {
     );
   });
 
+  it('sends an OAuth connection whose grant and URL both scope it through both steps', async () => {
+    const token = await saveOAuthToken({ projectId: PROJECT_ID, scopes: null });
+
+    await expect(
+      refusal(token, 'create_project', `?projectId=${PROJECT_ID}`),
+    ).resolves.toBe(
+      `create_project is not available on this connection: it is scoped to project "${PROJECT_ID}" and create_project works across projects. ${projectNote} ` +
+        'To use create_project, the user removes projectId from the MCP server URL, then disconnects the Neon MCP server in the MCP client and connects again, choosing "All projects you can access" on the consent page.',
+    );
+  });
+
+  it('asks an OAuth grant without secrets for setup credentials only', async () => {
+    const token = await saveOAuthToken({
+      projectId: null,
+      scopes: null,
+      secrets: 'none',
+    });
+
+    await expect(refusal(token, 'get_realtime_secret')).resolves.toBe(
+      'get_realtime_secret is not available on this connection: its secrets setting withholds tools that return only secrets. ' +
+        'To use get_realtime_secret, the user disconnects the Neon MCP server in the MCP client and connects again, choosing "Setup credentials" on the consent page.',
+    );
+  });
+
   it('names the missing tool category', async () => {
     await expect(
       refusal(API_KEY, 'create_branch', '?category=querying'),

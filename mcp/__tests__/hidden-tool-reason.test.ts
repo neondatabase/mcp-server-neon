@@ -20,18 +20,26 @@ const GRANTS = {
   },
 } satisfies Record<string, GrantContext>;
 
+const ALL_PARAMS = [
+  'projectId',
+  'category',
+  'roleName',
+  'readonly',
+  'secrets',
+] as const;
+
 const SOURCES = {
   apiKey: { oauth: false },
-  oauthGrant: { oauth: true, fromRequest: new Set() },
+  oauthGrant: { oauth: true, inRequest: new Set(), narrowed: new Set() },
   oauthUrl: {
     oauth: true,
-    fromRequest: new Set([
-      'projectId',
-      'category',
-      'roleName',
-      'readonly',
-      'secrets',
-    ]),
+    inRequest: new Set(ALL_PARAMS),
+    narrowed: new Set(ALL_PARAMS),
+  },
+  oauthGrantAndUrl: {
+    oauth: true,
+    inRequest: new Set(ALL_PARAMS),
+    narrowed: new Set(),
   },
 } satisfies Record<string, GrantSource>;
 
