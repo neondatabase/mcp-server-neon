@@ -4,7 +4,7 @@ import {
 } from './grant-context';
 import type { GrantContext, ScopeCategory } from './grant-context';
 import { isReadOnly, parseReadOnlyHeader } from './read-only';
-import { SECRETS_HEADER, withRequestSecrets } from './secrets';
+import { grantSecrets, SECRETS_HEADER, withRequestSecrets } from './secrets';
 
 /** A grant param an OAuth connection's URL or headers can tighten. */
 export type RequestGrantParam =
@@ -12,7 +12,8 @@ export type RequestGrantParam =
   | 'x-read-only'
   | 'projectId'
   | 'category'
-  | 'roleName';
+  | 'roleName'
+  | 'secrets';
 
 /**
  * How a request's grant param differs from the token's grant. `narrowed`
@@ -156,18 +157,26 @@ export const narrowGrantToRequest = (
   const tokenReadOnly = isReadOnly({ scope: token.scope });
   const readOnly = narrowReadOnly(tokenReadOnly, params, headers);
 
+  const narrowed = withRequestSecrets(
+    narrowedGrant(grant, requested, scopes.scopes),
+    params,
+    headers.get(SECRETS_HEADER),
+  );
+
+  const secrets: RequestGrantDifference[] =
+    grantSecrets(narrowed) === grantSecrets(grant)
+      ? []
+      : [{ param: 'secrets', kind: 'narrowed' }];
+
   return {
-    grant: withRequestSecrets(
-      narrowedGrant(grant, requested, scopes.scopes),
-      params,
-      headers.get(SECRETS_HEADER),
-    ),
+    grant: narrowed,
     readOnly: tokenReadOnly || readOnly.some(({ kind }) => kind === 'narrowed'),
     differences: [
       ...readOnly,
       ...narrowValue('projectId', grant.projectId, requested.projectId),
       ...scopes.differences,
       ...narrowValue('roleName', grant.roleName, requested.roleName),
+      ...secrets,
     ],
   };
 };

@@ -184,6 +184,21 @@ describe('a call to a tool the grant hides', () => {
     );
   });
 
+  it('sends an OAuth grant without secrets through both steps when the URL repeats it', async () => {
+    const token = await saveOAuthToken({
+      projectId: null,
+      scopes: null,
+      secrets: 'none',
+    });
+
+    await expect(
+      refusal(token, 'get_realtime_secret', '?secrets=none'),
+    ).resolves.toBe(
+      'get_realtime_secret is not available on this connection: its secrets setting withholds tools that return only secrets. ' +
+        'To use get_realtime_secret, the user removes secrets from the MCP server URL and drops any X-Neon-Secrets header, then disconnects the Neon MCP server in the MCP client and connects again, choosing "Setup credentials" on the consent page.',
+    );
+  });
+
   it('names the missing tool category', async () => {
     await expect(
       refusal(API_KEY, 'create_branch', '?category=querying'),

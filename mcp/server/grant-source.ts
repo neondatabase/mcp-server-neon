@@ -11,8 +11,6 @@ const URL_GRANT_PARAMS: readonly GrantParam[] = [
   SECRETS_PARAM,
 ];
 
-// The token does not record whether `secrets` narrowed it, so a request that
-// sets it is treated as the only source.
 /** Where the restrictions of an authenticated request's grant are set. */
 export const grantSource = (
   request: Request,
@@ -41,10 +39,6 @@ export const grantSource = (
       .filter(({ kind }) => kind === 'narrowed')
       .map(({ param }) => (param === 'x-read-only' ? 'readonly' : param)),
   );
-
-  if (inRequest.has('secrets')) {
-    narrowed.add('secrets');
-  }
 
   return { oauth: true, inRequest, narrowed };
 };
