@@ -125,9 +125,8 @@ describe('a call to a tool the grant hides', () => {
     const query = `?projectId=${PROJECT_ID}`;
 
     await expect(refusal(API_KEY, 'list_projects', query)).resolves.toBe(
-      `list_projects is not available on this connection: the connection is scoped to project "${PROJECT_ID}", and list_projects is not limited to one project. ` +
-        'Tools that act on that project still work and take its ID automatically. ' +
-        'To use list_projects, the user removes the projectId query param from the MCP server URL and reconnects; ' +
+      `list_projects is not available on this connection: it is scoped to project "${PROJECT_ID}" and list_projects is not limited to one project; tools that act on that project still work and take its ID automatically. ` +
+        'To use list_projects, the user removes projectId from the MCP server URL, then reconnects; ' +
         'with OAuth, they also log out of the Neon MCP server in the MCP client and authorize again, choosing "All projects you can access" on the consent page.',
     );
 
@@ -144,7 +143,7 @@ describe('a call to a tool the grant hides', () => {
     const token = await saveOAuthToken({ projectId: PROJECT_ID, scopes: null });
 
     await expect(refusal(token, 'create_project')).resolves.toContain(
-      `create_project is not available on this connection: the connection is scoped to project "${PROJECT_ID}"`,
+      `create_project is not available on this connection: it is scoped to project "${PROJECT_ID}"`,
     );
   });
 
@@ -152,16 +151,49 @@ describe('a call to a tool the grant hides', () => {
     await expect(
       refusal(API_KEY, 'create_branch', '?category=querying'),
     ).resolves.toContain(
-      'create_branch is not available on this connection: the connection does not include the "branches" tool category. ' +
-        'To use create_branch, the user adds category=branches to the MCP server URL',
+      'create_branch is not available on this connection: it does not include the "branches" tool category. ' +
+        'To use create_branch, the user adds category=branches to the MCP server URL or removes every category param, then reconnects;',
     );
   });
 
-  it('names read-only mode', async () => {
+  it('names every restriction that hides the tool', async () => {
     await expect(
-      refusal(API_KEY, 'create_branch', '?readonly=true'),
+      refusal(
+        API_KEY,
+        'create_project',
+        `?projectId=${PROJECT_ID}&readonly=true`,
+      ),
     ).resolves.toContain(
-      'create_branch is not available on this connection: the connection is read-only and create_branch can change Neon resources.',
+      `create_project is not available on this connection: it is scoped to project "${PROJECT_ID}" and create_project is not limited to one project; tools that act on that project still work and take its ID automatically; it is read-only. ` +
+        'To use create_project, the user removes projectId from the MCP server URL and removes readonly from the MCP server URL and drops any x-read-only header, then reconnects;',
+    );
+  });
+
+  it('names a pinned role', async () => {
+    await expect(
+      refusal(API_KEY, 'get_connection_string', '?roleName=reader'),
+    ).resolves.toBe(
+      'get_connection_string is not available on this connection: it pins the Postgres role "reader", whose credentials get_connection_string would hand out. ' +
+        'To use get_connection_string, the user removes roleName from the MCP server URL, then reconnects; ' +
+        'with OAuth, they also log out of the Neon MCP server in the MCP client and authorize again, granting that access on the consent page.',
+    );
+  });
+
+  it('names the secrets setting', async () => {
+    await expect(
+      refusal(API_KEY, 'get_realtime_secret', '?secrets=none'),
+    ).resolves.toContain(
+      'get_realtime_secret is not available on this connection: its secrets setting withholds tools that return only secrets. ' +
+        'To use get_realtime_secret, the user removes secrets from the MCP server URL and drops any X-Neon-Secrets header, then reconnects;',
+    );
+  });
+
+  it('names what call_api needs', async () => {
+    await expect(
+      refusal(API_KEY, 'call_api', '?category=querying'),
+    ).resolves.toContain(
+      'call_api is not available on this connection: call_api reaches any Neon API route, so it needs every tool category, all projects, and no pinned Postgres role. ' +
+        'To use call_api, the user removes projectId, category, and roleName from the MCP server URL, then reconnects;',
     );
   });
 

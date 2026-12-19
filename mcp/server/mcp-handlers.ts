@@ -32,7 +32,6 @@ const calledToolName = (request: Request) =>
     }
   });
 
-/** A `tools/call` for a tool the caller's grant leaves out of its tool list. */
 const hiddenToolCall = Effect.fnUntraced(function* (
   request: Request,
   authInfo: AuthenticatedAuthInfo,
