@@ -445,23 +445,25 @@ describe('pinned Postgres role on live Neon', { concurrent: false }, () => {
     'fails before SQL runs when the pinned role cannot log in, and recovers with LOGIN',
     async () => {
       if (!ownerSql) throw new Error('Owner connection is not ready.');
+      const sql = 'SELECT session_user::text, current_user::text';
       await ownerSql.query(`ALTER ROLE ${PINNED_ROLE} NOLOGIN`);
-      // NOLOGIN only refuses new logins. Neon's SQL-over-HTTP proxy can keep
-      // serving the role on a session it already holds, so end those too.
-      await ownerSql.query(
-        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1',
-        [PINNED_ROLE],
-      );
       try {
-        const refused = await call(pinned, 'run_sql', {
-          sql: 'SELECT session_user::text',
-        });
+        // NOLOGIN only refuses new logins, so end existing proxy sessions.
+        await ownerSql.query(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1',
+          [PINNED_ROLE],
+        );
+        // The proxy can report "no such user" for an existing NOLOGIN role.
+        const roles = await ownerSql.query(
+          'SELECT rolcanlogin FROM pg_roles WHERE rolname = $1',
+          [PINNED_ROLE],
+        );
+        expect(roles).toStrictEqual([{ rolcanlogin: false }]);
+
+        const refused = await call(pinned, 'run_sql', { sql });
         expect(refused.isError).toBe(true);
-        // An authentication error: the login was refused, so the statement
-        // never reached the executor. Neon's proxy reports NOLOGIN either as
-        // Postgres's "not permitted to log in" or as a failed SASL exchange (08P01).
         expect(refused.output).toMatch(
-          /SASL authentication failed|not permitted to log in/,
+          /SASL authentication failed|not permitted to log in|^NeonDbError: no such user\nSQLSTATE: 08P01$/,
         );
         expect(refused.output).not.toContain(ownerRole);
       } finally {
@@ -470,9 +472,7 @@ describe('pinned Postgres role on live Neon', { concurrent: false }, () => {
 
       // The proxy caches the refused login for roughly 15 seconds
       // (server_login_retry), so LOGIN takes effect only after that expires.
-      let identity = await call(pinned, 'run_sql', {
-        sql: 'SELECT session_user::text, current_user::text',
-      });
+      let identity = await call(pinned, 'run_sql', { sql });
       const recoveryDeadline = Date.now() + 60_000;
       while (
         identity.isError &&
@@ -480,15 +480,15 @@ describe('pinned Postgres role on live Neon', { concurrent: false }, () => {
         Date.now() < recoveryDeadline
       ) {
         await delay(2_000);
-        identity = await call(pinned, 'run_sql', {
-          sql: 'SELECT session_user::text, current_user::text',
-        });
+        identity = await call(pinned, 'run_sql', { sql });
       }
       if (identity.isError) {
         throw new Error(`run_sql failed after LOGIN: ${identity.output}`);
       }
       const restored = identitySchema.parse(JSON.parse(identity.output));
-      expect(restored[0]?.session_user).toBe(PINNED_ROLE);
+      expect(restored).toStrictEqual([
+        { session_user: PINNED_ROLE, current_user: PINNED_ROLE },
+      ]);
     },
     LIVE_TEST_TIMEOUT_MS,
   );
