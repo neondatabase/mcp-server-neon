@@ -5,6 +5,10 @@ import {
   ACCESS_NOTES,
   ACCESS_PARAMS,
   API_KEY_BODY,
+  CHOOSE_READER,
+  CONNECT_READER,
+  CREATE_READER,
+  CREATE_READER_TITLE,
   HERO_LEAD,
   INSTALL_PART,
   INSTALL_TABS,
@@ -122,7 +126,14 @@ const lazily = (render: () => string) => {
 // which every cold /mcp instance does; only a browser visit reads the result.
 const layoutBody = lazily(() => {
   const partContent = {
-    install: `<div><nav class="tabs-row" aria-label="MCP clients" data-clients>${clientLinks}</nav>${clientPanels()}</div>`,
+    install: `<div><nav class="tabs-row" aria-label="MCP clients" data-clients>${clientLinks}</nav>${clientPanels()}</div>
+      <p class="prose"><a href="#read-only">Set up read-only SQL</a> for one project with a restricted Postgres role.</p>`,
+    'read-only': `${prose(CHOOSE_READER)}
+      <details class="reader-setup">
+        <summary>${CREATE_READER_TITLE}</summary>
+        ${prose(CREATE_READER)}
+      </details>
+      ${prose(CONNECT_READER)}`,
     'api-key': prose(API_KEY_BODY),
     access: `${accessParams}${prose(ACCESS_NOTES)}`,
     tools: `<div class="tool-groups">${TOOL_GROUPS_HTML}</div>`,
