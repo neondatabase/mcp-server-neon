@@ -11,8 +11,9 @@
  *    `_meta.threadId` lands on the span as `gen_ai.conversation.id`
  *  - A 2026-07-28 request without `MCP-Protocol-Version` is marked on its
  *    request span
- *  - Every tool call is traced, without Next.js spans; other requests, 401s
- *    included, only when their trace falls in the sample
+ *  - Failed and slow tool calls are always traced, without Next.js spans;
+ *    healthy tool calls and other requests, 401s included, only when their
+ *    trace falls in the sample
  *  - Spans from Effect routes nest under the request's HTTP server span
  */
 
@@ -29,7 +30,12 @@ import {
   SENTRY_FIXTURE_ITEMS_URL,
   type EnvelopeItem,
 } from './sentry-fixture.js';
-import { IN_SAMPLE, newTrace } from './trace-sample.js';
+import {
+  IN_SAMPLE,
+  IN_TOOL_CALL_SAMPLE,
+  OUT_OF_SAMPLE,
+  newTrace,
+} from './trace-sample.js';
 
 const PORT = process.env.E2E_PORT ?? '3100';
 const DOCS_URL = new URL(`http://localhost:${PORT}/mcp?category=docs`);
@@ -181,14 +187,40 @@ const SEARCH_DOCS_CALL = {
   params: { name: 'search_docs', arguments: { query: 'lsn' } },
 };
 
+const SEARCH_DOCS_ERROR_CALL = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'tools/call',
+  params: { name: 'search_docs', arguments: { query: 'fixture-500' } },
+};
+
+const sampledFetch =
+  (sampleRand: number): typeof fetch =>
+  async (input, init) => {
+    const headers = new Headers(init?.headers);
+
+    for (const [key, value] of Object.entries(newTrace(sampleRand).headers)) {
+      headers.set(key, value);
+    }
+
+    return fetch(input, { ...init, headers });
+  };
+
 async function connectLegacyClient(name: string) {
-  const transport = new LegacyStreamableHTTPClientTransport(DOCS_URL);
+  const transport = new LegacyStreamableHTTPClientTransport(DOCS_URL, {
+    fetch: sampledFetch(IN_TOOL_CALL_SAMPLE),
+  });
+
   const client = new LegacyClient({ name, version: '1.0.0' });
+
   await client.connect(transport);
+
   const sessionId = transport.sessionId;
+
   if (sessionId === undefined) {
     throw new Error('The server did not assign a session id on initialize');
   }
+
   return { client, sessionId };
 }
 
@@ -266,7 +298,7 @@ test.describe('Session tracing', () => {
   test('a tool call trace leaves out framework and duplicate spans', async ({
     request,
   }) => {
-    const { traceId, headers } = newTrace();
+    const { traceId, headers } = newTrace(IN_TOOL_CALL_SAMPLE);
 
     await request.post('/mcp?category=docs', {
       headers: { ...MCP_HEADERS, ...headers },
@@ -396,21 +428,23 @@ test.describe('Session tracing', () => {
     expect(status).toBe(401);
   });
 
-  test('a request without a tool call is traced when its trace is in the sample', async ({
+  test('routine requests and healthy tool calls are traced only when their trace is in the sample', async ({
     request,
   }) => {
     const sampled = {
       listTools: newTrace(IN_SAMPLE),
       rejected: newTrace(IN_SAMPLE),
+      toolCall: newTrace(IN_TOOL_CALL_SAMPLE),
     };
 
     const unsampled = {
       listTools: newTrace(),
       rejected: newTrace(),
       health: newTrace(),
+      toolCall: newTrace(OUT_OF_SAMPLE),
     };
 
-    const toolCall = newTrace();
+    const failedToolCall = newTrace(OUT_OF_SAMPLE);
 
     const listTools = async (path: string, trace: { headers: object }) =>
       request.post(path, {
@@ -424,30 +458,40 @@ test.describe('Session tracing', () => {
       listTools('/mcp?category=docs', sampled.listTools),
       listTools('/mcp?category=docs', unsampled.listTools),
       request.get('/api/health', { headers: unsampled.health.headers }),
+      request.post('/mcp?category=docs', {
+        headers: { ...MCP_HEADERS, ...sampled.toolCall.headers },
+        data: SEARCH_DOCS_CALL,
+      }),
+      request.post('/mcp?category=docs', {
+        headers: { ...MCP_HEADERS, ...unsampled.toolCall.headers },
+        data: SEARCH_DOCS_CALL,
+      }),
     ]);
 
     expect(responses.map((response) => response.status())).toStrictEqual([
-      401, 401, 200, 200, 200,
+      401, 401, 200, 200, 200, 200, 200,
     ]);
 
-    const called = await request.post('/mcp?category=docs', {
-      headers: { ...MCP_HEADERS, ...toolCall.headers },
-      data: SEARCH_DOCS_CALL,
+    const failed = await request.post('/mcp?category=docs', {
+      headers: { ...MCP_HEADERS, ...failedToolCall.headers },
+      data: SEARCH_DOCS_ERROR_CALL,
     });
 
-    expect(called.status()).toBe(200);
+    expect(failed.status()).toBe(200);
 
     // Each request's transaction is sent or dropped once its response ends,
-    // so the earlier ones have been decided when the last one arrives.
-    await eventually((items) => transactionOf(items, toolCall.traceId));
+    // so the earlier ones have been decided when the failed call arrives.
+    await eventually((items) => transactionOf(items, failedToolCall.traceId));
 
     const items = await sentryItems();
 
     expect(transactionOf(items, sampled.rejected.traceId)).toBeDefined();
     expect(transactionOf(items, sampled.listTools.traceId)).toBeDefined();
+    expect(transactionOf(items, sampled.toolCall.traceId)).toBeDefined();
     expect(transactionOf(items, unsampled.rejected.traceId)).toBeUndefined();
     expect(transactionOf(items, unsampled.listTools.traceId)).toBeUndefined();
     expect(transactionOf(items, unsampled.health.traceId)).toBeUndefined();
+    expect(transactionOf(items, unsampled.toolCall.traceId)).toBeUndefined();
   });
 
   test('an Effect route span is a child of the request span', async ({
@@ -472,8 +516,8 @@ test.describe('Session tracing', () => {
   test('a 2026-07-28 request without MCP-Protocol-Version is marked on its request span', async ({
     request,
   }) => {
-    const missing = newTrace();
-    const sent = newTrace();
+    const missing = newTrace(IN_TOOL_CALL_SAMPLE);
+    const sent = newTrace(IN_TOOL_CALL_SAMPLE);
 
     const getDoc = {
       jsonrpc: '2.0',
@@ -540,7 +584,9 @@ test.describe('Session tracing', () => {
     request,
   }) => {
     const threadId = `e2e-thread-${crypto.randomUUID()}`;
-    const transport = new StreamableHTTPClientTransport(DOCS_URL);
+    const transport = new StreamableHTTPClientTransport(DOCS_URL, {
+      fetch: sampledFetch(IN_TOOL_CALL_SAMPLE),
+    });
     const client = new Client(
       { name: 'session-tracing-modern', version: '1.0.0' },
       { versionNegotiation: { mode: { pin: '2026-07-28' } } },
