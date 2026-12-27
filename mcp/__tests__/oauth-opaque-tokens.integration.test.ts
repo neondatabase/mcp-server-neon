@@ -11,6 +11,7 @@ import { createServer as createHttpServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { text } from 'node:stream/consumers';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { neonBranch, neonProject } from './helpers/neon-objects';
@@ -707,9 +708,28 @@ describe('opaque MCP OAuth tokens', () => {
       },
     );
 
+    it('finds the live token when the session was refreshed twice', async () => {
+      const { pair, upstream } = await signIn();
+      const live: unknown[] = [];
+
+      neonApi.whileInFlight = async () => {
+        const next = await refreshed(pair.refresh_token);
+        const last = await refreshed(next.refresh_token);
+
+        const token = await storedToken(last.access_token);
+
+        live.push(token.upstreamAccessToken);
+      };
+
+      await expectToolCallSucceeds(pair.access_token);
+
+      expect(neonApi.bearers).toStrictEqual([upstream.accessToken, ...live]);
+    });
+
     it('waits for the new pair when upstream replaced the token before it is stored', async () => {
       const { pair, upstream } = await signIn();
       const replacements: unknown[] = [];
+      const saves: Promise<unknown>[] = [];
 
       neonApi.whileInFlight = async () => {
         const next = await refreshed(pair.refresh_token);
@@ -717,12 +737,12 @@ describe('opaque MCP OAuth tokens', () => {
 
         replacements.push(token.upstreamAccessToken);
         await model.deleteToken(token);
-        setTimeout(() => {
-          void model.saveToken(token);
-        }, 100);
+        // Later than the first lookup, and within the last one.
+        saves.push(delay(300).then(async () => model.saveToken(token)));
       };
 
       await expectToolCallSucceeds(pair.access_token);
+      await Promise.all(saves);
 
       expect(neonApi.bearers).toStrictEqual([
         upstream.accessToken,

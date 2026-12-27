@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Effect, Redacted } from 'effect';
+import type { Token } from 'oauth2-server';
 import { z } from 'zod';
 import { holdToken } from '../held-tokens';
 import type { AuthenticatedAuthInfo } from '../transport/oauth-token';
@@ -26,18 +27,29 @@ const storedFields = z.object({
   user: z.object({ id: z.string() }),
 });
 
+// Each refresh deletes the access token before it, so after two refreshes
+// only the last one's is still stored.
+const latestToken = async (
+  refreshToken: string,
+): Promise<Token | undefined> => {
+  const rotation = await model.getRefreshResult(refreshToken);
+
+  if (rotation === undefined) {
+    return undefined;
+  }
+
+  const issued = await model.getAccessToken(rotation.accessToken);
+
+  return issued === undefined && rotation.refreshToken !== refreshToken
+    ? latestToken(rotation.refreshToken)
+    : issued;
+};
+
 /** The session after the refresh that ended its token; none if it was revoked or the new pair isn't stored yet. */
 const refreshedSession = async (
   session: Session,
 ): Promise<Session | undefined> => {
-  const rotation = await model.getRefreshResult(
-    Redacted.value(session.refreshToken),
-  );
-
-  const stored =
-    rotation === undefined
-      ? undefined
-      : await model.getAccessToken(rotation.accessToken);
+  const stored = await latestToken(Redacted.value(session.refreshToken));
 
   if (stored === undefined) {
     return undefined;
