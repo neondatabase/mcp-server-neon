@@ -6,6 +6,8 @@ type HeldToken = {
   holders: number;
   readonly findReplacement: FindReplacement;
   finding: Promise<string | undefined> | undefined;
+  /** Whether a rejected token had a replacement; unset while none was rejected. */
+  replaced: boolean | undefined;
 };
 
 // Keyed by the token the running calls started with, so a request is only
@@ -14,17 +16,19 @@ const heldTokens = new Map<string, HeldToken>();
 
 /**
  * Keeps `token` replaceable while a call that uses it runs. Calls that share a
- * token share its replacement. Returns the release.
+ * token share its replacement. Returns the release, which tells whether a
+ * rejected token had a replacement, or undefined when none was rejected.
  */
 export const holdToken = (
   token: string,
   findReplacement: FindReplacement,
-): (() => void) => {
+): (() => boolean | undefined) => {
   const held = heldTokens.get(token) ?? {
     current: token,
     holders: 0,
     findReplacement,
     finding: undefined,
+    replaced: undefined,
   };
 
   held.holders += 1;
@@ -36,6 +40,8 @@ export const holdToken = (
     if (held.holders === 0) {
       heldTokens.delete(token);
     }
+
+    return held.replaced;
   };
 };
 
@@ -43,6 +49,7 @@ const findOnce = async (held: HeldToken) => {
   const replacement = await held.findReplacement();
 
   held.current = replacement ?? held.current;
+  held.replaced = replacement !== undefined;
 
   return replacement;
 };

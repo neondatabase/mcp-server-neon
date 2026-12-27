@@ -99,7 +99,10 @@ const replacementFinder = (initial: Session) => {
       // The caller still gets the 401 the Neon API answered.
       logger.warn('Could not look up a replaced upstream token', {
         clientId: session.clientId,
-        error,
+        error:
+          error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : String(error),
       });
 
       return undefined;
@@ -110,6 +113,8 @@ const replacementFinder = (initial: Session) => {
 /**
  * Runs a tool call so that a refresh of its OAuth session while it runs does
  * not fail its Neon API requests. API-key callers have nothing to refresh.
+ * After a 401, `neon.oauth.token_replaced` on the tool span tells whether a
+ * newer token was found.
  */
 export const followingRefreshes =
   ({ clientId, extra }: AuthenticatedAuthInfo) =>
@@ -134,6 +139,16 @@ export const followingRefreshes =
         holdToken(session.upstreamToken, replacementFinder(session)),
       ),
       () => call,
-      (release) => Effect.sync(release),
+      (release) =>
+        Effect.sync(release).pipe(
+          Effect.flatMap((replaced) =>
+            replaced === undefined
+              ? Effect.void
+              : Effect.annotateCurrentSpan(
+                  'neon.oauth.token_replaced',
+                  replaced,
+                ),
+          ),
+        ),
     );
   };

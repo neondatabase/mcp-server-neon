@@ -12,6 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { text } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
+import { flush, init, startSpan } from '@sentry/node';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { neonBranch, neonProject } from './helpers/neon-objects';
@@ -35,6 +36,25 @@ delete process.env.REDIS_URL;
 const PROJECT_ID = 'proj-opaque-tokens';
 
 const REPLAY_GRACE_MS = 5 * 60_000;
+
+const TOKEN_REPLACED = 'neon.oauth.token_replaced';
+
+/** `neon.oauth.token_replaced` of every finished tool span. */
+const tokenReplaced: unknown[] = [];
+
+init({
+  dsn: 'http://public@127.0.0.1:1/1',
+  tracesSampleRate: 1,
+  beforeSendTransaction: ({ spans }) => {
+    tokenReplaced.push(
+      ...(spans ?? [])
+        .filter(({ op }) => op === 'mcp.server')
+        .map(({ data }) => data[TOKEN_REPLACED]),
+    );
+
+    return null;
+  },
+});
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -485,6 +505,14 @@ const callTool = async (
 const describeProject = async (bearer: string) =>
   callTool(bearer, 'describe_project', { project_id: PROJECT_ID });
 
+/** What the tool span of one `describe_project` call says about its token. */
+const tracedDescribeProject = async (bearer: string) => {
+  await startSpan({ name: 'request' }, async () => describeProject(bearer));
+  await flush();
+
+  return tokenReplaced;
+};
+
 const expectToolCallSucceeds = async (bearer: string) => {
   const call = await describeProject(bearer);
 
@@ -510,6 +538,7 @@ describe('opaque MCP OAuth tokens', () => {
     neonApi.bodies.length = 0;
     neonApi.whileInFlight = undefined;
     logged.length = 0;
+    tokenReplaced.length = 0;
   });
 
   afterAll(async () => {
@@ -806,6 +835,34 @@ describe('opaque MCP OAuth tokens', () => {
       expect(call.body).toContain('"isError":true');
       expect(call.body).toContain('[HTTP 401]');
       expect(neonApi.bearers).toStrictEqual([upstream.accessToken]);
+    });
+
+    it('records on the tool span whether a rejected token was replaced', async () => {
+      const { pair } = await signIn();
+
+      await expect(
+        tracedDescribeProject(pair.access_token),
+      ).resolves.toStrictEqual([undefined]);
+
+      const refreshes: TokenPair[] = [];
+
+      neonApi.whileInFlight = async () => {
+        refreshes.push(await refreshed(pair.refresh_token));
+      };
+
+      await expect(
+        tracedDescribeProject(pair.access_token),
+      ).resolves.toStrictEqual([undefined, true]);
+
+      const [next] = refreshes;
+
+      neonApi.whileInFlight = async () => {
+        neonApi.accessTokens.clear();
+      };
+
+      await expect(
+        tracedDescribeProject(next.access_token),
+      ).resolves.toStrictEqual([undefined, true, false]);
     });
 
     it('fails the call when the new pair was revoked too', async () => {
