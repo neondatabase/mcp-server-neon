@@ -71,10 +71,9 @@ const heldTokenOf = (request: Request) =>
 type Send = (request: Request) => Promise<Response>;
 
 const sendAs = async (
-  held: HeldToken,
-  request: Request,
   token: string,
-  send: Send,
+  request: Request,
+  { held, send }: { readonly held: HeldToken; readonly send: Send },
 ): Promise<Response> => {
   setBearer(request, token);
 
@@ -93,7 +92,7 @@ const sendAs = async (
 
   await response.body?.cancel();
 
-  return sendAs(held, again, replacement, send);
+  return sendAs(replacement, again, { held, send });
 };
 
 /**
@@ -110,5 +109,5 @@ export const sendWithHeldToken = async (
 
   return held === undefined
     ? send(request)
-    : sendAs(held, request, held.current, send);
+    : sendAs(held.current, request, { held, send });
 };
