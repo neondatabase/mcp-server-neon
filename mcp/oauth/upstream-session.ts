@@ -113,8 +113,9 @@ const replacementFinder = (initial: Session) => {
 /**
  * Runs a tool call so that a refresh of its OAuth session while it runs does
  * not fail its Neon API requests. API-key callers have nothing to refresh.
- * After a 401, `neon.oauth.token_replaced` on the tool span tells whether a
- * newer token was found.
+ * When the held token was rejected, `neon.oauth.token_replaced` on the tool span
+ * tells whether a newer one was found. Calls running on the same token share the
+ * value, because their requests look alike.
  */
 export const followingRefreshes =
   ({ clientId, extra }: AuthenticatedAuthInfo) =>
