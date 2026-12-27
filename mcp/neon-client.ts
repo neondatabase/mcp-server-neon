@@ -5,6 +5,7 @@ import {
   type ListProjectsData,
 } from '@neon/sdk';
 import { NEON_API_HOST } from './constants';
+import { sendWithHeldToken } from './held-tokens';
 import pkg from '../package.json';
 
 export type { AuthDetailsResponse };
@@ -58,7 +59,7 @@ export const fetchAsMcpServer: typeof fetch = (input, init) => {
       ? input.signal
       : init?.signal;
 
-  return fetch(request, { signal });
+  return sendWithHeldToken(request, async (sent) => fetch(sent, { signal }));
 };
 
 /**

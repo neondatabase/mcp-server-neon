@@ -2,8 +2,6 @@ import { Effect } from 'effect';
 import { toolSpecificAnalytics } from '../analytics/tool-call-analytics';
 import { toolSpanClientAttributes } from '../sentry/tool-span';
 import { setSentryTags } from '../sentry/utils';
-import { checkGrantConflicts } from '../tools/grant-conflict';
-import { invokeTool } from '../tools/registration';
 import {
   authenticatedCall,
   toolCallProperties,
@@ -12,6 +10,7 @@ import {
 } from './authenticated-session';
 import type { AuthenticatedServer } from './authenticated-session';
 import type { RefusedToolCall, ToolCall } from './register-tools';
+import { runTool } from './run-tool';
 import { renderToolCall } from './tool-call';
 import type { ToolCallOutcome } from './tool-call';
 import { withTrackedToolCall } from './tool-outcome';
@@ -69,33 +68,6 @@ const trackedEvent = ({
     clientName: agent.clientName,
   },
 });
-
-const runTool = ({
-  server,
-  caller: { context, grant, readOnly, agent, userAgent },
-  tool,
-  args,
-}: {
-  readonly server: AuthenticatedServer;
-  readonly caller: Caller;
-  readonly tool: Parameters<ToolCall>[0]['tool'];
-  readonly args: unknown;
-}) =>
-  checkGrantConflicts({
-    tool,
-    differences: server.authInfo.extra?.grantDifferences ?? [],
-    clientId: server.authInfo.clientId,
-  }).pipe(
-    Effect.andThen(() =>
-      invokeTool(tool.name, args, grant, {
-        account: context.account,
-        readOnly,
-        clientApplication: agent.clientApplication,
-        apiKey: context.apiKey,
-        userAgent,
-      }),
-    ),
-  );
 
 const executeAndFinalize = ({
   server,

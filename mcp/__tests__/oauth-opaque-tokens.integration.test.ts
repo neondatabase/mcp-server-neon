@@ -13,7 +13,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import { text } from 'node:stream/consumers';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { neonProject } from './helpers/neon-objects';
+import { neonBranch, neonProject } from './helpers/neon-objects';
 import { selfSignedCertificate } from './helpers/self-signed-certificate';
 
 // The Hydra stand-in's certificate is self-signed.
@@ -43,23 +43,32 @@ type HydraStandIn = {
   rotate: boolean;
   /** Returns the same refresh token when not rotating, instead of none. */
   echo: boolean;
-  readonly live: Set<string>;
+  /** Each live refresh token and the access token issued with it. */
+  readonly live: Map<string, string>;
 };
 
 type NeonApiStandIn = {
   /** The bearer of every request the Neon API received. */
   readonly bearers: string[];
+  readonly bodies: string[];
   readonly accessTokens: Set<string>;
+  /** Runs once, after the next request arrives and before its bearer is checked. */
+  whileInFlight: (() => Promise<void>) | undefined;
 };
 
 const hydra: HydraStandIn = {
   received: [],
   rotate: true,
   echo: false,
-  live: new Set(),
+  live: new Map(),
 };
 
-const neonApi: NeonApiStandIn = { bearers: [], accessTokens: new Set() };
+const neonApi: NeonApiStandIn = {
+  bearers: [],
+  bodies: [],
+  accessTokens: new Set(),
+  whileInFlight: undefined,
+};
 
 const issueUpstreamAccessToken = () => {
   const accessToken = `upstream-at-${crypto.randomUUID()}`;
@@ -69,18 +78,14 @@ const issueUpstreamAccessToken = () => {
   return accessToken;
 };
 
-const issueUpstreamRefreshToken = () => {
+const issueUpstreamPair = () => {
+  const accessToken = issueUpstreamAccessToken();
   const refreshToken = `upstream-rt-${crypto.randomUUID()}`;
 
-  hydra.live.add(refreshToken);
+  hydra.live.set(refreshToken, accessToken);
 
-  return refreshToken;
+  return { accessToken, refreshToken };
 };
-
-const issueUpstreamPair = () => ({
-  accessToken: issueUpstreamAccessToken(),
-  refreshToken: issueUpstreamRefreshToken(),
-});
 
 const json = (res: ServerResponse, status: number, body: Json) => {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -90,23 +95,35 @@ const json = (res: ServerResponse, status: number, body: Json) => {
 const refreshUpstream = (refreshToken: string, res: ServerResponse) => {
   hydra.received.push(refreshToken);
 
-  if (!hydra.live.has(refreshToken)) {
+  const replaced = hydra.live.get(refreshToken);
+
+  if (replaced === undefined) {
     json(res, 400, { error: 'invalid_grant', error_description: 'inactive' });
 
     return;
   }
 
+  // Hydra ends the access token a refresh replaces.
+  neonApi.accessTokens.delete(replaced);
+
+  const next = issueUpstreamPair();
+
   const issued: Json = {
-    access_token: issueUpstreamAccessToken(),
+    access_token: next.accessToken,
     token_type: 'bearer',
     expires_in: 3600,
   };
 
   if (hydra.rotate) {
     hydra.live.delete(refreshToken);
-    issued.refresh_token = issueUpstreamRefreshToken();
-  } else if (hydra.echo) {
-    issued.refresh_token = refreshToken;
+    issued.refresh_token = next.refreshToken;
+  } else {
+    hydra.live.delete(next.refreshToken);
+    hydra.live.set(refreshToken, next.accessToken);
+
+    if (hydra.echo) {
+      issued.refresh_token = refreshToken;
+    }
   }
 
   json(res, 200, issued);
@@ -136,11 +153,31 @@ const answerHydra = async (req: IncomingMessage, res: ServerResponse) => {
   refreshUpstream(body.get('refresh_token') ?? '', res);
 };
 
-const answerNeonApi = (req: IncomingMessage, res: ServerResponse) => {
+const BRANCH_ID = 'br-opaque-tokens';
+
+const OPERATION = {
+  id: 'op-opaque-tokens',
+  project_id: PROJECT_ID,
+  branch_id: BRANCH_ID,
+  action: 'create_branch',
+  status: 'running',
+  failures_count: 0,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  total_duration_ms: 0,
+};
+
+const answerNeonApi = async (req: IncomingMessage, res: ServerResponse) => {
   const bearer = (req.headers.authorization ?? '').replace(/^Bearer /u, '');
   const [route = ''] = (req.url ?? '').replace(/^\/api\/v2/u, '').split('?');
 
+  const body = await text(req);
+  const { whileInFlight } = neonApi;
+
   neonApi.bearers.push(bearer);
+  neonApi.bodies.push(body);
+  neonApi.whileInFlight = undefined;
+  await whileInFlight?.();
 
   if (!neonApi.accessTokens.has(bearer)) {
     json(res, 401, { message: 'authentication required' });
@@ -160,6 +197,29 @@ const answerNeonApi = (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  if (route === `/projects/${PROJECT_ID}/branches` && req.method === 'POST') {
+    json(res, 201, {
+      branch: neonBranch({ id: BRANCH_ID, project_id: PROJECT_ID }),
+      operations: [OPERATION],
+    });
+
+    return;
+  }
+
+  if (route.startsWith(`/projects/${PROJECT_ID}/operations`)) {
+    const finished = { ...OPERATION, status: 'finished' };
+
+    json(
+      res,
+      200,
+      route.endsWith('/operations')
+        ? { operations: [finished] }
+        : { operation: finished },
+    );
+
+    return;
+  }
+
   json(res, 404, { message: `no fake for ${route}` });
 };
 
@@ -167,7 +227,9 @@ hydraServer.on('request', (req: IncomingMessage, res: ServerResponse) => {
   void answerHydra(req, res);
 });
 
-neonApiServer.on('request', answerNeonApi);
+neonApiServer.on('request', (req: IncomingMessage, res: ServerResponse) => {
+  void answerNeonApi(req, res);
+});
 
 hydraServer.listen(0, '127.0.0.1');
 
@@ -390,7 +452,11 @@ const storedCode = async (authorizationCode: string) => {
   return code;
 };
 
-const describeProject = async (bearer: string) => {
+const callTool = async (
+  bearer: string,
+  name: string,
+  args: Record<string, Json>,
+) => {
   const response = await mcpRoute.POST(
     new Request(`${SERVER_HOST}/mcp`, {
       method: 'POST',
@@ -403,10 +469,7 @@ const describeProject = async (bearer: string) => {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: {
-          name: 'describe_project',
-          arguments: { project_id: PROJECT_ID },
-        },
+        params: { name, arguments: args },
       }),
     }),
   );
@@ -417,6 +480,9 @@ const describeProject = async (bearer: string) => {
     body: await response.text(),
   };
 };
+
+const describeProject = async (bearer: string) =>
+  callTool(bearer, 'describe_project', { project_id: PROJECT_ID });
 
 const expectToolCallSucceeds = async (bearer: string) => {
   const call = await describeProject(bearer);
@@ -440,6 +506,8 @@ describe('opaque MCP OAuth tokens', () => {
     hydra.rotate = true;
     hydra.echo = false;
     neonApi.bearers.length = 0;
+    neonApi.bodies.length = 0;
+    neonApi.whileInFlight = undefined;
     logged.length = 0;
   });
 
@@ -612,6 +680,109 @@ describe('opaque MCP OAuth tokens', () => {
       await expect(
         model.getRefreshToken(pair.refresh_token),
       ).resolves.toMatchObject({ upstreamRefreshToken: upstream.refreshToken });
+    });
+  });
+
+  describe('a refresh while a tool call is running', () => {
+    it.each([
+      { upstream: 'rotates its refresh token', rotate: true },
+      { upstream: 'keeps its refresh token', rotate: false },
+    ])(
+      'finishes the call with the new upstream token when upstream $upstream',
+      async ({ rotate }) => {
+        hydra.rotate = rotate;
+        const { pair, upstream } = await signIn();
+
+        neonApi.whileInFlight = async () => {
+          await refreshed(pair.refresh_token);
+        };
+
+        await expectToolCallSucceeds(pair.access_token);
+
+        const [first, second, ...more] = neonApi.bearers;
+
+        expect(first).toBe(upstream.accessToken);
+        expect(neonApi.accessTokens).toContain(second);
+        expect(more).toStrictEqual([]);
+      },
+    );
+
+    it('waits for the new pair when upstream replaced the token before it is stored', async () => {
+      const { pair, upstream } = await signIn();
+      const replacements: unknown[] = [];
+
+      neonApi.whileInFlight = async () => {
+        const next = await refreshed(pair.refresh_token);
+        const token = await storedToken(next.access_token);
+
+        replacements.push(token.upstreamAccessToken);
+        await model.deleteToken(token);
+        setTimeout(() => {
+          void model.saveToken(token);
+        }, 100);
+      };
+
+      await expectToolCallSucceeds(pair.access_token);
+
+      expect(neonApi.bearers).toStrictEqual([
+        upstream.accessToken,
+        ...replacements,
+      ]);
+    });
+
+    it('sends a write again unchanged, and the rest of the call with the new token', async () => {
+      const { pair, upstream } = await signIn();
+
+      neonApi.whileInFlight = async () => {
+        await refreshed(pair.refresh_token);
+      };
+
+      const call = await callTool(pair.access_token, 'create_branch', {
+        project_id: PROJECT_ID,
+        name: 'rotated',
+      });
+
+      expect(call.body).not.toContain('"isError":true');
+      expect(call.body).toContain(BRANCH_ID);
+
+      const [rejected, accepted, ...later] = neonApi.bearers;
+
+      expect(rejected).toBe(upstream.accessToken);
+      expect(neonApi.accessTokens).toContain(accepted);
+      expect(later.length).toBeGreaterThan(0);
+      expect(new Set(later)).toStrictEqual(new Set([accepted]));
+      expect(neonApi.bodies[0]).toContain('rotated');
+      expect(neonApi.bodies[1]).toBe(neonApi.bodies[0]);
+    });
+
+    it('fails the call when the session was revoked instead', async () => {
+      const { pair, upstream } = await signIn();
+
+      neonApi.whileInFlight = async () => {
+        await revoke({ token: pair.refresh_token });
+        neonApi.accessTokens.delete(upstream.accessToken);
+      };
+
+      const call = await describeProject(pair.access_token);
+
+      expect(call.body).toContain('"isError":true');
+      expect(call.body).toContain('[HTTP 401]');
+      expect(neonApi.bearers).toStrictEqual([upstream.accessToken]);
+    });
+
+    it('fails the call when the new pair was revoked too', async () => {
+      const { pair, upstream } = await signIn();
+
+      neonApi.whileInFlight = async () => {
+        const next = await refreshed(pair.refresh_token);
+
+        await revoke({ token: next.refresh_token });
+      };
+
+      const call = await describeProject(pair.access_token);
+
+      expect(call.body).toContain('[HTTP 401]');
+      expect(neonApi.bearers).toStrictEqual([upstream.accessToken]);
     });
   });
 
