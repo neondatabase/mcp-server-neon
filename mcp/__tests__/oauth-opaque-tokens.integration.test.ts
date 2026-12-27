@@ -726,6 +726,24 @@ describe('opaque MCP OAuth tokens', () => {
       expect(neonApi.bearers).toStrictEqual([upstream.accessToken, ...live]);
     });
 
+    it('moves on again when the session is refreshed during the second attempt', async () => {
+      const { pair, upstream } = await signIn();
+
+      neonApi.whileInFlight = async () => {
+        const next = await refreshed(pair.refresh_token);
+
+        neonApi.whileInFlight = async () => {
+          await refreshed(next.refresh_token);
+        };
+      };
+
+      await expectToolCallSucceeds(pair.access_token);
+
+      expect(neonApi.bearers[0]).toBe(upstream.accessToken);
+      expect(new Set(neonApi.bearers).size).toBe(3);
+      expect(neonApi.bearers).toHaveLength(3);
+    });
+
     it('waits for the new pair when upstream replaced the token before it is stored', async () => {
       const { pair, upstream } = await signIn();
       const replacements: unknown[] = [];

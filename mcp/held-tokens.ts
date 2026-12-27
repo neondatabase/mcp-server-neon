@@ -68,25 +68,15 @@ const heldTokenOf = (request: Request) =>
     request.headers.get('Authorization')?.replace(/^Bearer /u, '') ?? '',
   );
 
-/**
- * Sends a Neon API request. A refresh ends the upstream token a running tool
- * call started with; when the Neon API then answers 401, the request is sent
- * once more with the token that replaced it. The Neon API did not act on a
- * request it answered 401, so this is safe for writes too.
- */
-export const sendWithHeldToken = async (
+type Send = (request: Request) => Promise<Response>;
+
+const sendAs = async (
+  held: HeldToken,
   request: Request,
-  send: (request: Request) => Promise<Response>,
+  token: string,
+  send: Send,
 ): Promise<Response> => {
-  const held = heldTokenOf(request);
-
-  if (held === undefined) {
-    return send(request);
-  }
-
-  const sent = held.current;
-
-  setBearer(request, sent);
+  setBearer(request, token);
 
   const again = request.clone();
   const response = await send(request);
@@ -95,14 +85,30 @@ export const sendWithHeldToken = async (
     return response;
   }
 
-  const replacement = await replacementOf(held, sent);
+  const replacement = await replacementOf(held, token);
 
   if (replacement === undefined) {
     return response;
   }
 
   await response.body?.cancel();
-  setBearer(again, replacement);
 
-  return send(again);
+  return sendAs(held, again, replacement, send);
+};
+
+/**
+ * Sends a Neon API request. A refresh ends the upstream token a running tool
+ * call started with; when the Neon API then answers 401, the request is sent
+ * again with the token that replaced it. The Neon API did not act on a
+ * request it answered 401, so this is safe for writes too.
+ */
+export const sendWithHeldToken = async (
+  request: Request,
+  send: Send,
+): Promise<Response> => {
+  const held = heldTokenOf(request);
+
+  return held === undefined
+    ? send(request)
+    : sendAs(held, request, held.current, send);
 };
