@@ -35,6 +35,16 @@ const PROJECT_ID = 'proj-opaque-tokens';
 
 const BRANCH_ID = 'br-opaque-tokens';
 
+const ORGANIZATION = {
+  id: 'org-opaque-tokens',
+  name: 'Opaque tokens',
+  handle: 'opaque-tokens',
+  plan: 'free_v3',
+  managed_by: 'console',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+};
+
 const REPLAY_GRACE_MS = 5 * 60_000;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -175,6 +185,20 @@ const answerNeonApi = async (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  if (route === '/users/me/organizations') {
+    json(res, 200, { organizations: [ORGANIZATION] });
+
+    return;
+  }
+
+  if (route === '/projects') {
+    json(res, 200, {
+      projects: [{ ...neonProject({ id: PROJECT_ID }), active_time: 0 }],
+    });
+
+    return;
+  }
+
   if (route === `/projects/${PROJECT_ID}/branches` && req.method === 'POST') {
     json(res, 201, {
       branch: neonBranch({ id: BRANCH_ID, project_id: PROJECT_ID }),
@@ -219,6 +243,7 @@ const { model } = await import('../oauth/model');
 const { mintOpaqueAccessToken, mintOpaqueRefreshToken } =
   await import('../oauth/opaque-tokens');
 
+const { fetchForTools } = await import('../neon-client');
 const { app } = await import('../../lib/http/app');
 const mcpRoute = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
@@ -675,6 +700,36 @@ describe('opaque MCP OAuth tokens', () => {
       expect(call.body).not.toContain('"isError":true');
       expect(neonApi.bodies[0]).toContain('resent');
       expect(neonApi.bodies[1]).toBe(neonApi.bodies[0]);
+    });
+
+    it('finds the default organization when that lookup is rejected', async () => {
+      const { pair } = await signIn();
+
+      neonApi.rejections = 1;
+
+      const call = await callTool(pair.access_token, 'list_projects', {});
+
+      expect(call.body).toContain(PROJECT_ID);
+      expect(call.body).not.toContain('"isError":true');
+    });
+
+    it('does not send the request again when the call is cancelled', async () => {
+      const { upstream } = await signIn();
+      const cancel = new AbortController();
+
+      neonApi.rejections = 1;
+      setTimeout(() => {
+        cancel.abort();
+      }, 300);
+
+      await expect(
+        fetchForTools(`${process.env.NEON_API_HOST}/projects/${PROJECT_ID}`, {
+          headers: { authorization: `Bearer ${upstream.accessToken}` },
+          signal: cancel.signal,
+        }),
+      ).rejects.toThrow('aborted');
+
+      expect(neonApi.bearers).toStrictEqual([upstream.accessToken]);
     });
 
     it('returns the 401 when the second request is rejected too', async () => {
