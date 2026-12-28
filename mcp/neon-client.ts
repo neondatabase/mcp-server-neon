@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import {
   createNeonClient as createSdkClient,
   raw,
@@ -42,7 +41,7 @@ const USER_AGENT = `mcp-server-neon/${pkg.version}`;
  * `@neon/sdk` sends no user agent and its config exposes no way to set a header,
  * so identifying ourselves means wrapping `fetch`.
  */
-const asMcpServer = (...[input, init]: Parameters<typeof fetch>) => {
+export const fetchAsMcpServer: typeof fetch = (input, init) => {
   // The SDK calls this as `fetch(request)` with auth and content headers already
   // on the Request, so the header has to be added to that request rather than
   // supplied alongside it — passing an `init.headers` would replace them all.
@@ -59,38 +58,7 @@ const asMcpServer = (...[input, init]: Parameters<typeof fetch>) => {
       ? input.signal
       : init?.signal;
 
-  return { request, signal };
-};
-
-export const fetchAsMcpServer: typeof fetch = (input, init) => {
-  const { request, signal } = asMcpServer(input, init);
-
   return fetch(request, { signal });
-};
-
-const REJECTED_TOKEN_DELAY_MS = 1000;
-
-/**
- * `fetchAsMcpServer` for tool calls, whose token was accepted when the call
- * started. The Neon API sometimes answers 401 to an OAuth token it accepts
- * again a second later, so a rejected request is sent once more. The Neon API
- * did not act on a request it answered 401, so this is safe for writes too.
- */
-export const fetchForTools: typeof fetch = async (input, init) => {
-  const { request, signal } = asMcpServer(input, init);
-  const again = request.clone();
-  const response = await fetch(request, { signal });
-
-  if (response.status !== 401 || !request.headers.has('Authorization')) {
-    return response;
-  }
-
-  await response.body?.cancel();
-  await delay(REJECTED_TOKEN_DELAY_MS, undefined, {
-    signal: signal ?? undefined,
-  });
-
-  return fetch(again, { signal });
 };
 
 /**

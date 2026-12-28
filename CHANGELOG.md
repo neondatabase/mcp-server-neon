@@ -2,7 +2,9 @@
 
 # [NEXT]
 
-A tool call no longer fails with `[HTTP 401]` when the Neon API rejects a valid token for a moment. The server sends each rejected Neon API request once more after a second. A token that stays rejected still returns the 401.
+A tool call no longer fails with `[HTTP 401]` when the Neon API rejects a valid token for a moment. Each rejected Neon API request is sent once more after a second. A token that stays rejected still returns the 401. Requires `@neon/sdk` 8.0.2.
+
+`query_loki_logs` accepts `step`, the time between points of a count query. `register_functions_custom_domain` explains when a project must belong to an organization and which TXT record to publish first. `describe_table_schema` lists the indexes of partitioned tables and materialized views. Requires `@neon/tools` 4.0.2.
 
 Calling a tool that the connection's grant leaves out of its tool list returns a tool error naming each restriction and how to remove it, from the MCP server URL or on the consent page, instead of `MCP error -32602: Tool <name> not found`. Clients that reuse one tool catalog across connections, such as published ChatGPT and Codex apps, hit this on project-scoped connections.
 

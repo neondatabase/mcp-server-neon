@@ -243,7 +243,7 @@ const { model } = await import('../oauth/model');
 const { mintOpaqueAccessToken, mintOpaqueRefreshToken } =
   await import('../oauth/opaque-tokens');
 
-const { fetchForTools } = await import('../neon-client');
+const { NEON_PACKAGE_TOOLS } = await import('../tools/neon-tools');
 const { app } = await import('../../lib/http/app');
 const mcpRoute = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
@@ -723,10 +723,10 @@ describe('opaque MCP OAuth tokens', () => {
       }, 300);
 
       await expect(
-        fetchForTools(`${process.env.NEON_API_HOST}/projects/${PROJECT_ID}`, {
-          headers: { authorization: `Bearer ${upstream.accessToken}` },
-          signal: cancel.signal,
-        }),
+        NEON_PACKAGE_TOOLS['projects.get'].execute(
+          { project_id: PROJECT_ID },
+          { apiKey: upstream.accessToken, signal: cancel.signal },
+        ),
       ).rejects.toThrow('aborted');
 
       expect(neonApi.bearers).toStrictEqual([upstream.accessToken]);
