@@ -10,7 +10,7 @@ import {
   NEON_FEEDBACK_URL,
   NEON_SITE_SEARCH_URL,
 } from '../../lib/config';
-import { fetchAsMcpServer } from '../neon-client';
+import { fetchForTools } from '../neon-client';
 import MCP_TOOL_NAMES from './mcp-tool-names.json';
 import { isToolId, TOOL_IDS, type ToolId } from './operations';
 
@@ -81,7 +81,7 @@ function withMcpNotes({ operationId, description }: NeonToolDescriptionSource) {
 export const NEON_PACKAGE_TOOLS = createNeonTools({
   tools: TOOL_IDS,
   baseUrl: NEON_API_HOST,
-  fetch: fetchAsMcpServer,
+  fetch: fetchForTools,
   wait: { timeoutMs: 120_000 },
   names: pinnedNames(),
   descriptions: withMcpNotes,

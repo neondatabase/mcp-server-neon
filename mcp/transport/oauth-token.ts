@@ -1,5 +1,5 @@
 import type { AuthInfo } from '@modelcontextprotocol/server';
-import { Effect, Option, Redacted, Schema } from 'effect';
+import { Effect, Option, Schema } from 'effect';
 import { z } from 'zod';
 import { model } from '../oauth/model';
 import type { AuthContext } from '../types/auth';
@@ -13,8 +13,6 @@ import { StoredGrantInvalid } from './stored-grant-invalid';
 export type AuthenticatedAuthInfo = AuthInfo & {
   extra?: {
     apiKey?: string;
-    /** Finds the upstream token that replaces `apiKey` when a refresh ends it. */
-    refreshToken?: Redacted.Redacted;
     authMethod?: AuthContext['extra']['authMethod'];
     account?: AuthContext['extra']['account'];
     readOnly?: boolean;
@@ -43,7 +41,6 @@ const storedTokenFields = z.object({
   // Missing on tokens saved before the upstream field existed, whose key is
   // the upstream token itself.
   upstreamAccessToken: z.string().optional(),
-  refreshToken: z.string().nullish(),
   expires_at: z.number().nullish(),
   user: z.object({
     id: z.string(),
@@ -89,13 +86,7 @@ const readGrant = (token: OAuthToken) =>
 
 const toAuthInfo = ({
   token,
-  fields: {
-    upstreamAccessToken,
-    refreshToken,
-    expires_at: expiresAt,
-    user,
-    client,
-  },
+  fields: { upstreamAccessToken, expires_at: expiresAt, user, client },
   access: { grant, readOnly, differences },
   userAgent,
 }: {
@@ -122,10 +113,6 @@ const toAuthInfo = ({
       isOrg: user.isOrg ?? false,
     },
     apiKey: upstreamAccessToken ?? token.accessToken,
-    refreshToken:
-      refreshToken === undefined || refreshToken === null
-        ? undefined
-        : Redacted.make(refreshToken),
     readOnly,
     grant,
     grantDifferences: differences,
