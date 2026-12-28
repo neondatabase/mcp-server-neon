@@ -4,7 +4,7 @@ import { make, toNeonEffectError } from '@neon/effect';
 import type { NeonEffectError } from '@neon/effect';
 import { Context, Effect, Layer, Predicate, Redacted, Result } from 'effect';
 import { NEON_API_HOST } from '../constants';
-import { fetchAsMcpServer } from '../neon-client';
+import { fetchAsMcpServer, fetchForTools } from '../neon-client';
 import {
   isProjectScopedKeyRejection,
   orgAccount,
@@ -141,7 +141,13 @@ const listedOrganization = ({
     return Effect.succeed({ id });
   }
 
-  return Effect.suspend(() => effectClient(apiKey).user.organizations()).pipe(
+  // Runs inside a tool call, unlike the sign-in lookups above.
+  return Effect.suspend(() =>
+    make({
+      ...clientConfig(apiKey),
+      fetch: fetchForTools,
+    }).user.organizations(),
+  ).pipe(
     Effect.flatMap((organizations) =>
       Result.match(selectOrganization(organizations), {
         onSuccess: Effect.succeed,

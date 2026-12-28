@@ -13,7 +13,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import { text } from 'node:stream/consumers';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { neonProject } from './helpers/neon-objects';
+import { neonBranch, neonProject } from './helpers/neon-objects';
 import { selfSignedCertificate } from './helpers/self-signed-certificate';
 
 // The Hydra stand-in's certificate is self-signed.
@@ -33,6 +33,18 @@ delete process.env.REDIS_URL;
 
 const PROJECT_ID = 'proj-opaque-tokens';
 
+const BRANCH_ID = 'br-opaque-tokens';
+
+const ORGANIZATION = {
+  id: 'org-opaque-tokens',
+  name: 'Opaque tokens',
+  handle: 'opaque-tokens',
+  plan: 'free_v3',
+  managed_by: 'console',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+};
+
 const REPLAY_GRACE_MS = 5 * 60_000;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -49,6 +61,9 @@ type HydraStandIn = {
 type NeonApiStandIn = {
   /** The bearer of every request the Neon API received. */
   readonly bearers: string[];
+  readonly bodies: string[];
+  /** How many of the next requests get a 401 although their token is valid. */
+  rejections: number;
   readonly accessTokens: Set<string>;
 };
 
@@ -59,7 +74,12 @@ const hydra: HydraStandIn = {
   live: new Set(),
 };
 
-const neonApi: NeonApiStandIn = { bearers: [], accessTokens: new Set() };
+const neonApi: NeonApiStandIn = {
+  bearers: [],
+  bodies: [],
+  rejections: 0,
+  accessTokens: new Set(),
+};
 
 const issueUpstreamAccessToken = () => {
   const accessToken = `upstream-at-${crypto.randomUUID()}`;
@@ -136,13 +156,18 @@ const answerHydra = async (req: IncomingMessage, res: ServerResponse) => {
   refreshUpstream(body.get('refresh_token') ?? '', res);
 };
 
-const answerNeonApi = (req: IncomingMessage, res: ServerResponse) => {
+const answerNeonApi = async (req: IncomingMessage, res: ServerResponse) => {
   const bearer = (req.headers.authorization ?? '').replace(/^Bearer /u, '');
   const [route = ''] = (req.url ?? '').replace(/^\/api\/v2/u, '').split('?');
 
   neonApi.bearers.push(bearer);
+  neonApi.bodies.push(await text(req));
 
-  if (!neonApi.accessTokens.has(bearer)) {
+  const rejected = neonApi.rejections > 0;
+
+  neonApi.rejections -= rejected ? 1 : 0;
+
+  if (rejected || !neonApi.accessTokens.has(bearer)) {
     json(res, 401, { message: 'authentication required' });
 
     return;
@@ -160,6 +185,29 @@ const answerNeonApi = (req: IncomingMessage, res: ServerResponse) => {
     return;
   }
 
+  if (route === '/users/me/organizations') {
+    json(res, 200, { organizations: [ORGANIZATION] });
+
+    return;
+  }
+
+  if (route === '/projects') {
+    json(res, 200, {
+      projects: [{ ...neonProject({ id: PROJECT_ID }), active_time: 0 }],
+    });
+
+    return;
+  }
+
+  if (route === `/projects/${PROJECT_ID}/branches` && req.method === 'POST') {
+    json(res, 201, {
+      branch: neonBranch({ id: BRANCH_ID, project_id: PROJECT_ID }),
+      operations: [],
+    });
+
+    return;
+  }
+
   json(res, 404, { message: `no fake for ${route}` });
 };
 
@@ -167,7 +215,9 @@ hydraServer.on('request', (req: IncomingMessage, res: ServerResponse) => {
   void answerHydra(req, res);
 });
 
-neonApiServer.on('request', answerNeonApi);
+neonApiServer.on('request', (req: IncomingMessage, res: ServerResponse) => {
+  void answerNeonApi(req, res);
+});
 
 hydraServer.listen(0, '127.0.0.1');
 
@@ -193,6 +243,7 @@ const { model } = await import('../oauth/model');
 const { mintOpaqueAccessToken, mintOpaqueRefreshToken } =
   await import('../oauth/opaque-tokens');
 
+const { fetchForTools } = await import('../neon-client');
 const { app } = await import('../../lib/http/app');
 const mcpRoute = await import('../../app/api/[transport]/route');
 const { SERVER_HOST } = await import('../../lib/config');
@@ -390,7 +441,11 @@ const storedCode = async (authorizationCode: string) => {
   return code;
 };
 
-const describeProject = async (bearer: string) => {
+const callTool = async (
+  bearer: string,
+  name: string,
+  args: Record<string, string>,
+) => {
   const response = await mcpRoute.POST(
     new Request(`${SERVER_HOST}/mcp`, {
       method: 'POST',
@@ -403,10 +458,7 @@ const describeProject = async (bearer: string) => {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: {
-          name: 'describe_project',
-          arguments: { project_id: PROJECT_ID },
-        },
+        params: { name, arguments: args },
       }),
     }),
   );
@@ -417,6 +469,9 @@ const describeProject = async (bearer: string) => {
     body: await response.text(),
   };
 };
+
+const describeProject = async (bearer: string) =>
+  callTool(bearer, 'describe_project', { project_id: PROJECT_ID });
 
 const expectToolCallSucceeds = async (bearer: string) => {
   const call = await describeProject(bearer);
@@ -440,6 +495,8 @@ describe('opaque MCP OAuth tokens', () => {
     hydra.rotate = true;
     hydra.echo = false;
     neonApi.bearers.length = 0;
+    neonApi.bodies.length = 0;
+    neonApi.rejections = 0;
     logged.length = 0;
   });
 
@@ -612,6 +669,79 @@ describe('opaque MCP OAuth tokens', () => {
       await expect(
         model.getRefreshToken(pair.refresh_token),
       ).resolves.toMatchObject({ upstreamRefreshToken: upstream.refreshToken });
+    });
+  });
+
+  describe('a valid upstream token the Neon API rejects', () => {
+    it('finishes the call when the token is accepted again', async () => {
+      const { pair, upstream } = await signIn();
+
+      neonApi.rejections = 1;
+
+      await expectToolCallSucceeds(pair.access_token);
+
+      expect(neonApi.bearers).toStrictEqual([
+        upstream.accessToken,
+        upstream.accessToken,
+      ]);
+    });
+
+    it('sends a write again unchanged', async () => {
+      const { pair } = await signIn();
+
+      neonApi.rejections = 1;
+
+      const call = await callTool(pair.access_token, 'create_branch', {
+        project_id: PROJECT_ID,
+        name: 'resent',
+      });
+
+      expect(call.body).toContain(BRANCH_ID);
+      expect(call.body).not.toContain('"isError":true');
+      expect(neonApi.bodies[0]).toContain('resent');
+      expect(neonApi.bodies[1]).toBe(neonApi.bodies[0]);
+    });
+
+    it('finds the default organization when that lookup is rejected', async () => {
+      const { pair } = await signIn();
+
+      neonApi.rejections = 1;
+
+      const call = await callTool(pair.access_token, 'list_projects', {});
+
+      expect(call.body).toContain(PROJECT_ID);
+      expect(call.body).not.toContain('"isError":true');
+    });
+
+    it('does not send the request again when the call is cancelled', async () => {
+      const { upstream } = await signIn();
+      const cancel = new AbortController();
+
+      neonApi.rejections = 1;
+      setTimeout(() => {
+        cancel.abort();
+      }, 300);
+
+      await expect(
+        fetchForTools(`${process.env.NEON_API_HOST}/projects/${PROJECT_ID}`, {
+          headers: { authorization: `Bearer ${upstream.accessToken}` },
+          signal: cancel.signal,
+        }),
+      ).rejects.toThrow('aborted');
+
+      expect(neonApi.bearers).toStrictEqual([upstream.accessToken]);
+    });
+
+    it('returns the 401 when the second request is rejected too', async () => {
+      const { pair } = await signIn();
+
+      neonApi.rejections = 2;
+
+      const call = await describeProject(pair.access_token);
+
+      expect(call.body).toContain('"isError":true');
+      expect(call.body).toContain('[HTTP 401]');
+      expect(neonApi.bearers).toHaveLength(2);
     });
   });
 

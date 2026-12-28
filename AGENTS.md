@@ -372,7 +372,7 @@ normally provided through `.env.local`. Key variables:
 
 - **Effect and Oxlint**: Code written with Effect follows [`.agents/skills/effect-program-design`](.agents/skills/effect-program-design/SKILL.md) and this repo's additions in [`.agents/skills/working-with-effect`](.agents/skills/working-with-effect/SKILL.md); Oxlint setup follows [`.agents/skills/working-with-oxlint`](.agents/skills/working-with-oxlint/SKILL.md). `working-with-effect` and `working-with-oxlint` belong to this repo; edit them in place. `effect-program-design` and `install-anti-slop` are vendored from K-Mistele/anti-slop (`skills-lock.json`); update them only with `npx skills update`.
 
-- **Neon API Client**: Tools call the Neon API through `@neon/tools` with `fetchAsMcpServer` from `mcp/neon-client.ts`, which sets the server's `User-Agent`. The transport's calls outside tools (auth details, account resolution, `org_id` selection) go through `NeonAccounts` with the same `fetch`; `createNeonClient` in `mcp/neon-client.ts` covers the OAuth callback and the live suites' setup and cleanup.
+- **Neon API Client**: Tools call the Neon API through `@neon/tools` with `fetchForTools` from `mcp/neon-client.ts`, which sets the server's `User-Agent` and sends a request answered 401 once more after a second, because the Neon API sometimes rejects a valid OAuth token for a moment. The transport's calls outside tools go through `NeonAccounts`: auth details and account resolution with `fetchAsMcpServer`, which does not resend, and `org_id` selection, which runs inside a tool call, with `fetchForTools`; `createNeonClient` in `mcp/neon-client.ts` covers the OAuth callback and the live suites' setup and cleanup.
 
 ## Remote MCP Server (Vercel)
 
