@@ -4,28 +4,35 @@ description: "JFrog npm mirror (non-fork PRs), Node, pnpm with store cache, and 
 runs:
   using: composite
   steps:
-    - name: Setup JFrog CLI with OIDC
+    # Not jfrog/setup-jfrog-cli: it also downloads the JFrog CLI from releases.jfrog.io, which
+    # no job needs.
+    - name: Get JFrog token with OIDC
       if: ${{ !github.event.pull_request.head.repo.fork }}
-      id: setup-jfrog
-      uses: jfrog/setup-jfrog-cli@279b1f629f43dd5bc658d8361ac4802a7ef8d2d5 # v4.9.1
-      env:
-        JF_URL: https://databricks.jfrog.io
-      with:
-        oidc-provider-name: github-actions
+      id: jfrog
+      shell: bash
+      run: |
+        id_token=$(curl -fsSL --retry 3 \
+          -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=jfrog-github" | jq -er '.value | select(. != "")')
+        echo "::add-mask::$id_token"
+        token=$(jq -n --arg id_token "$id_token" '{
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+            subject_token_type: "urn:ietf:params:oauth:token-type:id_token",
+            subject_token: $id_token,
+            provider_name: "github-actions"
+          }' | curl -fsSL --retry 3 -H "Content-Type: application/json" --data @- \
+            https://databricks.jfrog.io/access/api/v1/oidc/token | jq -er '.access_token | select(. != "")')
+        echo "::add-mask::$token"
+        echo "token=$token" >> "$GITHUB_OUTPUT"
     - name: Configure npm registry (Databricks JFrog mirror)
       if: ${{ !github.event.pull_request.head.repo.fork }}
       shell: bash
       env:
-        OIDC_TOKEN: ${{ steps.setup-jfrog.outputs.oidc-token }}
+        JFROG_TOKEN: ${{ steps.jfrog.outputs.token }}
       run: |
-        if [ -z "$OIDC_TOKEN" ]; then
-          echo "::error::JFrog OIDC token is empty; cannot configure the npm registry"
-          exit 1
-        fi
-        echo "::add-mask::$OIDC_TOKEN"
         cat > ~/.npmrc <<EOF
         registry=https://databricks.jfrog.io/artifactory/api/npm/db-npm/
-        //databricks.jfrog.io/artifactory/api/npm/db-npm/:_authToken=${OIDC_TOKEN}
+        //databricks.jfrog.io/artifactory/api/npm/db-npm/:_authToken=${JFROG_TOKEN}
         always-auth=true
         EOF
     - name: Setup Node
