@@ -62,9 +62,9 @@ export const fetchAsMcpServer: typeof fetch = (input, init) => {
 };
 
 /**
- * Promise wrappers for the OAuth callback's account resolution and the live
- * suites' setup and cleanup. Tools call the API through `@neon/tools`; the
- * transport's account and org lookups go through `NeonAccounts`.
+ * Promise wrappers for the live suites' setup and cleanup. Tools call the API
+ * through `@neon/tools`; the OAuth callback and the transport's account and
+ * org lookups go through `NeonAccounts`.
  */
 export function createNeonClient(apiKey: string) {
   const neon = createSdkClient({
