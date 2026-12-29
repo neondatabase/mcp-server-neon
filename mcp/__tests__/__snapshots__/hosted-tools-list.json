@@ -12868,7 +12868,7 @@
   {
     "name": "query_loki_logs",
     "title": "Query branch logs (Loki)",
-    "description": "Runs a native LogQL range query against a branch's Loki endpoint and returns streams or a count matrix. No cursor: a result with limit lines or warnings may be incomplete; narrow the window. Use query_logs for structured records; list_log_fields and list_log_field_values for labels.",
+    "description": "Returns Loki streams or histogram matrices. Capped logs may be incomplete; no cursor. Use query_logs for records or list_log_fields/list_log_field_values for labels.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -12886,7 +12886,7 @@
         "query": {
           "type": "string",
           "minLength": 1,
-          "description": "Stream selector with line or string-metadata filters, e.g. {entity_type=\"function\"} |= \"error\", or sum by (stream labels) (count_over_time(query[1m])). Use entity_type, not source."
+          "description": "One selector with line or string-metadata filters, or sum by (...) (count_over_time(...[range])). Source label: entity_type. No parsers or other metrics."
         },
         "since": {
           "type": "string",
@@ -12900,11 +12900,18 @@
           "type": "string",
           "description": "Window end as RFC 3339 or Unix nanoseconds. Defaults to now."
         },
+        "step": {
+          "description": "Seconds (60) or duration (1m) between points; match [range] to sum.",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
         "limit": {
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
-          "description": "Maximum log lines. The server enforces its own cap."
+          "description": "Max log lines for log queries; server cap applies."
         },
         "direction": {
           "type": "string",
@@ -12933,7 +12940,7 @@
               "type": "string"
             },
             "data": {
-              "description": "Streams [ns, line] or matrix [seconds, count]. Don't sum points.",
+              "description": "Streams [ns, line] or matrix [seconds, count]. Overlaps don't sum.",
               "type": "object"
             },
             "warnings": {
@@ -13585,7 +13592,7 @@
   {
     "name": "register_functions_custom_domain",
     "title": "Register a custom domain on a branch",
-    "description": "Routes a domain you own to a function: entity_type function, entity_id the slug from list_functions. It goes live once a CNAME to the returned cname_target resolves.",
+    "description": "Routes a domain to a function from list_functions. With transfer protection, new registrations require an organization-owned project. If DNS verification is enforced, first publish TXT neon-custom-domain-verification=org:<org-id> directly at _neon-custom-domain.<hostname>. After registration, point a CNAME to cname_target.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -13604,19 +13611,19 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 254,
-          "description": "The custom domain to register (for example `dashboard.acme.com`)."
+          "description": "A hostname you own, e.g. docs.example.com."
         },
         "entity_type": {
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
-          "description": "The kind of branch entity to point the domain at."
+          "description": "Use function."
         },
         "entity_id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 255,
-          "description": "The function slug from list_functions."
+          "description": "The function slug."
         }
       },
       "required": [
