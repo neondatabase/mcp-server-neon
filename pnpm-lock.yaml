@@ -27,8 +27,8 @@ importers:
         specifier: 8.0.2
         version: 8.0.2
       '@neon/tools':
-        specifier: 4.0.2
-        version: 4.0.2(@neon/effect@0.6.2(effect@4.2.1))(effect@4.2.1)
+        specifier: 4.1.0
+        version: 4.1.0(@neon/effect@0.6.2(effect@4.2.1))(effect@4.2.1)
       '@neondatabase/serverless':
         specifier: 1.0.0
         version: 1.0.0
@@ -949,8 +949,8 @@ packages:
     resolution: {integrity: sha512-vkvxROBXgTs+WNQwnnep1oJ3fnFoqC6uX6DOKmg1Ta6gAOUOyMJavEjxjVl2M7OlrOCZ3v8YXZZf3IhyJr0Xrg==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/tools@4.0.2':
-    resolution: {integrity: sha512-0eoanag+zUgN6T6TItw7uTBkhYpS9nELK2UdbT54GmoM9o+WCmOvENLaPCcBag+8vQoKQdeXC050dc5zP7p+hA==}
+  '@neon/tools@4.1.0':
+    resolution: {integrity: sha512-rJGpX7xa2c/eijtmz3ftnmn0yfpNrxiGQhkqAQ21XDANPyxTSW1ha9rJ2rhmOnXXbeGHwnJgz3HJ+3EYTn8yXw==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       '@neon/effect': ^0.6.2
@@ -3494,7 +3494,7 @@ snapshots:
 
   '@neon/sdk@8.0.2': {}
 
-  '@neon/tools@4.0.2(@neon/effect@0.6.2(effect@4.2.1))(effect@4.2.1)':
+  '@neon/tools@4.1.0(@neon/effect@0.6.2(effect@4.2.1))(effect@4.2.1)':
     dependencies:
       '@neon/sdk': 8.0.2
       '@neondatabase/serverless': 1.0.0

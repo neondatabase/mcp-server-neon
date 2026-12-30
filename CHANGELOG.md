@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+`create_branch` accepts `schema_only: true`, which copies the parent's schema without its rows into a new root branch. It works with `parent_id`, `parent_lsn`, `parent_timestamp`, and `compute`, and rejects `no_compute`. Requires `@neon/tools` 4.1.0.
+
 A tool call no longer fails with `[HTTP 401]` when the Neon API rejects a valid OAuth token for a moment. Each rejected Neon API request is sent once more after a second. A token that stays rejected still returns the 401, and a rejected API key returns it at once. Requires `@neon/sdk` 8.0.2.
 
 `query_loki_logs` accepts `step`, the time between points of a count query. `register_functions_custom_domain` explains when a project must belong to an organization and which TXT record to publish first. `describe_table_schema` lists the indexes of partitioned tables and materialized views. Requires `@neon/tools` 4.0.2.

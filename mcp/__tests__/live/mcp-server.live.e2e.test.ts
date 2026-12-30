@@ -8,6 +8,7 @@ import { neon } from '@neondatabase/serverless';
 import { inspectChecks } from '@neon/tools';
 import { z } from 'zod';
 import type { NeonApiClient } from '../../neon-client';
+import { assert } from '../../../lib/assert';
 import type { ServerContext } from '../../types/context';
 import { LIVE_TEST_REGION } from './live-test-region';
 
@@ -1024,6 +1025,48 @@ describe('MCP server live Neon lifecycle', { concurrent: false }, () => {
           branch_id: branchId,
         }),
       );
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'creates a schema-only branch with the parent tables and no rows',
+    async () => {
+      assert(projectId !== undefined, 'Test project was not created.');
+
+      const project_id = projectId;
+      const table = `mcp_schema_only_${randomUUID().slice(0, 8)}`;
+
+      const call = async (
+        name: string,
+        input: Record<string, string | boolean>,
+      ) =>
+        assertToolSucceeded(
+          name,
+          await callTool(name, { project_id, ...input }),
+        );
+
+      await call('run_sql', { sql: `CREATE TABLE ${table} AS SELECT 1 AS id` });
+
+      const created = await call('create_branch', {
+        name: `mcp-schema-only-${randomUUID().slice(0, 8)}`,
+        schema_only: true,
+      });
+
+      const branch = z
+        .object({ id: z.string(), parent_id: z.string().optional() })
+        .parse(JSON.parse(created));
+
+      const sql = `SELECT count(*)::int AS rows FROM ${table}`;
+      const copied = await call('run_sql', { branch_id: branch.id, sql });
+      const parent = await call('run_sql', { sql });
+
+      expect(branch.parent_id).toBeUndefined();
+      expect(JSON.parse(copied)).toStrictEqual([{ rows: 0 }]);
+      expect(JSON.parse(parent)).toStrictEqual([{ rows: 1 }]);
+
+      await call('delete_branch', { branch_id: branch.id });
+      await call('run_sql', { sql: `DROP TABLE ${table}` });
     },
     LIVE_TEST_TIMEOUT_MS,
   );
