@@ -8,7 +8,6 @@ import { neon } from '@neondatabase/serverless';
 import { inspectChecks } from '@neon/tools';
 import { z } from 'zod';
 import type { NeonApiClient } from '../../neon-client';
-import { assert } from '../../../lib/assert';
 import type { ServerContext } from '../../types/context';
 import { LIVE_TEST_REGION } from './live-test-region';
 
@@ -1032,9 +1031,7 @@ describe('MCP server live Neon lifecycle', { concurrent: false }, () => {
   it(
     'creates a schema-only branch with the parent tables and no rows',
     async () => {
-      assert(projectId !== undefined, 'Test project was not created.');
-
-      const project_id = projectId;
+      const project_id = createdProjectId();
       const table = `mcp_schema_only_${randomUUID().slice(0, 8)}`;
 
       const call = async (
