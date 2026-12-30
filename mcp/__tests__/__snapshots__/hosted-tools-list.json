@@ -4972,7 +4972,7 @@
   {
     "name": "create_branch",
     "title": "Create branch",
-    "description": "Creates a branch from the parent's latest data by default. For recovery, pass either parent_lsn or parent_timestamp within the parent's restore window. Adds a read-write compute unless no_compute and waits for readiness. Returns no connection string; use get_connection_string.",
+    "description": "Creates a branch from the parent's latest data, or only its schema with schema_only. For recovery, pass parent_lsn or parent_timestamp within the parent's restore window. Adds a read-write compute unless no_compute and waits until ready. Returns no connection string; use get_connection_string.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4989,7 +4989,7 @@
           "description": "The branch name"
         },
         "parent_id": {
-          "description": "Parent branch id (br-...). Omit for the project's default branch.",
+          "description": "Parent br-... id. Omit for the default branch.",
           "type": "string",
           "pattern": "^[a-z0-9-]{1,60}$"
         },
@@ -5002,6 +5002,10 @@
           "description": "RFC 3339 time on the parent, e.g. 2026-01-02T03:04:05Z.",
           "type": "string",
           "format": "date-time"
+        },
+        "schema_only": {
+          "type": "boolean",
+          "description": "Copy the schema without rows into a root branch, which has no parent to reset from."
         },
         "compute": {
           "type": "object",
@@ -5022,11 +5026,11 @@
             }
           },
           "additionalProperties": false,
-          "description": "Autoscaling limits and suspend timeout for the read-write endpoint."
+          "description": "Autoscaling limits and suspend timeout."
         },
         "no_compute": {
           "type": "boolean",
-          "description": "Skip the read-write endpoint. Default false. Cannot be combined with compute."
+          "description": "Skip the read-write endpoint. Invalid with compute or schema_only."
         }
       },
       "required": [
