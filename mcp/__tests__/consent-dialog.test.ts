@@ -167,6 +167,14 @@ describe('renderConsentHtml', () => {
       grant: DEFAULT_GRANT,
     });
 
+  it('links to setup without passing OAuth state or replacing consent', () => {
+    for (const html of [renderFor(), renderSecretsPreview('none')]) {
+      expect(html).toContain(
+        'href="/mcp#read-only" target="_blank" rel="noopener noreferrer"',
+      );
+    }
+  });
+
   it("summarizes this request's redirect host and keeps every registered URL behind App details", () => {
     const html = renderFor();
 

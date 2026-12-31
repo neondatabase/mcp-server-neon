@@ -4,6 +4,10 @@ import {
   ACCESS_NOTES,
   ACCESS_PARAMS,
   API_KEY_BODY,
+  CHOOSE_READER,
+  CONNECT_READER,
+  CREATE_READER,
+  CREATE_READER_TITLE,
   HERO_LEAD,
   INSTALL_TABS,
   PARTS,
@@ -42,6 +46,12 @@ const PART_MARKDOWN = {
   install: INSTALL_TABS.map(
     ({ label, body }) => `### ${label}\n\n${body}`,
   ).join('\n\n'),
+  'read-only': [
+    CHOOSE_READER,
+    `**${CREATE_READER_TITLE}.**`,
+    CREATE_READER,
+    CONNECT_READER,
+  ].join('\n\n'),
   'api-key': API_KEY_BODY,
   access: ACCESS_MARKDOWN,
   tools: TOOLS_MARKDOWN,

@@ -120,6 +120,11 @@ export const ACCESS_PARAMS: readonly AccessParam[] = [
     values: [],
   },
   {
+    param: 'roleName=<name>',
+    effect: 'Runs SQL as this Postgres login instead of the database owner.',
+    values: [],
+  },
+  {
     param: 'category=<name>',
     effect: 'Repeat to publish only those tool categories',
     values: SCOPE_CATEGORIES,
@@ -150,6 +155,56 @@ const API_KEY_PART = {
 
 export const API_KEY_BODY = `[Create an API key](${API_KEY_URL}) in the Neon Console and send it as a bearer token:\n\n${fence('bash', install.addMcpWithApiKey)}`;
 
+const READ_ONLY_PART = {
+  id: 'read-only',
+  nav: 'Read only',
+  title: 'Read-only setup',
+  description:
+    'Read-only mode limits MCP tools and runs SQL in a read-only transaction. Pin a restricted Postgres login to limit which data SQL can read.',
+} as const satisfies Part;
+
+const readerUrl = `${MCP_URL}?readonly=true&projectId=example-project&roleName=app_reader&category=querying`;
+
+export const CHOOSE_READER = [
+  '**Reuse an approved reader** if one exists. Check its grants on each branch you plan to query, including inherited and `PUBLIC` privileges. Exclude owners, members of `neon_superuser` and roles with write access or access to unintended data. Without a pin, SQL defaults to the database owner.',
+  'MCP accepts login names up to 63 characters long. The first character must be an ASCII letter or underscore. The rest can be ASCII letters, digits, underscores or `$`. If your login has an unsupported name like `app-reader`, choose or request a restricted login such as `app_reader`.',
+].join('\n\n');
+
+export const CREATE_READER_TITLE = 'Create a reader if you need one';
+
+export const CREATE_READER = [
+  'An authorized owner can do this once. In each chosen schema, `read_only` grants `SELECT` on all existing tables the database owner can grant access to and future tables the owner creates. If you need fewer tables, ask the owner for a narrower role instead.',
+  'Use a separate setup connection. Select **One project**, only **Branches** and **Querying**, **No secrets** and **Read and write**. Leave **Postgres role** empty. After reviewing and approving that access, give the setup agent this request:',
+  fence(
+    'text',
+    `Confirm the project ID, branch ID, database, schemas and login name with me. Require a name matching ^[A-Za-z_][A-Za-z0-9_$]{0,62}$ so MCP can pin it. Check list_postgres_roles first. Stop on any error or name conflict. Never change an existing role.
+
+Show me the proposed create_postgres_role call with project_id, branch_id, name, access: "read_only", database_name and schemas. Wait for my explicit approval before creating it. Omitting access creates an admin.
+
+Use run_sql with role_name, branch_id and database_name to check session_user and effective privileges from the catalogs. Stop if reads are missing, writes are allowed or access is unclear. Return only the branch ID, database name and this URL with my project ID and login:
+${readerUrl}`,
+  ),
+  'Disconnect the setup server before giving the agent the reader connection. The role pin applies to SQL only.',
+].join('\n\n');
+
+export const CONNECT_READER = [
+  '**Authorize the reader.** Add a separate server in your client. Use the URL from setup or replace `example-project` and `app_reader` below. Start a fresh OAuth sign-in. Editing a URL alone can leave a broader token in place.',
+  fence('text', readerUrl),
+  'Check the client, redirect, project ID, exact **Postgres role**, **Querying** only and **Read only**. If the form is editable, select **One project**, enter the ID and role, then clear all **Tool categories** and select **Querying**. Select **Read only**. Choose **Approve** only if the details match. Otherwise cancel.',
+  '**Verify the connection.** The URL pins the project and SQL role. Pass `branch_id` and `database_name` on each `run_sql` call. Omit `role_name` to test the pin. Replace `public` and `public.orders` with your schema and a table the reader should see:',
+  fence(
+    'sql',
+    `SELECT session_user, current_database(),
+  current_setting('transaction_read_only') AS read_only,
+  has_schema_privilege('public', 'USAGE') AS can_use,
+  has_table_privilege('public.orders', 'SELECT') AS can_read,
+  has_any_column_privilege('public.orders', 'INSERT, UPDATE')
+    OR has_table_privilege('public.orders',
+      'DELETE, TRUNCATE') AS can_write;`,
+  ),
+  'Expect the chosen login and database, `on`, `true`, `true`, `false`. This checks one table. If a check fails, stop and have the owner review the role. Reuse the verified connection for later queries.',
+].join('\n\n');
+
 const ACCESS_PART = {
   id: 'access',
   nav: 'Limit access',
@@ -166,6 +221,12 @@ const TOOLS_PART = {
 } as const satisfies Part;
 
 /** The parts in page order. */
-export const PARTS = [INSTALL_PART, API_KEY_PART, ACCESS_PART, TOOLS_PART];
+export const PARTS = [
+  INSTALL_PART,
+  READ_ONLY_PART,
+  API_KEY_PART,
+  ACCESS_PART,
+  TOOLS_PART,
+];
 
 export type PartId = (typeof PARTS)[number]['id'];

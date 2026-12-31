@@ -151,9 +151,11 @@ Neon MCP advertises OAuth scopes `read` and `write`. Your MCP client can request
 
 **Read-only mode** restricts which tools are available, disabling write operations like creating projects, branches, or running migrations. Read-only tools include listing projects, describing schemas, querying data, and viewing performance metrics.
 
+[Set up read-only SQL](https://mcp.neon.tech/mcp#read-only) to create or reuse a restricted Postgres login, authorize one project and verify the connection. Without a role pin, SQL defaults to the database owner even in read-only mode.
+
 You can set read-only mode in two ways:
 
-1. **Default MCP URL (editable consent):** Connect with `https://mcp.neon.tech/mcp` and uncheck **Allow writes** on the authorization page. You can also choose one project, a Postgres role for SQL, and a subset of tool categories there.
+1. **Default MCP URL (editable consent):** Connect with `https://mcp.neon.tech/mcp` and select **Read only** on the authorization page. You can also choose one project, a Postgres role for SQL, and a subset of tool categories there.
 2. **Parameterized MCP URL (fixed consent):** Put `readonly`, `projectId`, `category`, `roleName`, and/or `secrets` on the MCP server URL. The authorization page confirms that grant and does not offer editors. Change the URL and authorize again to change the grant.
 
 ```json

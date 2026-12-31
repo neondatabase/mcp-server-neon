@@ -122,7 +122,7 @@ code, pre { font-family: var(--mono); letter-spacing: 0; }
 .sheet-head { display: none; }
 /* set like the label of a Neon docs admonition (Security): 13px mono caps, a mark and the name in one colour */
 .margin-label { display: grid; font-size: 0.8125rem; font-weight: 500; line-height: 1.25; letter-spacing: 0.01em; text-transform: uppercase; color: var(--green); }
-/* the four names share one cell, so the row never changes size and the mark stays put.
+/* the names share one cell, so the row never changes size and the mark stays put.
    The rule that shows the current one is generated from the part ids (page.ts) */
 .margin-label > span { grid-area: 1 / 1; display: flex; align-items: baseline; gap: 0.375rem; visibility: hidden; }
 /* centred on the capitals, not on the line box (which leaves room below for descenders) */
@@ -152,6 +152,10 @@ html:not(.js) .client { border-top: 1px solid var(--line-strong); }
 html:not(.js) .client + .client { border-top: 0; }
 
 .prose { font-size: 1rem; line-height: 1.6; color: var(--body); }
+#install .sheet-body > .prose { margin-top: 1rem; }
+.reader-setup { margin: 1rem 0; border-block: 1px solid var(--line-strong); }
+.reader-setup summary { padding: 0.875rem 0; color: var(--green); cursor: pointer; }
+.reader-setup .prose { padding-bottom: 1rem; }
 .prose > * { margin: 0 0 1rem; }
 .prose > :last-child { margin-bottom: 0; }
 /* links as in Neon docs: white, a 1px dashed underline at 40% that firms to 70% under the pointer */
