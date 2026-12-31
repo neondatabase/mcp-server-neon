@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+When a project has no room for another root branch, `create_branch` with `schema_only` and `restore_snapshot` say which branches count toward the limit, how to make room, and that a normal branch copies the parent's rows. Before, the error was only `root branches limit exceeded`. `delete_branch` no longer says that root branches can't be deleted. Requires `@neon/tools` 4.1.1 and `@neon/sdk` 8.1.0.
+
 `create_branch` accepts `schema_only: true`, which copies the parent's schema without its rows into a new root branch. It works with `parent_id`, `parent_lsn`, `parent_timestamp`, and `compute`, and rejects `no_compute`. Requires `@neon/tools` 4.1.0.
 
 A tool call no longer fails with `[HTTP 401]` when the Neon API rejects a valid OAuth token for a moment. Each rejected Neon API request is sent once more after a second. A token that stays rejected still returns the 401, and a rejected API key returns it at once. Requires `@neon/sdk` 8.0.2.

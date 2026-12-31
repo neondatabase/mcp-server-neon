@@ -5453,7 +5453,7 @@
   {
     "name": "delete_branch",
     "title": "Delete branch",
-    "description": "Deletes a branch with all its data and disconnects its clients. NEVER run autonomously: run it only when the user's own message asks for it and unambiguously identifies its target; otherwise ask first. The root, the default, and a branch with children cannot be deleted. Returns the deleted branch, or null when the project has no branch with that id. For the whole project, use delete_project.",
+    "description": "Deletes a branch with all its data and disconnects its clients. NEVER run autonomously: run it only when the user's own message asks for it and unambiguously identifies its target; otherwise ask first. Cannot delete a default or protected branch, or one with children. Returns the deleted branch, or null when the project has no branch with that id. For the whole project, use delete_project.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
