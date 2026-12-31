@@ -2,6 +2,8 @@
 
 # [NEXT]
 
+The `enable_realtime` description says that enabling Realtime deletes no data and that clients briefly disconnect and need to reconnect. It asks the agent to confirm with the user first when the project serves live traffic, instead of never to run the tool on its own. A branch operation that finds the project locked waits longer between retries. Requires `@neon/tools` 4.1.2 and `@neon/sdk` 8.1.1.
+
 When a project has no room for another root branch, `create_branch` with `schema_only` and `restore_snapshot` say which branches count toward the limit, how to make room, and that a normal branch copies the parent's rows. Before, the error was only `root branches limit exceeded`. `delete_branch` no longer says that root branches can't be deleted. Requires `@neon/tools` 4.1.1 and `@neon/sdk` 8.1.0.
 
 `create_branch` accepts `schema_only: true`, which copies the parent's schema without its rows into a new root branch. It works with `parent_id`, `parent_lsn`, `parent_timestamp`, and `compute`, and rejects `no_compute`. Requires `@neon/tools` 4.1.0.
